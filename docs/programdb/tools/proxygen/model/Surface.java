@@ -1,6 +1,7 @@
 package model;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -85,7 +86,7 @@ public final class Surface {
 			this.modifiers = List.copyOf(modifiers);
 			this.throwsTypes = List.copyOf(throwsTypes);
 			this.annotations = List.copyOf(annotations);
-			this.parameters = List.copyOf(parameters);
+			this.parameters = Collections.unmodifiableList(new ArrayList<>(parameters));
 			this.isDefault = isDefault;
 			this.bridge = bridge;
 			this.synthetic = synthetic;

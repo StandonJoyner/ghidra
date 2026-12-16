@@ -137,11 +137,11 @@ public final class Json {
 		return v.array();
 	}
 
-	/** 字符串数组；缺省返回空表。 */
+	/** 字符串数组；缺省返回空表。数组元素允许为 {@code null}（如无名的 MethodParameters 项）。 */
 	public List<String> stringsOr(String key) {
 		List<String> out = new ArrayList<>();
 		for (Json v : listOr(key)) {
-			out.add(v.asString());
+			out.add(v.kind == Kind.NULL ? null : v.asString());
 		}
 		return out;
 	}
