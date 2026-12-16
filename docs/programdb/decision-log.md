@@ -175,6 +175,7 @@
 | DA185 | LS-1 文档订正：D1 壳接线闭环回填、A18 终态未实施登记为 D8（2026-12-16） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs-only；D1 九单元已绿（`4d33ec76d3`…`92efb935a1`），A18 三处产品行为零实施（`Table.java:540`/`DBHandle.java:201`/`ConsistencyCheck.java:82`）；不改 DA176 终态裁定、不改代码/开关/`.gbf`；复核 lib 634 / 全量 843 / header 298=298 / mapped 闸门 PASS |
 | DA186 | LS-1 收口裁决落字：Q1 下沉内核、Q2 补 overlay 链编码、Q3 登记后续片依赖、Q4 掩码后逐字节（2026-12-16） | [decision-log-da153-slices](decision-log-da153-slices.md) | 落字 target-spec §9.2.2 / 契约 §10.6 / 片设计 §11.10 / STAGE-INDEX §4.1 / ls1/CONTRACT §4；C1（D8）`d80879682e`、D6 `c1dfbc3297`、D4 部分 `2ee91b48f7` 已提交；C2/C4/C5/C3 剩余/C6 待做 |
 | DA187 | C2/C5 实施裁决：C2 D-1..D-6 方案 A（append-only+bump 0x0001_0004、UnsupportedOperationException、Uninitialized 独立 status、白名单四项、接受显式失败过渡）、C5 M-DEC-1..7 按设计建议（2026-12-16） | [decision-log-da153-slices](decision-log-da153-slices.md) | 落字 C2/C5 设计状态行；随后 C2 设计稿/门禁基线提交；待开工 C4→C2a/C2b/C2c→C2d→C2e→C5→C2f |
+| DA194 | T3 路线裁决：现在取 D（S-1 只服务 T1/T2，生成器内核保持可扩展，不产出 T3 制品）、解冻取 C（能力分层+中性 ABI IDL+多语言后端）、否决 A（Java 签名直出 C ABI）（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 落字 S-1 设计 §2 D10/§13（三条 T3 边界 + `CallableEntity`/backend SPI/verifier 参数化三处预留）与契约 §1.4 注记；不改代码；DA188–DA193 正文已在本分片、索引行未回填 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
