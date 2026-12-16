@@ -2,5 +2,5 @@
 //! owned by the UC-C1 session. The module is compiled through `#[path]` so the
 //! shared registration file is not touched until Task 5.
 
-#[path = "../src/db/code.rs"]
+#[path = "../src/db/code/mod.rs"]
 mod code;
