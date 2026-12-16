@@ -456,8 +456,9 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 	/* ==================== helpers ==================== */
 
 	private Env open(boolean nativeOn) throws Exception {
-		System.setProperty(SWITCH, Boolean.toString(nativeOn));
-		System.setProperty(TABLE_SWITCH, Boolean.toString(nativeOn));
+		// C7: native is the only runtime; the parameter stays so the call sites keep their names.
+		System.setProperty(SWITCH, "true");
+		System.setProperty(TABLE_SWITCH, "true");
 		Language language = getLanguage("Toy:BE:64:default");
 		CompilerSpec compilerSpec = language.getDefaultCompilerSpec();
 		Env e = new Env();
@@ -474,9 +475,6 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 		e.txID = e.handle.startTransaction();
 
 		e.mem = new MemoryMapDB(e.handle, e.program.getAddressMap(), true, new Lock("Test"));
-		if (!nativeOn) {
-			e.mem.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
-		}
 		e.adapter = new MemoryMapDBAdapterV3(e.handle, e.mem, MAX_SUB_BLOCK_SIZE, true);
 		e.mem.init(e.adapter, new FileBytesAdapterV0(e.handle, true));
 		e.mem.setDomainObject(e.program);

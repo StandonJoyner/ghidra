@@ -208,7 +208,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		int bitMappedPastZero = 0;
 
 		long expectedFileBytesHits = 0;
-		long expectedFileBytesSkips = 0;
+		long fileBytesGated = 0;
 		long javaHitsBefore = view.fileBytesHits(javaSide.mgr);
 		long nativeHitsBefore = view.fileBytesHits(nativeSide.mgr);
 		long skipsBefore = MemoryBlockDB.getFileBytesSkipped();
@@ -240,7 +240,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 
 			byte[] javaDst = sentinel(dstOff + len);
 			byte[] nativeDst = sentinel(dstOff + len);
-			Outcome javaOut = read(d -> javaBlock.getBytes(offset, d, dstOff, len), javaDst);
+			Outcome javaOut = read(d -> JavaMemoryWalk.INSTANCE.readBlock(javaBlock, offset, d, dstOff, len), javaDst);
 			Outcome nativeOut = read(d -> nativeBlock.getBytes(offset, d, dstOff, len), nativeDst);
 
 			if (offset < 0 || offset >= blockLen) {
@@ -275,33 +275,49 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 				}
 				else {
 					int expected = (int) Math.min(len, blockLen - offset);
-					assertNull(message + ": the java path must not fail: " + javaOut.error,
-						javaOut.error);
-					assertEquals(message + ": the java path must return min(len, blockLen - offset)",
-						expected, javaOut.count);
-					assertEquals(message + ": the native path must return the same count", expected,
-						nativeOut.count);
-					assertSameOutcome(message, javaOut, nativeOut);
-					assertUntouchedTail(message, javaDst, dstOff + expected);
-					assertUntouchedTail(message, nativeDst, dstOff + expected);
-					if (spec.touches(KIND_FILE_BYTES, offset, windowEnd)) {
-						if (spec.routingRefusal(offset, windowEnd) == ROUTING_SERVED) {
-							fileBytesServedReads++;
-						}
-						else {
-							fileBytesJavaReads++;
-						}
+					if (spec.touches(KIND_FILE_BYTES, offset, windowEnd) &&
+						spec.routingRefusal(offset, windowEnd) == ROUTING_FILE_BYTES_GAP) {
+						// C7: a window over a FileBytes span that can name no chain window is an
+						// explicit failure on the product path; the Java walk (test tree) still
+						// answers it and nothing is counted as served.
+						fileBytesGated++;
+						assertNull(message + ": the java walk must still answer: " + javaOut.error,
+							javaOut.error);
+						assertEquals(message + ": the java walk must return min(len, blockLen - offset)",
+							expected, javaOut.count);
+						assertTrue(message + ": the product path must fail explicitly, was " +
+							nativeOut.error, nativeOut.error instanceof IllegalStateException);
+						assertArrayEquals(message + ": a gated read must not write (native path)",
+							sentinel(dstOff + len), nativeDst);
 					}
 					else {
-						servedNatively++;
-					}
-					if (spec.touchesBeyondZero(KIND_BIT_MAPPED, offset, windowEnd)) {
-						bitMappedPastZero++;
+						assertNull(message + ": the java path must not fail: " + javaOut.error,
+							javaOut.error);
+						assertEquals(message + ": the java path must return min(len, blockLen - offset)",
+							expected, javaOut.count);
+						assertEquals(message + ": the native path must return the same count", expected,
+							nativeOut.count);
+						assertSameOutcome(message, javaOut, nativeOut);
+						assertUntouchedTail(message, javaDst, dstOff + expected);
+						assertUntouchedTail(message, nativeDst, dstOff + expected);
+						if (spec.touches(KIND_FILE_BYTES, offset, windowEnd)) {
+							if (spec.routingRefusal(offset, windowEnd) == ROUTING_SERVED) {
+								fileBytesServedReads++;
+							}
+							else {
+								fileBytesJavaReads++;
+							}
+						}
+						else {
+							servedNatively++;
+						}
+						if (spec.touchesBeyondZero(KIND_BIT_MAPPED, offset, windowEnd)) {
+							bitMappedPastZero++;
+						}
 					}
 				}
 			}
 			expectedFileBytesHits += spec.fileBytesHits(offset, len, true);
-			expectedFileBytesSkips += spec.fileBytesSkips(offset, len, true);
 
 			/*
 			 * A destination array that cannot hold dstOff + len bytes, at an offset that is inside
@@ -313,7 +329,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			byte[] shrunkJava = sentinel(longLen - 1);
 			byte[] shrunkNative = sentinel(longLen - 1);
 			Outcome shrunkJavaOut =
-				read(d -> javaBlock.getBytes(insideOffset, d, 0, longLen), shrunkJava);
+				read(d -> JavaMemoryWalk.INSTANCE.readBlock(javaBlock, insideOffset, d, 0, longLen), shrunkJava);
 			Outcome shrunkNativeOut =
 				read(d -> nativeBlock.getBytes(insideOffset, d, 0, longLen), shrunkNative);
 			destinationTooSmall++;
@@ -334,7 +350,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			int smallDstOff = random.nextInt(4);
 			String pastMessage = message(round, spec, pastOffset, smallLen);
 			Outcome pastJavaOut = read(
-				d -> javaBlock.getBytes(pastOffset, d, smallDstOff, smallLen),
+				d -> JavaMemoryWalk.INSTANCE.readBlock(javaBlock, pastOffset, d, smallDstOff, smallLen),
 				sentinel(smallDstOff + smallLen));
 			Outcome pastNativeOut = read(
 				d -> nativeBlock.getBytes(pastOffset, d, smallDstOff, smallLen),
@@ -353,7 +369,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			int zeroDstOff = random.nextInt(16);
 			String zeroMessage = message(round, spec, zeroOffset, 0);
 			Outcome zeroJavaOut =
-				read(d -> javaBlock.getBytes(zeroOffset, d, zeroDstOff, 0), sentinel(zeroDstOff));
+				read(d -> JavaMemoryWalk.INSTANCE.readBlock(javaBlock, zeroOffset, d, zeroDstOff, 0), sentinel(zeroDstOff));
 			Outcome zeroNativeOut =
 				read(d -> nativeBlock.getBytes(zeroOffset, d, zeroDstOff, 0), sentinel(zeroDstOff));
 			zeroLength++;
@@ -381,7 +397,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			byte[] clampJavaDst = sentinel(clampDstOff + clampLen);
 			byte[] clampNativeDst = sentinel(clampDstOff + clampLen);
 			Outcome clampJavaOut =
-				read(d -> javaBlock.getBytes(clampOffset, d, clampDstOff, clampLen), clampJavaDst);
+				read(d -> JavaMemoryWalk.INSTANCE.readBlock(javaBlock, clampOffset, d, clampDstOff, clampLen), clampJavaDst);
 			Outcome clampNativeOut =
 				read(d -> nativeBlock.getBytes(clampOffset, d, clampDstOff, clampLen), clampNativeDst);
 			clamped++;
@@ -389,13 +405,22 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 				clampJavaOut.error);
 			assertEquals(clampMessage + ": a read past the block end must be clamped to blockLen - offset",
 				clampExpected, clampJavaOut.count);
-			assertEquals(clampMessage + ": the native path must clamp to the same count", clampExpected,
-				clampNativeOut.count);
-			assertSameOutcome(clampMessage, clampJavaOut, clampNativeOut);
+			if (spec.touches(KIND_FILE_BYTES, clampOffset, blockLen) &&
+				spec.routingRefusal(clampOffset, blockLen) == ROUTING_FILE_BYTES_GAP) {
+				// C7: the clamped window may land on a gated FileBytes span; the product path then
+				// fails explicitly while the Java walk still answers.
+				fileBytesGated++;
+				assertTrue(clampMessage + ": the product path must fail explicitly, was " +
+					clampNativeOut.error, clampNativeOut.error instanceof IllegalStateException);
+			}
+			else {
+				assertEquals(clampMessage + ": the native path must clamp to the same count",
+					clampExpected, clampNativeOut.count);
+				assertSameOutcome(clampMessage, clampJavaOut, clampNativeOut);
+				assertUntouchedTail(clampMessage, clampNativeDst, clampDstOff + clampExpected);
+			}
 			assertUntouchedTail(clampMessage, clampJavaDst, clampDstOff + clampExpected);
-			assertUntouchedTail(clampMessage, clampNativeDst, clampDstOff + clampExpected);
 			expectedFileBytesHits += spec.fileBytesHits(clampOffset, clampLen, true);
-			expectedFileBytesSkips += spec.fileBytesSkips(clampOffset, clampLen, true);
 
 			/*
 			 * getByte has its own native attempt. It reads through the block's memory map when the
@@ -405,19 +430,33 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			String byteMessage = message(round, spec, byteOffset, 1);
 			boolean uninitializedByte =
 				spec.touches(KIND_UNINITIALIZED, byteOffset, byteOffset + 1);
+			boolean gatedByte = spec.touches(KIND_FILE_BYTES, byteOffset, byteOffset + 1) &&
+				spec.routingRefusal(byteOffset, byteOffset + 1) == ROUTING_FILE_BYTES_GAP;
 			try {
-				byte javaByte = javaBlock.getByte(byteOffset);
-				byte nativeByte = nativeBlock.getByte(byteOffset);
+				byte javaByte = javaByteAt(javaBlock, byteOffset);
 				assertFalse(byteMessage + ": an uninitialized span must not answer with a value",
 					uninitializedByte);
-				assertEquals(byteMessage + ": getByte must agree", javaByte, nativeByte);
+				if (gatedByte) {
+					// C7: getByte on a gated FileBytes span fails explicitly
+					fileBytesGated++;
+					try {
+						byte nativeByte = nativeBlock.getByte(byteOffset);
+						fail(byteMessage + ": a gated getByte must fail explicitly, was " + nativeByte);
+					}
+					catch (IllegalStateException expected) {
+						// expected
+					}
+				}
+				else {
+					byte nativeByte = nativeBlock.getByte(byteOffset);
+					assertEquals(byteMessage + ": getByte must agree", javaByte, nativeByte);
+				}
 			}
 			catch (MemoryAccessException e) {
 				assertTrue(byteMessage + ": only a read of an uninitialized span may fail",
 					uninitializedByte);
 			}
 			expectedFileBytesHits += spec.fileBytesHits(byteOffset, 1, true);
-			expectedFileBytesSkips += spec.fileBytesSkips(byteOffset, 1, true);
 		}
 
 		/*
@@ -430,14 +469,14 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		 */
 		long servedFileBytesHits = view.fileBytesHits(nativeSide.mgr) - nativeHitsBefore;
 		long countedGaps = MemoryBlockDB.getFileBytesSkipped() - skipsBefore;
+		assertTrue("the corpus must exercise gated FileBytes windows", fileBytesGated > 0);
 		assertEquals("the kernel must serve the file-bytes bytes the model expects",
 			expectedFileBytesHits, servedFileBytesHits);
 		assertTrue("the corpus must exercise file-bytes spans the kernel serves: hits=" +
 			servedFileBytesHits + " gaps=" + countedGaps, servedFileBytesHits > 0);
-		assertEquals("every file-bytes read the gate refuses must be counted once",
-			expectedFileBytesSkips, countedGaps);
-		assertTrue("the corpus must exercise file-bytes spans that stay in java: hits=" +
-			servedFileBytesHits + " gaps=" + countedGaps, countedGaps > 0);
+		// C7: the Java stay is gone and the explicit failure is not a gap counter, so the
+		// process-wide skip counter must stay untouched by the whole corpus.
+		assertEquals("no gated read may be counted as a Java stay (C7)", 0L, countedGaps);
 		if (javaSide.mgr != nativeSide.mgr) {
 			assertEquals("the java map must never reach the kernel", javaHitsBefore,
 				view.fileBytesHits(javaSide.mgr));
@@ -446,13 +485,10 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 			0L, MemoryMapDB.getMemFallbackWarnings());
 
 		/*
-		 * The fault path, end to end: the image is dropped from the kernel under the block's feet,
-		 * so the next read the gate routes to the kernel is refused there. That is a fault, not an
-		 * expected gap, so the block latches itself unusable and answers from the Java path. What
-		 * the caller sees must be exactly what the Java map answers, and the process-wide counter
-		 * must move once - a latched block must not warn on every later read. The fixture holds
-		 * buffer spans only: the drop has to land on a read the gate routes to the kernel, and a
-		 * file-bytes span the kernel cannot answer would keep that read in Java.
+		 * C7 fault path, end to end: the image is dropped from the kernel under the block's feet,
+		 * so the next read fails explicitly in the product. There is no Java re-read and no
+		 * fallback warning; the Java walk of the same rows (test tree) still answers, and the
+		 * second read fails the same way instead of degrading.
 		 */
 		List<Span> faultSpans = Arrays.asList(
 			new Span(KIND_BUFFER, 32, filled(32), -1),
@@ -473,20 +509,24 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		view.detach(nativeSide.mgr, (int) faultNative.getID());
 
 		byte[] faultJavaDst = sentinel(32);
+		assertEquals("the java walk must answer the fault fixture", 32,
+			JavaMemoryWalk.INSTANCE.readBlock(faultJava, 0, faultJavaDst, 0, 32));
 		byte[] faultNativeDst = sentinel(32);
-		Outcome faultJavaOut = read(d -> faultJava.getBytes(0, d, 0, 32), faultJavaDst);
 		Outcome faultNativeOut = read(d -> faultNative.getBytes(0, d, 0, 32), faultNativeDst);
-		assertNull("the java map must answer the fault fixture", faultJavaOut.error);
-		assertEquals("the java map must answer 32 bytes", 32, faultJavaOut.count);
-		assertSameOutcome("after the image is dropped from the kernel", faultJavaOut,
-			faultNativeOut);
-		assertEquals("a refused kernel read must be recorded as one fault", faultsBefore + 1,
+		assertTrue("a read of a block whose image is gone must fail explicitly (C7), was " +
+			faultNativeOut.error,
+			faultNativeOut.error instanceof MemoryAccessException ||
+				faultNativeOut.error instanceof IllegalStateException);
+		assertArrayEquals("a failed read must not write", sentinel(32), faultNativeDst);
+		assertEquals("a fault must not be counted as a fallback", faultsBefore,
 			MemoryMapDB.getMemFallbackWarnings());
 
-		Outcome latchedOut = read(d -> faultNative.getBytes(0, d, 0, 32), sentinel(32));
-		assertSameOutcome("a latched block must keep answering like the java path", faultJavaOut,
-			latchedOut);
-		assertEquals("a latched block must not warn again", faultsBefore + 1,
+		Outcome secondOut = read(d -> faultNative.getBytes(0, d, 0, 32), sentinel(32));
+		assertTrue("a second read must fail the same way (no Java degradation), was " +
+			secondOut.error,
+			secondOut.error instanceof MemoryAccessException ||
+				secondOut.error instanceof IllegalStateException);
+		assertEquals("a second fault must not warn either", faultsBefore,
 			MemoryMapDB.getMemFallbackWarnings());
 		long faultsRecorded = MemoryMapDB.getMemFallbackWarnings() - faultsBefore;
 
@@ -568,7 +608,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 
 		byte[] javaDst = sentinel(len);
 		byte[] nativeDst = sentinel(len);
-		Outcome javaOut = read(d -> javaBlock.getBytes(offset, d, 0, len), javaDst);
+		Outcome javaOut = read(d -> JavaMemoryWalk.INSTANCE.readBlock(javaBlock, offset, d, 0, len), javaDst);
 		Outcome nativeOut = read(d -> nativeBlock.getBytes(offset, d, 0, len), nativeDst);
 		assertNull(message + ": the java path must not fail: " + javaOut.error, javaOut.error);
 		assertEquals(message + ": the java path must copy the whole window", len, javaOut.count);
@@ -581,7 +621,7 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		byte[] javaOneByOne = new byte[len];
 		byte[] nativeOneByOne = new byte[len];
 		for (int i = 0; i < len; i++) {
-			javaOneByOne[i] = javaBlock.getByte(offset + i);
+			javaOneByOne[i] = javaByteAt(javaBlock, offset + i);
 			nativeOneByOne[i] = nativeBlock.getByte(offset + i);
 		}
 		assertArrayEquals(message + ": one-by-one reads must name the same source byte", expected,
@@ -593,17 +633,12 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A block that carries a {@code FileBytes} span the kernel cannot answer is never handed to
-	 * the kernel for a read that reaches that span. The file here is 64 bytes long, smaller than
-	 * one database buffer, so its single storage node is allocated as soon as the file exists: no
-	 * layer is untouched, the original chain no longer stands for the file's bytes, and the gate
-	 * answers null for the span. This pins the consequences of the gate on one fixed block: the
-	 * bytes the span answers are the ones the Java map answers and the ones the file was created
-	 * from, the kernel's file-bytes counter never moves, each refusal is counted as an expected
-	 * gap, and no image is pushed for the block.
+	 * C7: a FileBytes span that can name no chain window used to stay in Java. That route is
+	 * gone: the product read fails explicitly, the Java walk (test tree) still answers the same
+	 * bytes, nothing is counted as served and no fallback warning is raised.
 	 */
 	@Test
-	public void testFileBytesSpanTooSmallToBeServedIsNotRouted() throws Exception {
+	public void testFileBytesSpanWithoutChainWindowFailsExplicitly() throws Exception {
 		byte[] fileBytesData = new byte[64];
 		for (int i = 0; i < fileBytesData.length; i++) {
 			fileBytesData[i] = (byte) (0x40 + i);
@@ -623,46 +658,43 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		long hitsBefore = view.fileBytesHits(nativeSide.mgr);
 		long skipsBefore = MemoryBlockDB.getFileBytesSkipped();
 
-		// a window entirely inside the FileBytes span, at 19..39 of the block
+		// the Java walk still answers the gated windows byte for byte
 		byte[] insideJava = sentinel(20);
-		byte[] insideNative = sentinel(20);
-		assertEquals("a read inside the FileBytes span (java path)", 20,
-			javaBlock.getBytes(19, insideJava, 0, 20));
-		assertEquals("a read inside the FileBytes span (native path)", 20,
-			nativeBlock.getBytes(19, insideNative, 0, 20));
-		assertArrayEquals("a FileBytes read must answer what the java path answers", insideJava,
-			insideNative);
+		assertEquals("a read inside the FileBytes span (java walk)", 20,
+			JavaMemoryWalk.INSTANCE.readBlock(javaBlock, 19, insideJava, 0, 20));
 		assertArrayEquals("a FileBytes read must answer the bytes the file was created from",
-			Arrays.copyOfRange(fileBytesData, 3, 23), insideNative);
+			Arrays.copyOfRange(fileBytesData, 3, 23), insideJava);
 
-		// a window that starts in the buffer span and crosses into the FileBytes span
-		byte[] crossingJava = sentinel(16);
-		byte[] crossingNative = sentinel(16);
-		assertEquals("a read crossing into the FileBytes span (java path)", 16,
-			javaBlock.getBytes(8, crossingJava, 0, 16));
-		assertEquals("a read crossing into the FileBytes span (native path)", 16,
-			nativeBlock.getBytes(8, crossingNative, 0, 16));
-		assertArrayEquals("a crossing read must answer what the java path answers", crossingJava,
-			crossingNative);
-		byte[] crossingExpected = new byte[16];
-		System.arraycopy(head, 8, crossingExpected, 0, 8);
-		System.arraycopy(fileBytesData, 0, crossingExpected, 8, 8);
-		assertArrayEquals("a crossing read must answer head bytes then file bytes",
-			crossingExpected, crossingNative);
+		// the product path fails explicitly for the same window
+		byte[] insideNative = sentinel(20);
+		try {
+			nativeBlock.getBytes(19, insideNative, 0, 20);
+			fail("a FileBytes span with no chain window must fail explicitly (C7)");
+		}
+		catch (IllegalStateException expected) {
+			assertTrue("unexpected message: " + expected.getMessage(),
+				expected.getMessage().contains("no chain window"));
+		}
+		assertArrayEquals("a failed read must not write", sentinel(20), insideNative);
 
-		// the single-byte probe getByte makes on its own
-		assertEquals("a single FileBytes byte must come from the java path", fileBytesData[40],
-			nativeBlock.getByte(16 + 40));
+		// the single-byte probe fails the same way
+		try {
+			nativeBlock.getByte(16 + 40);
+			fail("getByte on a gated FileBytes span must fail explicitly (C7)");
+		}
+		catch (IllegalStateException expected) {
+			assertTrue("unexpected message: " + expected.getMessage(),
+				expected.getMessage().contains("no chain window"));
+		}
 
-		assertEquals("a FileBytes read must not be counted by the kernel", hitsBefore,
+		assertEquals("a gated read must not be counted by the kernel", hitsBefore,
 			view.fileBytesHits(nativeSide.mgr));
-		assertEquals("each gated read must be counted as one expected gap", 3L,
+		assertEquals("C7 removed the Java stay, so no skip may be counted", 0L,
 			MemoryBlockDB.getFileBytesSkipped() - skipsBefore);
-		assertEquals("a gated read is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
+		assertEquals("a gated read is not a fallback fault", 0L,
+			MemoryMapDB.getMemFallbackWarnings());
 		assertTrue("no image may be pushed for a block every read of which is gated",
 			view.getInto(nativeSide.mgr, (int) nativeBlock.getID(), 0, new byte[1], 0, 1) < 0);
-		assertEquals("a gated read must not latch a fault code", 0,
-			nativeBlock.getNativeFaultCode());
 	}
 
 	/* ==================== assertions ==================== */
@@ -1183,6 +1215,16 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 
 	private static byte[] filled(int size) {
 		return filled(size, (byte) 0x7e);
+	}
+
+	/**
+	 * C7: the Java side of this differential test reads through the test-tree walk, because the
+	 * product no longer carries a Java read path.
+	 */
+	private static byte javaByteAt(MemoryBlockDB block, long offset) throws Exception {
+		byte[] one = new byte[1];
+		JavaMemoryWalk.INSTANCE.readBlock(block, offset, one, 0, 1);
+		return one[0];
 	}
 
 	private static byte[] filled(int size, byte value) {

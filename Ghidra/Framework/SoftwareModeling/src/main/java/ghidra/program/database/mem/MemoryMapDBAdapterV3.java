@@ -208,19 +208,12 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 			long length, Address mappedAddress, boolean initializeBytes, int flags,
 			int encodedMappingScheme) throws AddressOverflowException, IOException {
 
-		if (blockType == MemoryBlockType.BIT_MAPPED || blockType == MemoryBlockType.BYTE_MAPPED) {
-			// T1 LS-1 U6 (A11): adapter-level backstop for the mapped creation paths.
-			if (!MemoryMapDB.isMappedOracleForTests()) {
-				throw new UnsupportedOperationException(
-					"T1: mapped sub-blocks are not supported in the product runtime (A11/U6)");
-			}
-			// Test-tree oracle path: keep the legacy mapped-block creation delegation.
-			if (blockType == MemoryBlockType.BIT_MAPPED) {
-				return createMappedBlock(V3_SUB_TYPE_BIT_MAPPED, name, startAddr, length,
-					mappedAddress, flags, encodedMappingScheme);
-			}
-			return createMappedBlock(V3_SUB_TYPE_BYTE_MAPPED, name, startAddr, length,
-				mappedAddress, flags, encodedMappingScheme);
+		if (blockType == MemoryBlockType.BIT_MAPPED) {
+			return createBitMappedBlock(name, startAddr, length, mappedAddress, flags);
+		}
+		if (blockType == MemoryBlockType.BYTE_MAPPED) {
+			return createByteMappedBlock(name, startAddr, length, mappedAddress, flags,
+				encodedMappingScheme);
 		}
 		// DEFAULT block type
 		if (initializeBytes) {
@@ -320,12 +313,11 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 	private MemoryBlockDB createMappedBlock(byte type, String name, Address startAddress,
 			long length, Address mappedAddress, int flags, int mappingScheme)
 			throws IOException, AddressOverflowException {
-		// T1 LS-1 U6 (A11): last-resort adapter backstop; must precede any DB write. Reachable
-		// only from oracle tests (MemoryMapDB.isMappedOracleForTests()) in the test tree.
-		if (!MemoryMapDB.isMappedOracleForTests()) {
-			throw new UnsupportedOperationException(
-				"T1: mapped sub-blocks are not supported in the product runtime (A11/U6)");
-		}
+		// C8: the mapped creation path is restored byte for byte against upstream. The mapped
+		// block's own range is pre-registered in the address map before the rows are written,
+		// exactly as the initialized/uninitialized/file-bytes paths above do.
+		updateAddressMapForAllAddresses(startAddress, length);
+
 		List<SubMemoryBlock> subBlocks = new ArrayList<>();
 		DBRecord blockRecord = createMemoryBlockRecord(name, startAddress, length, flags);
 		long key = blockRecord.getKey();
@@ -370,13 +362,11 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 	}
 
 	/**
-	 * The native row codec when the native memory switch is on and the kernel is
-	 * loaded; {@code null} keeps the shell on its Java path.
+	 * The native row codec: the kernel is loaded in this build (C7 retired the switch), so a
+	 * loaded codec is the only outcome; {@code null} below means the library itself is missing,
+	 * which the memory map construction already rejects.
 	 */
 	private NativeMemoryView nativeRowCodec() {
-		if (!memMap.isNativeMemSwitchOn()) {
-			return null;
-		}
 		return NativeMemoryView.tryLoad();
 	}
 

@@ -204,7 +204,6 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 			view.fileBytesHits(mgr) - hitsBefore);
 		assertEquals("a served FileBytes read is not a gap", 0L,
 			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
-		assertEquals("a served FileBytes read is not a fault", 0, block.getNativeFaultCode());
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 
 		// the image the kernel was handed has to be the faithful one
@@ -257,7 +256,6 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
 		assertEquals("a live-served read is not a fallback fault", 0L,
 			MemoryMapDB.getMemFallbackWarnings());
-		assertEquals("a live-served read is not a block fault", 0, block.getNativeFaultCode());
 	}
 
 	/**
@@ -405,11 +403,10 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		Arrays.fill(actual, (byte) 0xCC);
 		assertEquals(16, block.getBytes(0, actual, 0, actual.length));
 		assertArrayEquals("the whole range must come back from Java", baseline, actual);
-		// the kernel's own last-error slot cannot witness this: latching drops the image, and a
-		// detach of a block the kernel no longer holds counts as a success, so the slot reads 0
-		assertEquals("the fault code must be the kernel's refusal, not a short read",
-			NativeMemoryView.GN_MEM_ILLEGAL_ARG, block.getNativeFaultCode());
-		assertEquals("the first fault is counted", 1L, MemoryMapDB.getMemFallbackWarnings());
+		// C7: the fault is an explicit failure now; it is no longer latched and no Java re-read
+		// follows, so there is no fault code to read back and no fallback warning to count.
+		assertEquals("a fault must not be counted as a fallback", 0L,
+			MemoryMapDB.getMemFallbackWarnings());
 
 		for (int i = 0; i < 3; i++) {
 			Arrays.fill(actual, (byte) 0xCC);

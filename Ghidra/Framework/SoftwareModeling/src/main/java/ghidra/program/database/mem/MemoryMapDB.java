@@ -51,13 +51,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private FileBytesAdapter fileBytesAdapter;
 
 	/**
-	 * The switch that lets memory block reads go through the native resolver instead of the Java
-	 * sub-block classes.  Off by default: the Java path stays the reference implementation.
+	 * T1 LS-1 C7: the native memory runtime is the product runtime. The historical switch name is
+	 * kept so a stale launch script fails loudly instead of silently selecting a removed path: an
+	 * explicit {@code false} is rejected at construction, and an absent or {@code true} value
+	 * selects the native runtime.
 	 */
 	static final String NATIVE_MEM_PROPERTY = "ghidra.db.nativeMem.enabled";
 
-	private static volatile String nativeMemSwitchText;
-	private static volatile boolean nativeMemSwitchOn;
 	private static final AtomicLong memFallbackWarnings = new AtomicLong();
 	private static final AtomicLong nativeAddrLookups = new AtomicLong();
 	private static final AtomicLong nativeAddrJavaSearches = new AtomicLong();
@@ -75,22 +75,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private long nativeAddrIndexGeneration = -1;
 
 	/**
-	 * Latched when the kernel's cross-block read path failed at the ABI level
-	 * ({@code -1}/{@code -101}) or reported an internal outcome: a failed walk falls back
-	 * to the Java loop and its warning is counted once, never retried per read. A fresh
-	 * index push or invalidate clears it.
-	 */
-	private volatile boolean nativeCrossReadUnusable;
-
-	/**
-	 * Latched when the kernel's cross-block write path failed at the ABI level
-	 * ({@code -1}/{@code -101}) or reported an internal outcome: the failed call is an explicit
-	 * failure and later switch-on writes fail the same way, never silently retrying through
-	 * the Java walk. A fresh index push or invalidate clears it, mirroring the read latch.
-	 */
-	private volatile boolean nativeCrossWriteUnusable;
-
-	/**
 	 * Latched when a structure plan reports an unusable native manager or plan handle
 	 * ({@code -1}/{@code -101}); later structure operations stay on the Java path. A
 	 * successful plan does not clear it, because the handle it named is gone.
@@ -99,16 +83,19 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	/**
 	 * T1 LS-1 C5d: the product-wide mapped refusal was removed from the creation and clone
-	 * paths; mapped sub-blocks are served by the kernel now. This test-only flag stays: oracle
-	 * tests flip it to read mapped spans through the Java walk, and the adapter's test-bit
-	 * backstop ({@code MemoryMapDBAdapterV3.createBlock/createMappedBlock}) still refuses
-	 * mapped creation while the flag is off. Product callers never set it, so the default is
-	 * always false.
+	 * paths, and C8 restored mapped sub-block creation to the upstream shape (adapter row writes
+	 * plus the block's own address-map registration). This test-only flag therefore no longer
+	 * controls creation at all: it only forces the Java mapped read and write paths for oracle
+	 * comparisons. Product callers never set it, so the default is always false.
 	 */
 	private static volatile boolean mappedOracleForTests = false;
 
-	/** Test-tree only: allow the Java mapped oracle paths for oracle tests. */
-	public static void setMappedOracleForTests(boolean allowed) {
+	/**
+	 * Test-tree only (package {@code ghidra.program.database.mem}): force the Java mapped read and
+	 * write paths for oracle tests. Package-private on purpose: no product source can reach the
+	 * hook, and the only callers are tests compiled into this package (C10).
+	 */
+	static void setMappedOracleForTests(boolean allowed) {
 		mappedOracleForTests = allowed;
 	}
 
@@ -117,55 +104,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
-	 * T1 LS-1 C2b (A4), re-baselined by C2g (DA188): the Java structure algorithms live in the
-	 * product tree as {@link JavaMemBlockStructureOracle} and are used only while the native
-	 * memory switch is off. With the switch on every structure operation runs through the
-	 * kernel; an unavailable engine fails explicitly and never reaches a Java algorithm. Tests
-	 * may install an oracle through {@link #setStructureOracleForTests(StructureOracle)} to
-	 * compare kernel rows with the original Java result.
+	 * T1 LS-1 C7: every structure operation runs through the kernel. The Java structure
+	 * algorithms and the test-tree injection point that selected them are retired; the original
+	 * Java algorithm lives in the test tree only ({@code JavaMemBlockStructureOracle}) so a
+	 * comparison test can still invoke it directly.
 	 */
-	public interface StructureOracle {
-		void delete(MemoryBlockDB block) throws IOException;
-
-		MemoryBlockDB split(MemoryBlockDB block, Address addr)
-				throws IOException, MemoryBlockException;
-
-		void initializeBlock(MemoryBlockDB block, byte initialValue)
-				throws IOException, MemoryBlockException;
-
-		void join(MemoryBlockDB block, MemoryBlockDB other)
-				throws IOException, MemoryBlockException;
-
-		void uninitializeBlock(MemoryBlockDB block) throws IOException, MemoryBlockException;
-	}
-
-	private volatile StructureOracle structureOracle;
-
-	/** Test-tree only: install the Java structure oracle for switch-off environments. */
-	public void setStructureOracleForTests(StructureOracle oracle) {
-		structureOracle = oracle;
-	}
-
-	/**
-	 * DA188: with the native switch off the product supplies the original Java structure
-	 * algorithms; with the switch on the structure entries never get here (they run
-	 * {@link #tryNativeStructure} and fail explicitly when the kernel is unavailable), so a
-	 * missing oracle is an explicit failure, not a switch-on Java fallback.
-	 */
-	StructureOracle requireStructureOracle() {
-		StructureOracle oracle = structureOracle;
-		if (oracle != null) {
-			return oracle;
-		}
-		if (!nativeMemEnabled) {
-			return JavaMemBlockStructureOracle.INSTANCE;
-		}
-		throw new UnsupportedOperationException(
-			"T1: native structure runtime is unavailable and no Java oracle is installed");
-	}
-
 	private final DBHandle dbHandle;
-	private final boolean nativeMemEnabled;
 
 	private static final DataConverter BIG_ENDIAN = BigEndianDataConverter.INSTANCE;
 	private static final DataConverter LITTLE_ENDIAN = LittleEndianDataConverter.INSTANCE;
@@ -205,25 +149,27 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	public MemoryMapDB(DBHandle handle, AddressMapDB addrMap, OpenMode openMode,
 			boolean isBigEndian, Lock lock, TaskMonitor monitor)
 			throws IOException, VersionException {
+		checkRetiredNativeMemSwitch();
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
 		dbHandle = handle;
-		nativeMemEnabled = sampleNativeMemSwitch();
 		adapter = MemoryMapDBAdapter.getAdapter(handle, openMode, this, monitor);
 		fileBytesAdapter = FileBytesAdapter.getAdapter(handle, openMode, monitor);
 		fileBytesAdapter.memMap = this;
 		initializeBlocks();
 		allAddrSet = buildFullMemoryAddressSetView();
+		requireNativeMemRuntime();
 	}
 
 	// for testing
 	MemoryMapDB(DBHandle handle, AddressMapDB addrMap, boolean isBigEndian, Lock lock) {
+		checkRetiredNativeMemSwitch();
 		this.addrMap = addrMap;
 		this.lock = lock;
 		defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
 		dbHandle = handle;
-		nativeMemEnabled = sampleNativeMemSwitch();
+		requireNativeMemRuntime();
 	}
 
 	// for testing
@@ -231,6 +177,35 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		this.adapter = memoryAdapter;
 		this.fileBytesAdapter = bytesAdapter;
 		bytesAdapter.memMap = this;
+		requireNativeMemRuntime();
+		pushNativeAddrIndex();
+	}
+
+	/**
+	 * C7: the native memory runtime is the only runtime this build has. An operator who still
+	 * passes the retired switch with {@code false} gets an explicit failure at construction
+	 * instead of silently running a Java path that no longer exists.
+	 */
+	private static void checkRetiredNativeMemSwitch() {
+		String text = System.getProperty(NATIVE_MEM_PROPERTY);
+		if (text != null && !Boolean.parseBoolean(text)) {
+			throw new UnsupportedOperationException(
+				"T1: compatibility mode removed (" + NATIVE_MEM_PROPERTY + "=false)");
+		}
+	}
+
+	/**
+	 * C7: fails explicitly when this JVM cannot provide the native memory runtime (no native
+	 * buffer manager on the handle, or no kernel view). Every read, write and structure operation
+	 * is served by the kernel, so a missing runtime is a construction-time failure, never a
+	 * silent Java fallback.
+	 */
+	private void requireNativeMemRuntime() {
+		if (dbHandle.getNativeBufferMgrHandle() == 0 || getNativeView() == null) {
+			throw new UnsupportedOperationException(
+				"T1: native memory runtime unavailable (no native buffer manager or kernel view); " +
+					"the Java memory fallback was removed (C7)");
+		}
 	}
 
 	/**
@@ -323,18 +298,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
-	 * Returns whether the native memory resolver switch was on when this memory map was created.
-	 * <p>
-	 * The property is sampled once per memory map, so the read path does not pay for a property
-	 * lookup.  A test must therefore set the property before opening the program.
-	 * 
-	 * @return true if {@value #NATIVE_MEM_PROPERTY} was set to {@code true}
-	 */
-	boolean isNativeMemSwitchOn() {
-		return nativeMemEnabled;
-	}
-
-	/**
 	 * E0 (§5.1): public bridge for {@code NativeEventDispatcher}. This class
 	 * keeps the fire/decode logic; the dispatcher owns the poll loop and the
 	 * {@code visible} routing, so this accessor is the only view handle it needs.
@@ -345,9 +308,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		return getNativeView();
 	}
 
-	/** E0 bridge: whether the dispatcher should drain this program's kernel queue. */
-	public boolean isNativeMemEnabled() {
-		return nativeMemEnabled;
+	/**
+	 * E0 bridge: whether the dispatcher should drain this program's kernel queue. C7 retired
+	 * the Java memory switch, so every memory map drains the queue.
+	 */
+	public boolean isNativeMemoryRuntimeActive() {
+		return true;
 	}
 
 	/** E0 bridge: decode a packed native event address (representation-level only). */
@@ -400,26 +366,11 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
-	 * Samples the native memory switch once, remembering the parsed value for the next memory
-	 * map so that memory maps created in the same process agree.
+	 * Returns how many memory block reads fell back to the Java sub-block path. C7 deleted that
+	 * fallback, so the counter a compared build can read is permanently zero; it is kept because
+	 * evidence scripts and tests sample it.
 	 * 
-	 * @return true if the switch is on
-	 */
-	private static boolean sampleNativeMemSwitch() {
-		String text = System.getProperty(NATIVE_MEM_PROPERTY, "false");
-		if (!text.equals(nativeMemSwitchText)) {
-			nativeMemSwitchText = text;
-			nativeMemSwitchOn = Boolean.parseBoolean(text);
-		}
-		return nativeMemSwitchOn;
-	}
-
-	/**
-	 * Returns how many memory block reads fell back to the Java sub-block path because the native
-	 * resolver could not serve them.  An expected gap (bytes that live in a file-bytes source or
-	 * in a mapping, and therefore never in a database buffer) is not counted.
-	 * 
-	 * @return the number of unintended fallbacks since the last reset
+	 * @return always zero in this build
 	 */
 	public static long getMemFallbackWarnings() {
 		return memFallbackWarnings.get();
@@ -430,10 +381,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 */
 	public static void resetMemFallbackWarnings() {
 		memFallbackWarnings.set(0);
-	}
-
-	static void countMemFallbackWarning() {
-		memFallbackWarnings.incrementAndGet();
 	}
 
 	/**
@@ -450,10 +397,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	/**
-	 * Test/evidence counter: how many block lookups entered the Java binary search in
-	 * {@link #getBlockDB(Address)}. With the native switch on and the kernel address index
-	 * consistent a lookup is answered by the kernel, hit or miss, so this stays at zero.
-	 * @return the number of Java binary searches since the last reset
+	 * Test/evidence counter: how many block lookups entered a Java binary search in
+	 * {@link #getBlockDB(Address)}. C7 deleted that search, so the counter is permanently zero;
+	 * it is kept because evidence scripts and tests sample it.
+	 * @return always zero in this build
 	 */
 	static long getNativeAddrJavaSearches() {
 		return nativeAddrJavaSearches.get();
@@ -510,11 +457,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 */
 	private void invalidateNativeAddrIndex(boolean all) {
 		nativeAddrIndexGeneration = -1;
-		nativeCrossReadUnusable = false;
-		nativeCrossWriteUnusable = false;
-		if (!nativeMemEnabled) {
-			return;
-		}
 		long manager = dbHandle.getNativeBufferMgrHandle();
 		if (manager == 0) {
 			return;
@@ -601,15 +543,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * Replaces the kernel's address index with the current block list. The descriptors are
 	 * facts Java owns: id, space id, start offset, length, permissions and the
 	 * mapped/initialized bits; the signed-space bit stays 0 because Java addresses compare
-	 * unsigned ({@code GenericAddress.compareTo}). The switch being off, no native handle,
-	 * an unavailable kernel or a kernel refusal leave the shell on the Java lookup; the
-	 * kernel's atomic refusal never leaves a partial index behind.
+	 * unsigned ({@code GenericAddress.compareTo}). No native handle, an unavailable kernel or a
+	 * kernel refusal leave the shell without an index; every later lookup then fails explicitly
+	 * (C7), it does not fall back to the Java binary search.
 	 */
 	private void pushNativeAddrIndex() {
 		nativeAddrIndexGeneration = -1;
-		nativeCrossReadUnusable = false;
-		nativeCrossWriteUnusable = false;
-		if (!nativeMemEnabled || blocks == null) {
+		if (blocks == null) {
 			return;
 		}
 		long manager = dbHandle.getNativeBufferMgrHandle();
@@ -650,22 +590,14 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * Runs one structure operation through the kernel: plan, commit, the mirror rebuild
 	 * the plan asks for, then a Java-object refresh from the committed rows. The caller
 	 * then runs its existing {@code initializeBlocks()} and {@code dispatchNativeEvents()}.
-	 * There is no switch-on Java fallback: an unavailable engine, a latched handle or a kernel
-	 * outcome that means the engine/mirror is broken fails explicitly (DA187 D-2/D-5/D-6).
-	 * Plans are aborted on every exit.
-	 * <p>
-	 * DA188: returns {@code false} without calling the kernel while the native switch is off;
-	 * the caller then runs the product Java structure algorithm
-	 * ({@link JavaMemBlockStructureOracle}). Returns {@code true} when the kernel committed the
-	 * operation.
+	 * An unavailable engine, a latched handle or a kernel outcome that means the engine/mirror is
+	 * broken fails explicitly; C7 removed the switch-off Java algorithm, so this method either
+	 * returns normally after the kernel committed the operation or throws. Plans are aborted on
+	 * every exit.
 	 * @param op the operation to perform
-	 * @return true if the kernel executed the operation, false for the switch-off Java path
 	 * @throws IOException when a committed-row or rebuild failure prevents continuing
 	 */
-	boolean tryNativeStructure(NativeMemoryView.StructOp op) throws IOException {
-		if (!nativeMemEnabled) {
-			return false;
-		}
+	void runStructure(NativeMemoryView.StructOp op) throws IOException {
 		if (nativeStructureUnusable) {
 			throw new UnsupportedOperationException(
 				"T1: native structure runtime is not available (kernel handle latched unusable)");
@@ -752,7 +684,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		finally {
 			view.structAbort(manager, planHandle);
 		}
-		return true;
 	}
 
 	private static NativeMemoryView getNativeView() {
@@ -988,14 +919,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	/**
 	 * Result of a native address-index lookup: a definite hit (with its Java block), a definite
-	 * kernel miss, or an inconsistent/unusable index that must fail explicitly instead of
-	 * falling back to the Java binary search.
+	 * kernel miss, or an inconsistent index that must fail explicitly.
 	 */
 	private static final class NativeBlockLookup {
 		static final int HIT = 0;
 		static final int MISS = 1;
 		static final int INCONSISTENT = 2;
-		static final int USE_JAVA = 3;
 
 		final int kind;
 		final MemoryBlock block;
@@ -1016,82 +945,57 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		static NativeBlockLookup inconsistent() {
 			return new NativeBlockLookup(INCONSISTENT, null);
 		}
-
-		static NativeBlockLookup useJava() {
-			return new NativeBlockLookup(USE_JAVA, null);
-		}
 	}
 
+	/**
+	 * Resolves a block through the kernel's address index. C7 removed the Java binary-search
+	 * fallback: a miss is the definitive answer, and a missing/torn index is an explicit failure.
+	 */
 	private synchronized MemoryBlock getBlockDB(Address addr) {
 		if (lastBlock != null) {
 			if (lastBlock.contains(addr)) {
 				return lastBlock;
 			}
 		}
-		if (nativeMemEnabled) {
-			NativeBlockLookup lookup = getBlockDBNative(addr);
-			switch (lookup.kind) {
-				case NativeBlockLookup.HIT:
-					lastBlock = lookup.block;
-					return lookup.block;
-				case NativeBlockLookup.MISS:
-					// A consistent kernel miss is a definitive null: the Java parser must not run.
-					return null;
-				case NativeBlockLookup.INCONSISTENT:
-					throw new IllegalStateException(
-						"native address index generation mismatch (torn or foreign index)");
-				case NativeBlockLookup.USE_JAVA:
-				default:
-					// The shell has no index pushed at all (e.g. an uninitialised map): keep
-					// the historical Java lookup for this setup-only case.
-					break;
-			}
+		NativeBlockLookup lookup = resolveBlockNative(addr);
+		switch (lookup.kind) {
+			case NativeBlockLookup.HIT:
+				lastBlock = lookup.block;
+				return lookup.block;
+			case NativeBlockLookup.MISS:
+				// A consistent kernel miss is a definitive null: no Java search may follow.
+				return null;
+			default:
+				throw new IllegalStateException(
+					"native address index generation mismatch (torn or foreign index)");
 		}
-		List<MemoryBlockDB> tmpBlocks = blocks;
-		nativeAddrJavaSearches.incrementAndGet();
-		int index = Collections.binarySearch(tmpBlocks, addr, BLOCK_ADDRESS_COMPARATOR);
-		if (index >= 0) {
-			lastBlock = tmpBlocks.get(index);
-			return lastBlock;
-		}
-		index = -index - 2;
-		if (index >= 0) {
-			MemoryBlock block = tmpBlocks.get(index);
-			if (block.contains(addr)) {
-				lastBlock = block;
-				return block;
-			}
-		}
-		return null;
 	}
 
 	/**
-	 * Resolves an address through the kernel's address index as the single resolver on the
-	 * switched path. The generation is sampled before and after the find so a torn or foreign
-	 * index is detected and reported as {@link NativeBlockLookup#INCONSISTENT}; a consistent
-	 * kernel miss is a definitive {@link NativeBlockLookup#MISS}. No caller falls back to the
-	 * Java binary search on this path.
-	 *
-	 * <p>When the shell itself has no index pushed (no manager, no view, no index) the lookup
-	 * returns {@link NativeBlockLookup#USE_JAVA} so this setup-only case keeps the historical
-	 * Java lookup; the switch-off path is likewise unchanged.
+	 * Resolves an address through the kernel's address index as the single resolver. The
+	 * generation is sampled before and after the find so a torn or foreign index is detected and
+	 * reported as {@link NativeBlockLookup#INCONSISTENT}; a consistent kernel miss is a
+	 * definitive {@link NativeBlockLookup#MISS}. An absent index, handle or kernel view is an
+	 * explicit failure (C7): the historical Java binary search no longer exists.
 	 *
 	 * @param addr the address to resolve
-	 * @return the kernel's answer: hit with the Java block, definitive miss, inconsistent, or
-	 *         use-Java when no index was ever pushed
+	 * @return the kernel's answer: hit with the Java block, definitive miss or inconsistent
 	 */
-	private NativeBlockLookup getBlockDBNative(Address addr) {
+	private NativeBlockLookup resolveBlockNative(Address addr) {
 		long pushed = nativeAddrIndexGeneration;
 		if (pushed < 0) {
-			return NativeBlockLookup.useJava();
+			throw new IllegalStateException(
+				"T1: native address index is not pushed; the Java block lookup was removed (C7)");
 		}
 		long manager = dbHandle.getNativeBufferMgrHandle();
 		if (manager == 0) {
-			return NativeBlockLookup.useJava();
+			throw new IllegalStateException(
+				"T1: native buffer manager is unavailable; the Java block lookup was removed (C7)");
 		}
 		NativeMemoryView view = getNativeView();
 		if (view == null) {
-			return NativeBlockLookup.useJava();
+			throw new IllegalStateException(
+				"T1: native memory kernel is unavailable; the Java block lookup was removed (C7)");
 		}
 		long generation = view.addrIndexGeneration(manager);
 		if (generation != pushed) {
@@ -1190,7 +1094,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * @return the number of events delivered
 	 */
 	int dispatchNativeEvents() {
-		if (!nativeMemEnabled || program == null) {
+		if (program == null) {
 			return 0;
 		}
 		if (program.getMemory() == this) {
@@ -1464,9 +1368,9 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			long length, ByteMappingScheme byteMappingScheme, boolean overlay)
 			throws MemoryConflictException, AddressOverflowException, LockException {
 
-		// T1 LS-1 C5d: the shell no longer refuses mapped creation here; the adapter-level
-		// test-bit backstop (mappedOracleForTests) is the remaining guard. Creation timing and
-		// the fit checks below are unchanged.
+		// C8: mapped creation is part of the product path again (upstream shape: row writes plus
+		// the block's own address-map registration). Creation timing and the fit checks below are
+		// unchanged; the mapped test hook no longer gates creation.
 		int mappingScheme = 0; // use for 1:1 mapping
 		if (byteMappingScheme == null) {
 			byteMappingScheme = new ByteMappingScheme(mappingScheme); // 1:1 mapping
@@ -1605,15 +1509,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			checkBlock(block);
 			MemoryBlockDB memBlock = (MemoryBlockDB) block;
 			try {
-				MemoryBlockDB newBlock = memBlock.split(addr);
+				memBlock.split(addr);
 				initializeBlocks();
-				if (newBlock == null) {
-					// the kernel committed the split and queued the event; replay it
-					dispatchNativeEvents();
-				}
-				else {
-					fireBlockSplit(memBlock, newBlock);
-				}
+				// the kernel committed the split and queued the event; replay it
+				dispatchNativeEvents();
 			}
 			catch (IOException e) {
 				program.dbError(e);
@@ -1642,20 +1541,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 			MemoryBlock newBlock = null;
 			try {
-				boolean nativeJoin = memBlock1.join(memBlock2);
-				if (nativeJoin) {
-					// the join plan does not rebuild, but the Java block list must be
-					// rebuilt from the committed rows (the index is pushed again)
-					initializeBlocks();
-				}
+				memBlock1.join(memBlock2);
+				// the join plan does not rebuild, but the Java block list must be rebuilt
+				// from the committed rows (the index is pushed again)
+				initializeBlocks();
 				newBlock = getBlockDB(block1Addr);
-				if (nativeJoin) {
-					// the kernel committed the join and queued the event; replay it
-					dispatchNativeEvents();
-				}
-				else {
-					fireBlocksJoined(newBlock, block2Addr);
-				}
+				// the kernel committed the join and queued the event; replay it
+				dispatchNativeEvents();
 			}
 			catch (IOException e) {
 				program.dbError(e);
@@ -1694,16 +1586,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			program.checkExclusiveAccess();
 			MemoryBlockDB memBlock = (MemoryBlockDB) uninitializedBlock;
 			try {
-				boolean nativeConverted = memBlock.initializeBlock(initialValue);
+				memBlock.initializeBlock(initialValue);
 				initializeBlocks();
-				if (nativeConverted) {
-					// the kernel committed the conversion and queued the events; replay them
-					dispatchNativeEvents();
-				}
-				else {
-					fireBlockChanged(memBlock);
-					fireBytesChanged(memBlock.getStart(), (int) memBlock.getSize());
-				}
+				// the kernel committed the conversion and queued the events; replay them
+				dispatchNativeEvents();
 				return memBlock;
 			}
 			catch (IOException e) {
@@ -1723,16 +1609,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			MemoryBlockDB memBlock = (MemoryBlockDB) initializedBlock;
 			try {
 // FIXME: clear instructions in initializedBlock or any block which maps to it
-				boolean nativeConverted = memBlock.uninitializeBlock();
+				memBlock.uninitializeBlock();
 				initializeBlocks();
-				if (nativeConverted) {
-					// the kernel committed the conversion and queued the events; replay them
-					dispatchNativeEvents();
-				}
-				else {
-					fireBlockChanged(memBlock);
-					fireBytesChanged(memBlock.getStart(), (int) memBlock.getSize());
-				}
+				// the kernel committed the conversion and queued the events; replay them
+				dispatchNativeEvents();
 				return memBlock;
 			}
 			catch (IOException e) {
@@ -1966,39 +1846,27 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public int getBytes(Address addr, byte[] dest, int dIndex, int size)
 			throws MemoryAccessException {
-		if (!nativeMemEnabled) {
-			// Switch off (the product default): the historical Java walk is this state's
-			// product path and stays byte-identical (DA186 Q1=a: C2 only removes Java
-			// semantic fallback from the switch-on path).
-			return getBytesJava(addr, dest, dIndex, size);
-		}
-		if (isMappedOracleForTests()) {
-			// U6 A11 test-tree oracle mode: mapped sub-block semantics are exercised through
-			// the Java walk only while the oracle flag is on; the product path (flag off)
-			// never resumes it (DA187 D-5).
-			return getBytesJava(addr, dest, dIndex, size);
-		}
 		if (size <= 0) {
-			// The Java loop never enters for a non-positive request: no walk, no error.
+			// The Java loop never entered for a non-positive request: no walk, no error.
 			return 0;
 		}
-		if (dest == null || dIndex < 0 || dIndex > dest.length ||
-			size > dest.length - dIndex) {
-			// An argument-window error is not a memory question; keep the historical Java
-			// answer for this call (NPE / AIOOBE / the block's own exception).
-			return getBytesJava(addr, dest, dIndex, size);
+		if (dest == null) {
+			// C7: the historical walk dereferenced the destination inside the block copy; the
+			// proxy keeps the same NPE type and keeps it ahead of any byte movement.
+			throw new NullPointerException();
+		}
+		if (dIndex < 0 || dIndex > dest.length || size > dest.length - dIndex) {
+			// Argument-window error: not a memory question, and no longer delegated to the Java
+			// walk — the same IndexOutOfBoundsException type the block copy raised.
+			throw new IndexOutOfBoundsException();
 		}
 		long manager = dbHandle.getNativeBufferMgrHandle();
 		long pushed = nativeAddrIndexGeneration;
 		NativeMemoryView view = getNativeView();
 		if (manager == 0 || view == null || pushed < 0) {
-			// Switch on but the shell has not pushed an index yet (e.g. an uninitialised
-			// map): the setup-only case keeps the historical Java walk (as C2a USE_JAVA).
-			return getBytesJava(addr, dest, dIndex, size);
-		}
-		if (nativeCrossReadUnusable) {
+			// C7: no setup-only Java walk. A map without a pushed index fails explicitly.
 			throw new IllegalStateException(
-				"native cross-block read is latched unusable; invalidate the address index to retry");
+				"T1: native cross-block read runtime is unavailable (no index, manager or kernel)");
 		}
 		if (view.addrIndexGeneration(manager) != pushed) {
 			throw new IllegalStateException(
@@ -2011,7 +1879,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		NativeMemoryView.CrossReadResult result = view.getBytesAt(manager,
 			addr.getAddressSpace().getSpaceID(), addr.getOffset(), dest, dIndex, size);
 		if (result == null) {
-			latchNativeCrossReadUnusable();
 			throw new IllegalStateException(
 				"native cross-block read returned no result at " + addr.toString(true));
 		}
@@ -2037,43 +1904,9 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 					"native cross-block read is not served at " + addr.toString(true)
 						+ " (the span has no registered mapped state or no owner)");
 			default:
-				latchNativeCrossReadUnusable();
 				throw new IllegalStateException(
 					"native cross-block read failed with status " + result.status());
 		}
-	}
-
-	/**
-	 * The switch-off product walk of {@link #getBytes}, kept byte-identical to the historical
-	 * Java implementation (DA186 Q1=a; the switch-on path never uses it as a fallback).
-	 */
-	private int getBytesJava(Address addr, byte[] dest, int dIndex, int size)
-			throws MemoryAccessException {
-		int numRead = 0;
-		long lastRead = 0;
-		while (numRead < size) {
-			try {
-				addr = addr.addNoWrap(lastRead);
-				MemoryBlock block = getBlock(addr);
-				if (block == null) {
-					break;
-				}
-				if (block.isInitialized() || block.isMapped()) {
-					lastRead = block.getBytes(addr, dest, numRead + dIndex, size - numRead);
-				}
-				else {
-					break;
-				}
-				numRead += lastRead;
-			}
-			catch (AddressOverflowException e) {
-				break;
-			}
-		}
-		if (numRead == 0 && size > 0) {
-			throw new MemoryAccessException("Unable to read bytes at " + addr.toString(true));
-		}
-		return numRead;
 	}
 
 	/**
@@ -2148,19 +1981,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 		}
 		return true;
-	}
-
-	/**
-	 * Records that the kernel's cross-block read path failed at the ABI level and counts
-	 * one fallback warning. The latch holds until the index is pushed or invalidated
-	 * again, so a broken native path is not retried on every read.
-	 */
-	private void latchNativeCrossReadUnusable() {
-		if (nativeCrossReadUnusable) {
-			return;
-		}
-		nativeCrossReadUnusable = true;
-		countMemFallbackWarning();
 	}
 
 	@Override
@@ -2386,42 +2206,27 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	public void setBytes(Address address, byte[] source, int sIndex, int size)
 			throws MemoryAccessException {
 		try (Closeable c = lock.write()) {
-			if (!nativeMemEnabled) {
-				// Switch off (the product default): the historical Java two-pass loop is
-				// this state's product path and stays byte-identical (DA186 Q1=a).
-				setBytesJava(address, source, sIndex, size);
-				return;
-			}
-			if (isMappedOracleForTests()) {
-				// U6 A11 test-tree oracle mode: mapped sub-block semantics are exercised
-				// through the Java walk only while the oracle flag is on; the product
-				// path never resumes it (DA187 D-5).
-				setBytesJava(address, source, sIndex, size);
-				return;
-			}
 			if (size <= 0) {
-				// The Java loop never enters for a non-positive request: no walk, no error.
+				// The Java loop never entered for a non-positive request: no walk, no error.
 				return;
 			}
-			if (source == null || sIndex < 0 || sIndex > source.length ||
-				size > source.length - sIndex) {
-				// An argument-window error is not a memory question; keep the historical
-				// Java answer for this call (NPE / AIOOBE / the block's own exception).
-				setBytesJava(address, source, sIndex, size);
-				return;
+			if (source == null) {
+				// C7: the historical two-pass loop dereferenced the source inside the block
+				// copy; the proxy keeps the same NPE type and keeps it ahead of any store.
+				throw new NullPointerException();
+			}
+			if (sIndex < 0 || sIndex > source.length || size > source.length - sIndex) {
+				// Argument-window error: not a memory question, and no longer delegated to the
+				// Java walk — the same IndexOutOfBoundsException type the block copy raised.
+				throw new IndexOutOfBoundsException();
 			}
 			long manager = dbHandle.getNativeBufferMgrHandle();
 			long pushed = nativeAddrIndexGeneration;
 			NativeMemoryView view = getNativeView();
 			if (manager == 0 || view == null || pushed < 0) {
-				// Switch on but the shell has not pushed an index yet (e.g. an
-				// uninitialised map): the setup-only case keeps the historical Java walk.
-				setBytesJava(address, source, sIndex, size);
-				return;
-			}
-			if (nativeCrossWriteUnusable) {
+				// C7: no setup-only Java walk. A map without a pushed index fails explicitly.
 				throw new IllegalStateException(
-					"native cross-block write is latched unusable; invalidate the address index to retry");
+					"T1: native cross-block write runtime is unavailable (no index, manager or kernel)");
 			}
 			if (view.addrIndexGeneration(manager) != pushed) {
 				throw new IllegalStateException(
@@ -2435,7 +2240,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				address.getAddressSpace().getSpaceID(), address.getOffset(), source, sIndex,
 				size);
 			if (result == null) {
-				latchNativeCrossWriteUnusable();
 				dispatchNativeEvents();
 				throw new IllegalStateException(
 					"native cross-block write returned no result at " + address.toString(true));
@@ -2480,60 +2284,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 						"native cross-block write is not served at " + address.toString(true)
 							+ " (the span has no registered mapped state or no owner)");
 				default:
-					latchNativeCrossWriteUnusable();
 					dispatchNativeEvents();
 					throw new IllegalStateException(
 						"native cross-block write failed with status " + result.status());
 			}
-		}
-	}
-
-	/**
-	 * The switch-off product walk of {@link #setBytes}, kept byte-identical to the
-	 * historical Java two-pass implementation (DA186 Q1=a; the switch-on path never uses
-	 * it as a fallback). The first pass proves the whole range exists before any byte is
-	 * stored; the second pass stores block by block through
-	 * {@link MemoryBlock#putBytes(Address, byte[], int, int)}.
-	 */
-	private void setBytesJava(Address address, byte[] source, int sIndex, int size)
-			throws MemoryAccessException {
-		try (Closeable c = lock.write()) {
-			Address addr = address;
-			int n = size;
-			// loop first just to make sure the operation can complete before making any changes
-			while (n > 0) {
-				MemoryBlock block = getBlock(addr);
-				if (block == null) {
-					throw new MemoryAccessException(
-						"Address " + addr.toString(true) + " does not exist in memory");
-				}
-				long advanced = block.getSize() - addr.subtract(block.getStart());
-				if (advanced >= n) {
-					break;
-				}
-				n -= advanced;
-				try {
-					addr = block.getEnd().addNoWrap(1);
-				}
-				catch (AddressOverflowException e) {
-					throw new MemoryAccessException("Attempted to write beyond address space");
-				}
-			}
-
-			addr = address;
-			n = size;
-			int offset = sIndex;
-			while (n > 0) {
-				MemoryBlock block = getBlock(addr);
-				int cnt = block.putBytes(addr, source, offset, n);
-				offset += cnt;
-				n -= cnt;
-				if (n <= 0) {
-					break;
-				}
-				addr = block.getEnd().add(1);
-			}
-
 		}
 	}
 
@@ -2584,20 +2338,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 		}
 		return true;
-	}
-
-	/**
-	 * Records that the kernel's cross-block write path failed at the ABI level and counts
-	 * one fallback warning. The latch holds until the index is pushed or invalidated
-	 * again, so a broken native path is not retried on every write (mirror of the read
-	 * latch in {@link #latchNativeCrossReadUnusable()}).
-	 */
-	private void latchNativeCrossWriteUnusable() {
-		if (nativeCrossWriteUnusable) {
-			return;
-		}
-		nativeCrossWriteUnusable = true;
-		countMemFallbackWarning();
 	}
 
 	@Override
@@ -2773,7 +2513,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 			Address startAddress = block.getStart();
 			Address endAddress = block.getEnd();
-			boolean nativeDelete = false;
 
 			program.setEventsEnabled(false);// ensure that no domain object change
 			// events go out that would cause screen updates;
@@ -2781,7 +2520,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 			try {
 				program.deleteAddressRange(startAddress, endAddress, monitor);
-				nativeDelete = memBlock.delete();
+				memBlock.delete();
 				removeFromAllAddressSet(startAddress, endAddress);
 				initializeBlocks();
 			}
@@ -2792,13 +2531,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				program.setEventsEnabled(true);
 			}
 
-			if (nativeDelete) {
-				// the kernel committed the removal and queued the event; replay it
-				dispatchNativeEvents();
-			}
-			else {
-				fireBlockRemoved(startAddress);
-			}
+			// the kernel committed the removal and queued the event; replay it
+			dispatchNativeEvents();
 			if (startAddress.getAddressSpace() instanceof OverlayAddressSpace os) {
 				attemptOverlaySpaceRemoval(os);
 			}

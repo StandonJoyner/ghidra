@@ -46,13 +46,11 @@ public class MemoryBlockDB implements MemoryBlock {
 	private SubMemoryBlock lastSubBlock;
 
 	// native read state: the sub-block image the kernel holds for this block, when one has been
-	// pushed, whether it still describes the current sub-block list, the manager handle the image
-	// was pushed under, and whether this block has been given up on until it changes shape
+	// pushed, whether it still describes the current sub-block list, and the manager handle the
+	// image was pushed under
 	private volatile boolean nativeImageStale = true;
 	private volatile boolean nativeImageAttached;
 	private volatile long nativeImageHandle;
-	private volatile boolean nativeUnusable;
-	private volatile int nativeFaultCode;
 	private static volatile NativeMemoryView nativeView;
 	private static volatile boolean nativeViewResolved;
 
@@ -147,27 +145,17 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Returns how many reads stayed in Java because they touch a file-bytes span that can no longer
-	 * be served from the original chain, on the same process-wide, never-reset basis as
-	 * {@link #getNativeServedReads()}.
+	 * Returns how many reads stayed in Java because they touch a file-bytes span that can no
+	 * longer be served from the original chain.
 	 * <p>
-	 * A file-bytes span is served from its unmodified chain only while every one of its storage
-	 * layers is untouched.  The moment any byte of any layer is written, the layered chain holds
-	 * the truth and the kernel's view of the original chain is stale, so the read goes to Java.
-	 * That is the expected outcome and it is therefore not a fallback warning.
+	 * C7 removed that Java stay: a FileBytes span without a chain window is an explicit failure
+	 * now, so the counter is permanently zero. It is kept because evidence scripts and tests
+	 * sample it.
 	 * 
-	 * @return the number of reads kept in Java because a file-bytes span was written to
+	 * @return always zero in this build
 	 */
 	static long getFileBytesSkipped() {
 		return FILE_BYTES_SKIPPED.get();
-	}
-
-	/**
-	 * Counts one read that stayed in Java because a file-bytes span can no longer be served from
-	 * the original chain.
-	 */
-	private static void countFileBytesSkipped() {
-		FILE_BYTES_SKIPPED.incrementAndGet();
 	}
 
 	void refresh(DBRecord lRecord, List<SubMemoryBlock> list) {
@@ -510,11 +498,9 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * T1 LS-1 C5d: mapped sub-blocks are served by the native resolver when the switch is on
-	 * and the native side state exists.  When that side state is missing the failure is
-	 * explicit and names the mapped code (-20, unsupported); it never falls back to the Java
-	 * path.  The switch-off state keeps the historical Java path, so this guard is a no-op
-	 * there (and in the test-tree oracle mode, where Java is the intended reader).
+	 * T1 LS-1 C5d/C7: mapped reads and writes are served by the kernel. When the native side
+	 * state is missing the failure is explicit and names the mapped code (-20, unsupported); the
+	 * switch-off Java path no longer exists (C7), so only the test-tree mapped oracle keeps Java.
 	 */
 	private void rejectMappedRead() throws MemoryAccessException {
 		rejectMappedSideState("read");
@@ -529,12 +515,10 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	private void rejectMappedSideState(String op) throws MemoryAccessException {
-		if (!isMapped() || !memMap.isNativeMemSwitchOn()
-			|| MemoryMapDB.isMappedOracleForTests()) {
+		if (!isMapped() || MemoryMapDB.isMappedOracleForTests()) {
 			return;
 		}
-		if (nativeUnusable || memMap.getNativeBufferMgrHandle() == 0
-			|| getNativeView() == null) {
+		if (memMap.getNativeBufferMgrHandle() == 0 || getNativeView() == null) {
 			throw mappedFailure(op, NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 		}
 	}
@@ -645,19 +629,15 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Returns whether the native resolver may serve reads of this block: the switch is on, the
-	 * kernel is loaded, a native buffer manager exists, the block is initialized or mapped, and
-	 * this block has not already been given up on.  A block whose first sub-block is
-	 * uninitialized never qualifies, because the Java path owns that semantic.  A mapped block
-	 * qualifies since C5d: the kernel serves its mapped spans through the mapped records it
-	 * derives from the persisted rows.
+	 * Returns whether the native resolver may serve reads of this block: the kernel is loaded, a
+	 * native buffer manager exists, the block is initialized or mapped. A block whose first
+	 * sub-block is uninitialized never qualifies, because the Java sub-block walk owns that
+	 * semantic. A mapped block qualifies since C5d: the kernel serves its mapped spans through
+	 * the mapped records it derives from the persisted rows.
 	 * 
 	 * @return true if reads of this block may be attempted through the native resolver
 	 */
 	private boolean isNativeReadAvailable() {
-		if (nativeUnusable || !memMap.isNativeMemSwitchOn()) {
-			return false;
-		}
 		if (memMap.getNativeBufferMgrHandle() == 0) {
 			return false;
 		}
@@ -665,26 +645,22 @@ public class MemoryBlockDB implements MemoryBlock {
 			return false;
 		}
 		if (isMapped() && MemoryMapDB.isMappedOracleForTests()) {
-			// Test-tree oracle mode: mapped spans read through the Java walk only (the
-			// cross-block walk in MemoryMapDB.getBytes makes the same choice).
+			// Test-tree oracle mode: mapped spans read through the Java walk only.
 			return false;
 		}
 		return getNativeView() != null;
 	}
 
 	/**
-	 * Returns whether a range may be served by the kernel.  An uninitialized span forces the
-	 * Java path: the kernel answers an uninitialized span with zeros, which is not what the
-	 * Java path reports.  A mapped span is served by the kernel since C5d through its
-	 * registered mapped records.
+	 * Returns whether a range may be served by the kernel. An uninitialized span forces the Java
+	 * sub-block walk: the kernel answers an uninitialized span with zeros, which is not what the
+	 * Java path reports. A mapped span is served by the kernel since C5d through its registered
+	 * mapped records.
 	 * <p>
 	 * A file-bytes span is served from the unmodified chain of the file it was cut from, which
-	 * only answers for the bytes that were never overwritten: as soon as any byte of any storage
-	 * layer of that file is written, the layered chain holds the truth and the original chain no
-	 * longer does.  A span that can name no window in the original chains says so by returning
-	 * null from {@link SubMemoryBlock#getNativeSegments()}, and that read stays in Java.  It is
-	 * counted by {@link #getFileBytesSkipped()} rather than as a fallback, because the bytes are
-	 * there and the read is expected to succeed, just not through the kernel.
+	 * only answers for the bytes that were never overwritten. C7 removed the Java stay for a span
+	 * that can name no window in the original chains: such a read fails explicitly
+	 * ({@link IllegalStateException}) instead of being silently re-read in Java.
 	 * 
 	 * @param offset offset of the read within this block
 	 * @param len length of the read
@@ -706,8 +682,9 @@ public class MemoryBlockDB implements MemoryBlock {
 			}
 			if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
 				fileBytesSubBlock.getNativeSegments() == null) {
-				countFileBytesSkipped();
-				return false;
+				throw new IllegalStateException(
+					"T1: native read of a FileBytes span with no chain window at block " + id +
+						" offset " + offset + "; the Java read fallback was removed (C7)");
 			}
 		}
 		return true;
@@ -740,27 +717,34 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Reads a range through the kernel.  The caller falls back to the Java path for any result
-	 * other than the full requested length.
+	 * Reads a range through the kernel. A {@code -12} (not-in-block) answer is the one defined
+	 * split that stays in Java: an uninitialized span has no bytes to read, and the Java
+	 * sub-block walk owns that semantic (it throws "Attempted to read from uninitialized
+	 * block"). Every fault is an explicit failure (C7): the read is never re-run in Java.
 	 * 
 	 * @param offset offset of the read within this block
 	 * @param b destination array
 	 * @param off destination offset
 	 * @param len requested length
-	 * @return the number of bytes the kernel wrote, or -1 if the caller must read from Java
+	 * @return the number of bytes the kernel wrote, or -1 if the range is an uninitialized span
 	 */
 	private int readNative(long offset, byte[] b, int off, int len)
 			throws MemoryAccessException {
 		long mgr = memMap.getNativeBufferMgrHandle();
 		int blockId = (int) id;
 		NativeMemoryView view = getNativeView();
+		if (view == null || mgr == 0) {
+			throw new IllegalStateException(
+				"T1: native single-block read unavailable for block " + blockId);
+		}
 		if (!pushNativeImage(view, mgr, blockId)) {
-			nativeFaultCode = view.lastErrorCode();
+			int code = view.lastErrorCode();
 			if (isMapped()) {
-				throw mappedFailure("read", nativeFaultCode);
+				throw mappedFailure("read", code);
 			}
-			latchNativeUnusable();
-			return -1;
+			throw new IllegalStateException(
+				"native read image unavailable for block " + blockId + " (gn_mem code " + code +
+					": " + NativeMemoryView.describe(code) + ")");
 		}
 		if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
 			throw mappedFailure("read", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
@@ -772,35 +756,22 @@ public class MemoryBlockDB implements MemoryBlock {
 				NATIVE_SERVED_BYTES.addAndGet(len);
 				return count;
 			case NATIVE_OUTCOME_GAP:
-				// expected gap, not a fault: the kernel answered that the request lies outside what
-				// the image can serve, writing nothing; the Java path answers it and this read is
-				// not counted as a fallback.  For a mapped block the gap means the mapped side
-				// state is missing (-12 on a registered mapped block never appears): an explicit
-				// failure, never a silent Java re-read (C5d).
+				// -12: the kernel answered that the request lies outside what the image can serve
+				// (an uninitialized span), writing nothing. That semantic belongs to the Java
+				// sub-block walk. For a mapped block the gap means the mapped side state is
+				// missing: an explicit failure, never a silent Java re-read (C5d).
 				if (isMapped()) {
 					throw mappedFailure("read", count);
 				}
 				return -1;
 			default:
-				nativeFaultCode = count;
 				if (isMapped()) {
 					throw mappedFailure("read", count);
 				}
-				latchNativeUnusable();
-				return -1;
+				throw new IllegalStateException(
+					"native single-block read failed for block " + blockId + " (gn_mem code " +
+						count + ": " + NativeMemoryView.describe(count) + ")");
 		}
-	}
-
-	/**
-	 * Returns the {@code gn_mem_*} code the kernel reported when it could not serve a read of this
-	 * block, or 0 when no fault is latched.  The code is remembered here because it cannot be read
-	 * back later: latching drops the image, and dropping the image overwrites the kernel's
-	 * last-error slot.
-	 * 
-	 * @return the latched fault code, or 0
-	 */
-	int getNativeFaultCode() {
-		return nativeFaultCode;
 	}
 
 	/**
@@ -817,9 +788,9 @@ public class MemoryBlockDB implements MemoryBlock {
 			return NATIVE_OUTCOME_SERVED;
 		}
 		if (count >= 0) {
-			// a short read: the kernel wrote fewer bytes than were asked for.  Accepting it would
-			// hand the caller less than the Java path guarantees and would leave the rest of the
-			// destination array untouched, so it is a fault and Java re-reads the whole range.
+			// a short read: the kernel wrote fewer bytes than were asked for. Accepting it would
+			// hand the caller less than a full read, so it is a fault — an explicit failure since
+			// C7 removed the Java re-read.
 			return NATIVE_OUTCOME_FAULT;
 		}
 		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
@@ -829,16 +800,16 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Stores a range through the kernel's single-block write.  C2e deletes the old
-	 * Java-write fallback: a refusal is an explicit failure, never a second walk.  A
-	 * {@code -12} refusal means the window touches an uninitialized span, a mapped span, an
-	 * unrouted span, or a FileBytes span without its chain record — the oracle's
-	 * uninitialized message is kept for the uninitialized case, while the other defined
-	 * refusals fail with the not-served wording the shell uses elsewhere.  Any other
-	 * negative code latches this block unusable (so the fault is counted once) and fails
-	 * explicitly; a short count is a kernel contract break and fails the same way.  Full
-	 * successes keep the {@code NATIVE_SERVED_WRITES}/{@code WRITE_BYTES} probe counts; the
-	 * cross-block fast path in {@code MemoryMapDB.setBytes} does not use them.
+	 * Stores a range through the kernel's single-block write. A refusal is an explicit failure,
+	 * never a second walk (C2e); C7 also removed the "block already given up" latch, so an
+	 * unavailable image fails here instead of leaving a Java write behind. A {@code -12} refusal
+	 * means the window touches an uninitialized span, a mapped span, an unrouted span, or a
+	 * FileBytes span without its chain record — the oracle's uninitialized message is kept for
+	 * the uninitialized case, while the other defined refusals fail with the not-served wording
+	 * the shell uses elsewhere. Any other negative code fails explicitly; a short count is a
+	 * kernel contract break and fails the same way. Full successes keep the
+	 * {@code NATIVE_SERVED_WRITES}/{@code WRITE_BYTES} probe counts; the cross-block fast path in
+	 * {@code MemoryMapDB.setBytes} does not use them.
 	 *
 	 * @param offset offset of the write within this block
 	 * @param b source array
@@ -851,9 +822,8 @@ public class MemoryBlockDB implements MemoryBlock {
 		long mgr = memMap.getNativeBufferMgrHandle();
 		int blockId = (int) id;
 		NativeMemoryView view = getNativeView();
-		if (view == null || mgr == 0 || nativeUnusable) {
-			// switch on but the kernel was never made usable: an explicit failure, never
-			// a Java rewrite (C2e deleted the switch-on fallback)
+		if (view == null || mgr == 0) {
+			// no native runtime at all: an explicit failure, never a Java rewrite
 			if (isMapped()) {
 				throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 			}
@@ -861,13 +831,13 @@ public class MemoryBlockDB implements MemoryBlock {
 				"native single-block write unavailable for block " + blockId);
 		}
 		if (!pushNativeImage(view, mgr, blockId)) {
-			nativeFaultCode = view.lastErrorCode();
+			int code = view.lastErrorCode();
 			if (isMapped()) {
-				throw mappedFailure("write", nativeFaultCode);
+				throw mappedFailure("write", code);
 			}
-			latchNativeUnusable();
 			throw new IllegalStateException(
-				"native write image unavailable for block " + blockId);
+				"native write image unavailable for block " + blockId + " (gn_mem code " + code +
+					": " + NativeMemoryView.describe(code) + ")");
 		}
 		if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
 			throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
@@ -895,15 +865,14 @@ public class MemoryBlockDB implements MemoryBlock {
 				"native single-block write is not served at block " + blockId
 					+ " (gn_mem code " + count + ": " + NativeMemoryView.describe(count) + ")");
 		}
-		nativeFaultCode = count;
 		if (isMapped()) {
 			// C5d: a mapped write the kernel refuses (cycle, bad scheme, missing source, ...) is
 			// an explicit mapped failure naming the code, never a silent Java write.
 			throw mappedFailure("write", count);
 		}
-		latchNativeUnusable();
 		throw new IllegalStateException(
-			"native write failed with status " + count + " for block " + blockId);
+			"native write failed with status " + count + " for block " + blockId +
+				" (gn_mem code " + count + ": " + NativeMemoryView.describe(count) + ")");
 	}
 
 	/**
@@ -923,31 +892,6 @@ public class MemoryBlockDB implements MemoryBlock {
 			}
 		}
 		return false;
-	}
-
-	/**
-	 * Records that the kernel cannot serve this block, and counts that once.  A fault is not
-	 * retried on every read: the kernel answers a permanently unavailable chain with {@code -13}
-	 * and an out-of-range chain offset with {@code -2} for every read of the block, so retrying
-	 * per read would turn one broken image into one doomed attach, one failed read and one warning
-	 * per read, forever.  The latch holds until a structural change gives the block a new image.
-	 */
-	private void latchNativeUnusable() {
-		synchronized (this) {
-			// an image that did attach is dropped here, before the fields forget it: the kernel
-			// would otherwise keep that image and the chain references it owns alive with no Java
-			// side left that could ever release them, because detachNativeImage() only acts on an
-			// image it still believes in
-			releaseNativeImage();
-			nativeImageAttached = false;
-			nativeImageHandle = 0;
-			nativeImageStale = true;
-			if (nativeUnusable) {
-				return;
-			}
-			nativeUnusable = true;
-		}
-		MemoryMapDB.countMemFallbackWarning();
 	}
 
 	/**
@@ -1108,9 +1052,6 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	private void markNativeImageDirty() {
 		nativeImageStale = true;
-		// a structural change gives the block a new shape, so a fault latched against the old
-		// shape is worth exactly one more attempt
-		nativeUnusable = false;
 	}
 
 	/**
@@ -1138,9 +1079,6 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * @return true when the kernel holds an image of the current sub-block list
 	 */
 	boolean ensureNativeImage() {
-		if (nativeUnusable) {
-			return false;
-		}
 		NativeMemoryView view = getNativeView();
 		long mgr = memMap.getNativeBufferMgrHandle();
 		if (view == null || mgr == 0) {
@@ -1161,33 +1099,14 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * Writes one byte.  With the native switch on (and no mapped-oracle test tree) the byte
-	 * is stored by the kernel's single-block write and a refusal is an explicit failure; the
-	 * Java dispatch below is the switch-off / oracle product path only (C2e deleted the
-	 * switch-on Java fallback).
-	 * @return true when the kernel served the write (and queued its event)
+	 * Writes one byte through the kernel's single-block write; a refusal is an explicit failure
+	 * (C2e). C7 deleted the Java write dispatch, so the original sub-block write lives in the
+	 * test tree only ({@code JavaMemoryWalk}).
+	 * @return always true: the kernel served the write and queued its event
 	 */
 	private boolean putByte(long offset, byte b) throws MemoryAccessException {
-		if (isNativeWritePath()) {
-			storeSingleBlockNative(offset, new byte[] { b }, 0, 1);
-			return true;
-		}
-		putByteJava(offset, b);
-		return false;
-	}
-
-	/**
-	 * The Java single-byte dispatch: the historical sub-block write, kept byte-identical
-	 * for the switch-off path and the mapped-oracle test tree (DA186 Q1=a).
-	 */
-	private void putByteJava(long offset, byte b) throws MemoryAccessException {
-		SubMemoryBlock subBlock = getSubBlock(offset);
-		try (Closeable c = memMap.lock.write()) {
-			subBlock.putByte(offset, b);
-		}
-		catch (IOException e) {
-			memMap.dbError(e);
-		}
+		storeSingleBlockNative(offset, new byte[] { b }, 0, 1);
+		return true;
 	}
 
 	private int putBytes(long offset, byte[] b, int off, int len, boolean[] nativeServed)
@@ -1201,56 +1120,12 @@ public class MemoryBlockDB implements MemoryBlock {
 
 		len = (int) Math.min(len, length - offset);
 
-		if (len > 0 && isNativeWritePath()) {
-			int n = storeSingleBlockNative(offset, b, off, len);
-			nativeServed[0] = true;
-			return n;
+		if (len <= 0) {
+			return 0;
 		}
-		return putBytesJava(offset, b, off, len);
-	}
-
-	/**
-	 * The Java range dispatch: the historical per-sub-block write loop, kept byte-identical
-	 * for the switch-off path and the mapped-oracle test tree (DA186 Q1=a).  With the
-	 * switch on the caller never reaches it: {@link #storeSingleBlockNative(long, byte[], int, int)}
-	 * either stores the whole clamped range or fails explicitly.
-	 */
-	private int putBytesJava(long offset, byte[] b, int off, int len)
-			throws IndexOutOfBoundsException, MemoryAccessException {
-		int totalCopied = 0;
-		try {
-			while (totalCopied < len) {
-				SubMemoryBlock subBlock = getSubBlock(offset + totalCopied);
-				totalCopied += subBlock.putBytes(offset + totalCopied, b, off + totalCopied,
-					len - totalCopied);
-			}
-		}
-		catch (IOException e) {
-			checkValid();
-			memMap.dbError(e);
-		}
-
-		return totalCopied;
-	}
-
-	/**
-	 * Returns whether this single-block write takes the kernel path.  With the native
-	 * switch on (and no mapped-oracle test tree) the Java dispatch never runs: the write
-	 * goes to the kernel's single-block store, and any block the kernel cannot serve —
-	 * latched-unusable, no manager, no loaded kernel, or a {@code -12} refusal — fails
-	 * explicitly instead of being rewritten from Java (C2e).  The Java pair
-	 * ({@code putByteJava}/{@code putBytesJava}) is reached only with the switch off or
-	 * on the mapped-oracle test tree.  There is deliberately no span-kind gate (the old
-	 * buffer-only routing is deleted): the kernel decides which spans it can store and
-	 * refuses the rest explicitly ({@code -12}).
-	 *
-	 * @return true if the write is stored by the kernel
-	 */
-	private boolean isNativeWritePath() {
-		if (!memMap.isNativeMemSwitchOn()) {
-			return false;
-		}
-		return !MemoryMapDB.isMappedOracleForTests();
+		int n = storeSingleBlockNative(offset, b, off, len);
+		nativeServed[0] = true;
+		return n;
 	}
 
 	private SubMemoryBlock getSubBlock(long offset) {
@@ -1330,18 +1205,14 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
-	 * T1 LS-1 C2b (A4), re-baselined by C2g (DA188): with the native switch on the structure
-	 * operation runs through the kernel and an unavailable engine fails explicitly. With the
-	 * switch off {@link MemoryMapDB#tryNativeStructure} returns false and the product Java
-	 * algorithm runs; the switch is the only selector, never a switch-on fallback.
+	 * T1 LS-1 C7: the structure operation runs through the kernel; an unavailable engine, a
+	 * latched handle or a kernel refusal fails explicitly. The switch-off Java algorithm and the
+	 * test-tree injection point were retired, so this method returns normally only after the
+	 * kernel committed the operation.
 	 */
-	boolean delete() throws IOException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0))) {
-			return true;
-		}
-		memMap.requireStructureOracle().delete(this);
-		return false;
+	void delete() throws IOException {
+		memMap.runStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0));
 	}
 
 	void setStartAddress(Address newStartAddr) throws IOException, AddressOverflowException {
@@ -1366,40 +1237,29 @@ public class MemoryBlockDB implements MemoryBlock {
 		adapter.updateBlockRecord(record);
 	}
 
-	MemoryBlockDB split(Address addr) throws IOException, MemoryBlockException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
+	/**
+	 * Splits this block at {@code addr} through the kernel (C7). The caller re-reads the block
+	 * list afterwards; the kernel's committed rows are the only result.
+	 */
+	void split(Address addr) throws IOException, MemoryBlockException {
+		memMap.runStructure(new NativeMemoryView.StructOp(
 			NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
-			addr.subtract(startAddress), (byte) 0, 0))) {
-			return null;
-		}
-		return memMap.requireStructureOracle().split(this, addr);
+			addr.subtract(startAddress), (byte) 0, 0));
 	}
 
-	boolean initializeBlock(byte initialValue) throws IOException, MemoryBlockException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0))) {
-			return true;
-		}
-		memMap.requireStructureOracle().initializeBlock(this, initialValue);
-		return false;
+	void initializeBlock(byte initialValue) throws IOException, MemoryBlockException {
+		memMap.runStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0));
 	}
 
-	boolean join(MemoryBlockDB memBlock2) throws IOException, MemoryBlockException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.id, 0, (byte) 0, 0))) {
-			return true;
-		}
-		memMap.requireStructureOracle().join(this, memBlock2);
-		return false;
+	void join(MemoryBlockDB memBlock2) throws IOException, MemoryBlockException {
+		memMap.runStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.id, 0, (byte) 0, 0));
 	}
 
-	boolean uninitializeBlock() throws IOException, MemoryBlockException {
-		if (memMap.tryNativeStructure(new NativeMemoryView.StructOp(
-			NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0))) {
-			return true;
-		}
-		memMap.requireStructureOracle().uninitializeBlock(this);
-		return false;
+	void uninitializeBlock() throws IOException, MemoryBlockException {
+		memMap.runStructure(new NativeMemoryView.StructOp(
+			NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0));
 	}
 
 	// used for upgrade from old versions
