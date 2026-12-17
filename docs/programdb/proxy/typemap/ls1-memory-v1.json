@@ -42,6 +42,8 @@
     "S": "short",
     "V": "void",
     "Z": "boolean",
-    "Ldb/NativeMemoryView;": "db.NativeMemoryView"
+    "Ldb/NativeMemoryView;": "db.NativeMemoryView",
+    "Lghidra/program/database/mem/MemoryBlockDB;": "ghidra.program.database.mem.MemoryBlockDB",
+    "Lghidra/program/database/mem/SubMemoryBlock;": "ghidra.program.database.mem.SubMemoryBlock"
   }
 }

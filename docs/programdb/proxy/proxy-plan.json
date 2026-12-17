@@ -65,13 +65,28 @@
     {
       "fqn": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
       "kind": "class",
-      "mode": "conform",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
-      "terminal": "T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "terminal": "M4 staging: V3 Mode B (abstract Base, 3 protected wires, no casts)",
       "removal": "生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）",
       "migrateTo": "proxy",
       "base": "ghidra.program.database.mem.MemoryMapDBAdapterV3Base",
-      "flipAfter": "M4（C8/C11 之后）"
+      "flipAfter": "M4（C8/C11 之后）",
+      "helper": "ghidra.program.database.mem.MemoryMapDBAdapterV3Wire",
+      "handle": "MemoryMapAdapterHandle",
+      "constructors": [
+        {
+          "descriptor": "(Ldb/DBHandle;Lghidra/program/database/mem/MemoryMapDB;JZ)V",
+          "access": "public",
+          "route": "delegate",
+          "parameters": [
+            "dbHandle",
+            "memMap",
+            "maxSubBlockSize",
+            "create"
+          ]
+        }
+      ]
     },
     {
       "fqn": "ghidra.program.model.mem.ByteMemBufferImpl",
@@ -1038,43 +1053,21 @@
     },
     {
       "class": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
-      "method": "<init>",
-      "kind": "constructor",
-      "descriptor": "(Ldb/DBHandle;Lghidra/program/database/mem/MemoryMapDB;JZ)V",
-      "mode": "conform",
-      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
-      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
-      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
-    },
-    {
-      "class": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
       "method": "createBlock",
-      "kind": "method",
       "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JILjava/util/List;)Lghidra/program/database/mem/MemoryBlockDB;",
-      "mode": "conform",
-      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
-      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
-      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+      "route": "wire"
     },
     {
       "class": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
       "method": "createFileBytesBlock",
-      "kind": "method",
       "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JLghidra/program/database/mem/FileBytes;JI)Lghidra/program/database/mem/MemoryBlockDB;",
-      "mode": "conform",
-      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
-      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
-      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+      "route": "wire"
     },
     {
       "class": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
       "method": "updateSubBlockRecord",
-      "kind": "method",
       "descriptor": "(Ldb/DBRecord;)V",
-      "mode": "conform",
-      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
-      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
-      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+      "route": "wire"
     },
     {
       "class": "ghidra.program.model.mem.ByteMemBufferImpl",

@@ -166,16 +166,16 @@ MemoryMapDB.createBlock(BIT_MAPPED/BYTE_MAPPED)      [M3 壳 wire → MemoryMapD
 5. 切产品、整包重编译、mem 套件 147/0（重点 `MappedBlockExplicitFailureTest` 9、`MemoryMapStructureNativeTest` 6、`MemBlockDBTest` 37、`MemoryBlockWriteEquivalenceTest` 5），混合块/mapped 行为不变。
 6. 不提交、不改内核、不进 M5。
 
-## 11. 需要裁决的点
+## 11. 裁决结果（用户确认，2026-12-17）
 
-1. **确认继承链事实**：任务里的“V3 → V2 → …”与实际源码不符（V3 直接继承 Adapter，V2 是兄弟）。M4 按实际层次设计，是否需要同步修订上游设计文字。
-2. **plan.base 指向插入 Base**：这是满足 C1 的唯一方案（指向 Adapter 会把 3 个正常 override 判成回调环）。是否确认沿用 M2/M3 的“插入 Base + super 投影”口径。
-3. **Base 抽象**：Base 不实现 3 个 protected 抽象方法，必须 `abstract`；壳是唯一具体类。是否确认。
-4. **类型表补 2 项**是否接受（`MemoryBlockDB`、`SubMemoryBlock`）。
-5. **B4 的静态初始化耦合**：接受“同轮编译 + 运行期父类解析”，还是要求在壳上额外发射静态字段转发（会扩大面/生成器复杂度，不推荐）。
+1. **继承链按代码事实**：`MemoryMapDBAdapterV3 → MemoryMapDBAdapter`；`MemoryMapDBAdapterV2` 是兄弟（非父类）。上游“V3 → V2 → …”的表述作废，以 §3 为准。
+2. **plan.base 指向插入的 `MemoryMapDBAdapterV3Base`**，manifest 的 `super` 由 `--plan` 做 super 投影（沿用 M2/M3 口径）。
+3. **Base 声明为 `abstract`**；壳是唯一具体类。
+4. **类型表补 2 项**：`Lghidra/program/database/mem/MemoryBlockDB;`、`Lghidra/program/database/mem/SubMemoryBlock;`。
+5. **B4 静态 Schema 耦合**：接受“同轮编译 + 父类解析”，**不在壳上发射静态字段转发**。
 
-## 12. 本轮未做
+## 12. 盘点轮未做（历史记录）
 
-- 未改任何产品源码/plan/类型表/生成器；
-- 未生成 V3 proxy、未建 staging、未跑 `--check`/`--verify`；
+- 盘点轮未改任何产品源码/plan/类型表/生成器；
+- 盘点轮未生成 V3 proxy、未建 staging、未跑 `--check`/`--verify`；
 - 未提交、未改内核、未进 M5。
