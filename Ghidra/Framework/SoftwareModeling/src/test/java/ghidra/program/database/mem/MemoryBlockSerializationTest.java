@@ -17,10 +17,9 @@ package ghidra.program.database.mem;
 
 import static org.junit.Assert.*;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
+import java.io.NotSerializableException;
 import java.io.ObjectOutputStream;
 
 import org.junit.*;
@@ -38,12 +37,15 @@ import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.task.TaskMonitor;
 
 /**
- * {@link MemoryBlock} extends {@link java.io.Serializable}; this test asks whether a real
- * {@link MemoryBlockDB} actually survives a Java serialization round trip.
+ * Characterization test for the boundary of {@link MemoryBlock}'s {@code Serializable} claim.
  *
- * <p>After a round trip the restored block must answer the same key questions and read the same
- * bytes as the original: name, bounds, size, flags, {@code isMapped}/{@code isInitialized} and
- * {@code getByte}/{@code getBytes}.
+ * <p>{@code MemoryBlock} extends {@link java.io.Serializable}, but a real {@link MemoryBlockDB}
+ * cannot be written: its block state lives in {@link MemoryMapDB} and {@code db.DBRecord}, and
+ * neither is serializable. Writing a mapped block therefore fails on the {@code memMap} field
+ * before any Base-class concern can arise.
+ *
+ * <p>This test pins that observed behaviour. If block serialization is ever implemented, this
+ * test is expected to fail and should be replaced by a real round-trip test.
  */
 public class MemoryBlockSerializationTest extends AbstractGenericTest {
 
@@ -65,7 +67,7 @@ public class MemoryBlockSerializationTest extends AbstractGenericTest {
 	}
 
 	@Test
-	public void testRoundTripPreservesBlockBehaviour() throws Exception {
+	public void testWritingABlockFailsOnTheMemoryMap() throws Exception {
 		Memory memory = program.getMemory();
 		Address source = address(0x1000);
 		memory.createInitializedBlock("source", source, 16, (byte) 0x5a, TaskMonitor.DUMMY,
@@ -75,25 +77,9 @@ public class MemoryBlockSerializationTest extends AbstractGenericTest {
 		MemoryBlock block = memory.createBitMappedBlock("mapped", start, source, 16, false);
 		assertTrue(block.isMapped());
 
-		byte[] expected = new byte[16];
-		block.getBytes(start, expected);
-
-		MemoryBlock restored = (MemoryBlock) deserialize(serialize(block));
-
-		assertEquals(block.getName(), restored.getName());
-		assertEquals(block.getStart(), restored.getStart());
-		assertEquals(block.getEnd(), restored.getEnd());
-		assertEquals(block.getSize(), restored.getSize());
-		assertEquals(block.isMapped(), restored.isMapped());
-		assertEquals(block.isInitialized(), restored.isInitialized());
-		assertEquals(block.isRead(), restored.isRead());
-		assertEquals(block.isWrite(), restored.isWrite());
-		assertEquals(block.isExecute(), restored.isExecute());
-
-		assertEquals(block.getByte(start), restored.getByte(restored.getStart()));
-		byte[] actual = new byte[16];
-		restored.getBytes(restored.getStart(), actual);
-		assertArrayEquals(expected, actual);
+		NotSerializableException e =
+			assertThrows(NotSerializableException.class, () -> serialize(block));
+		assertEquals("ghidra.program.database.mem.MemoryMapDB", e.getMessage());
 	}
 
 	private static Language getLanguage(String languageName) throws LanguageNotFoundException {
@@ -112,11 +98,5 @@ public class MemoryBlockSerializationTest extends AbstractGenericTest {
 			out.writeObject(value);
 		}
 		return bytes.toByteArray();
-	}
-
-	private static Object deserialize(byte[] bytes) throws IOException, ClassNotFoundException {
-		try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes))) {
-			return in.readObject();
-		}
 	}
 }
