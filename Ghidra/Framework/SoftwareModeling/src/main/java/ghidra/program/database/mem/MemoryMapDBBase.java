@@ -111,7 +111,7 @@ class MemoryMapDBBase {
 	 * write paths for oracle tests. Package-private on purpose: no product source can reach the
 	 * hook, and the only callers are tests compiled into this package (C10).
 	 */
-	static void setMappedOracleForTests(boolean allowed) {
+	static void setMappedOracleForTestsBody(boolean allowed) {
 		mappedOracleForTests = allowed;
 	}
 

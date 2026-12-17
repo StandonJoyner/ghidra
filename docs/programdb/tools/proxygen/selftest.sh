@@ -406,6 +406,77 @@ else
 	fail "modeb: delegate constructor body is wrong"
 fi
 
+# 包成员：壳声明、Base 转交（C10 类测试钩子的 Mode B 形态）
+if grep -q $'\tstatic void hook(boolean arg0) {' "$WORK/mb-gen/p/ModeBImpl.java" &&
+	grep -q 'p.ModeBBase.hookBody(arg0);' "$WORK/mb-gen/p/ModeBImpl.java"; then
+	pass "modeb: package member is declared on the shell and forwards to the base body"
+else
+	fail "modeb: package member declaration/forwarding is missing"
+	sed -n '/hook/,+3p' "$WORK/mb-gen/p/ModeBImpl.java" | sed 's/^/      /'
+fi
+if grep -qE '(public|protected|private) static void hook' "$WORK/mb-gen/p/ModeBImpl.java"; then
+	fail "modeb: package member was widened"
+else
+	pass "modeb: package member stays package-visible"
+fi
+if grep -q '"hook"' "$WORK/mb-manifest.json"; then
+	fail "modeb: package member leaked into the manifest"
+else
+	pass "modeb: package member is not in the manifest"
+fi
+for i in 1 2; do
+	"$JAVA" "$HERE/ProxyGen.java" --check --manifest "$WORK/mb-manifest.json" \
+		--plan "$MB_PLAN" --type-map "$MB_TYPEMAP" --classes "$WORK/mb-classes" \
+		--include 'p.**' --out "$WORK/mb-gen" >"$WORK/last.log" 2>&1
+	expect_exit 0 "$?" "modeb: --check is deterministic with a package member (run $i)" \
+		'determinism=identical'
+done
+
+# 负例：包成员与清单成员重名 → 失败关闭
+python3 - "$MB_PLAN" "$WORK/plan-pkg-dup.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+p['packageMembers'] = [{"class": "p.ModeBImpl", "name": "total", "descriptor": "()J",
+                        "static": True}]
+json.dump(p, open(sys.argv[2], 'w'), indent=2)
+PY
+"$JAVA" "$HERE/ProxyGen.java" --emit --manifest "$WORK/mb-manifest.json" \
+	--plan "$WORK/plan-pkg-dup.json" --type-map "$MB_TYPEMAP" \
+	--classes "$WORK/mb-classes" --include 'p.**' --out "$WORK/mb-gen-dup" \
+	>"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "modeb: a package member that duplicates a manifest member fails closed" \
+	'already a manifest member'
+
+# 负例：Base 没有对应的 *Body → 失败关闭
+python3 - "$MB_PLAN" "$WORK/plan-pkg-missing.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+p['packageMembers'] = [{"class": "p.ModeBImpl", "name": "missingHook",
+                        "descriptor": "(Z)V", "static": True}]
+json.dump(p, open(sys.argv[2], 'w'), indent=2)
+PY
+"$JAVA" "$HERE/ProxyGen.java" --emit --manifest "$WORK/mb-manifest.json" \
+	--plan "$WORK/plan-pkg-missing.json" --type-map "$MB_TYPEMAP" \
+	--classes "$WORK/mb-classes" --include 'p.**' --out "$WORK/mb-gen-missing-body" \
+	>"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "modeb: a package member without a base body fails closed" \
+	'has no missingHookBody'
+
+# 负例：静态标志不一致 → 失败关闭
+python3 - "$MB_PLAN" "$WORK/plan-pkg-static.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+p['packageMembers'] = [{"class": "p.ModeBImpl", "name": "hook", "descriptor": "(Z)V",
+                        "static": False}]
+json.dump(p, open(sys.argv[2], 'w'), indent=2)
+PY
+"$JAVA" "$HERE/ProxyGen.java" --emit --manifest "$WORK/mb-manifest.json" \
+	--plan "$WORK/plan-pkg-static.json" --type-map "$MB_TYPEMAP" \
+	--classes "$WORK/mb-classes" --include 'p.**' --out "$WORK/mb-gen-static" \
+	>"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "modeb: a package member with the wrong static flag fails closed" \
+	'static flag does not match'
+
 # 用生成的壳替换存量实现，其余类保持不变
 make_modeb_verify() {
 	local classes="$1" shell="$2" out="$3"
@@ -453,6 +524,7 @@ def target(plan):
 
 p = copy.deepcopy(base)
 target(p)['base'] = 'p.ModeBAltBase'
+p.pop('packageMembers', None)
 dump('mb-plan-wrong-base.json', p)
 
 p = copy.deepcopy(base)
@@ -526,6 +598,9 @@ class ModeBBase {
 	long size() {
 		return 0L;
 	}
+
+	static void hookBody(boolean on) {
+	}
 }
 JAVA
 if "$JAVAC" -parameters -nowarn -d "$WORK/mb-c1-classes" \
@@ -560,6 +635,9 @@ public class ModeBBase {
 
 	ModeBBase(String tag) {
 		this.handle = 0L;
+	}
+
+	static void hookBody(boolean on) {
 	}
 }
 JAVA

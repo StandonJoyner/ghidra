@@ -2,6 +2,7 @@ package emit;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -134,8 +135,50 @@ public final class JavaBackend implements Backend {
 				case NESTED -> nested(sb, in, t, m);
 			}
 		}
+		List<Plan.PackageMember> packageMembers = new ArrayList<>(
+			in.plan().packageMembers(t.fqn));
+		packageMembers.sort(Comparator.comparing(Plan.PackageMember::name)
+				.thenComparing(Plan.PackageMember::descriptor));
+		for (Plan.PackageMember pm : packageMembers) {
+			packageMember(sb, in.plan(), cp, pm);
+		}
 		sb.append("}\n");
 		return sb.toString();
+	}
+
+	/**
+	 * 壳必须声明、清单不收录的包可见成员：只做一次转交（静态进 {@code Base.<name>Body}，
+	 * 实例走 {@code super.<name>Body}），不带任何语义分支。
+	 */
+	private void packageMember(StringBuilder sb, Plan plan, Plan.ClassPlan cp,
+			Plan.PackageMember pm) {
+		List<String> params = JavaTypes.parameterTypes(plan, pm.descriptor());
+		String returns = JavaTypes.returnType(plan, pm.descriptor());
+		StringBuilder args = new StringBuilder();
+		sb.append('\t');
+		if (pm.isStatic()) {
+			sb.append("static ");
+		}
+		sb.append(returns).append(' ').append(pm.name()).append('(');
+		for (int i = 0; i < params.size(); i++) {
+			if (i > 0) {
+				sb.append(", ");
+				args.append(", ");
+			}
+			sb.append(params.get(i)).append(" arg").append(i);
+			args.append("arg").append(i);
+		}
+		sb.append(") {\n\t\t");
+		String target = pm.isStatic() ? cp.base() : "super";
+		if ("void".equals(returns)) {
+			sb.append(target).append('.').append(pm.name()).append("Body(").append(args)
+					.append(");\n");
+		}
+		else {
+			sb.append("return ").append(target).append('.').append(pm.name()).append("Body(")
+					.append(args).append(");\n");
+		}
+		sb.append("\t}\n\n");
 	}
 
 	private static List<String> typeParamNames(String typeParams) {

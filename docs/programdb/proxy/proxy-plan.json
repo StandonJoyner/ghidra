@@ -5112,5 +5112,13 @@
       "descriptor": "(Lghidra/program/model/address/Address;I)Z",
       "route": "wire"
     }
+  ],
+  "packageMembers": [
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "name": "setMappedOracleForTests",
+      "descriptor": "(Z)V",
+      "static": true
+    }
   ]
 }

@@ -19,4 +19,8 @@ class ModeBBase {
 	static long totalBody() {
 		return 7L;
 	}
+
+	/** 包成员转交落点：壳声明 {@code hook}，Base 只提供包可见体。 */
+	static void hookBody(boolean on) {
+	}
 }

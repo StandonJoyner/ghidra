@@ -48,5 +48,13 @@
       "descriptor": "()J",
       "route": "wire"
     }
+  ],
+  "packageMembers": [
+    {
+      "class": "p.ModeBImpl",
+      "name": "hook",
+      "descriptor": "(Z)V",
+      "static": true
+    }
   ]
 }

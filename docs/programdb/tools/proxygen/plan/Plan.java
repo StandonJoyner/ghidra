@@ -50,14 +50,26 @@ public final class Plan {
 		}
 	}
 
+	/**
+	 * 壳必须声明、但清单不收录的包可见成员（测试钩子等）。Base 侧对应
+	 * {@code <name>Body}，壳只做一次转交。
+	 */
+	public record PackageMember(String owner, String name, String descriptor, boolean isStatic) {
+		public String key() {
+			return owner + "#" + name + descriptor;
+		}
+	}
+
 	private final List<ClassPlan> classes;
 	private final List<MemberRoute> members;
+	private final List<PackageMember> packageMembers;
 	private final Map<String, String> javaTypes;
 
 	private Plan(List<ClassPlan> classes, List<MemberRoute> members,
-			Map<String, String> javaTypes) {
+			List<PackageMember> packageMembers, Map<String, String> javaTypes) {
 		this.classes = List.copyOf(classes);
 		this.members = List.copyOf(members);
+		this.packageMembers = List.copyOf(packageMembers);
 		this.javaTypes = Map.copyOf(javaTypes);
 	}
 
@@ -67,6 +79,17 @@ public final class Plan {
 
 	public List<MemberRoute> members() {
 		return members;
+	}
+
+	/** 某个壳类必须声明的包可见成员；无则空表。 */
+	public List<PackageMember> packageMembers(String fqn) {
+		List<PackageMember> out = new ArrayList<>();
+		for (PackageMember pm : packageMembers) {
+			if (pm.owner().equals(fqn)) {
+				out.add(pm);
+			}
+		}
+		return out;
 	}
 
 	public ClassPlan classPlan(String fqn) {
@@ -143,6 +166,12 @@ public final class Plan {
 			members.add(new MemberRoute(m.stringOr("class", null), m.stringOr("method", null),
 				m.stringOr("descriptor", null), m.stringOr("route", null)));
 		}
+		List<PackageMember> packageMembers = new ArrayList<>();
+		for (Json pm : root.listOr("packageMembers")) {
+			packageMembers.add(new PackageMember(pm.stringOr("class", null),
+				pm.stringOr("name", null), pm.stringOr("descriptor", null),
+				pm.booleanOr("static", false)));
+		}
 
 		Json tm = json(typeMapText, "type-map");
 		String tmFormat = tm.stringOr("format", null);
@@ -157,7 +186,7 @@ public final class Plan {
 				javaTypes.put(e.getKey(), e.getValue().asString());
 			}
 		}
-		Plan plan = new Plan(classes, members, javaTypes);
+		Plan plan = new Plan(classes, members, packageMembers, javaTypes);
 		plan.validate(manifestEntries, fullScan);
 		return plan;
 	}
@@ -216,6 +245,57 @@ public final class Plan {
 				}
 			}
 			validateConstructors(c, t, fullScan);
+		}
+		// 包成员：必须挂在 proxy 类上、不得与清单成员重名、Base 必须有包可见的 *Body。
+		for (PackageMember pm : packageMembers) {
+			ClassPlan owner = null;
+			for (ClassPlan c : classes) {
+				if (c.fqn().equals(pm.owner())) {
+					owner = c;
+					break;
+				}
+			}
+			if (owner == null || !"proxy".equals(owner.mode())) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"package member owner is not a proxy class: " + pm.owner(), 2);
+			}
+			Surface.Type t = byFqn.get(pm.owner());
+			for (Surface.Member m : t.members) {
+				if (m.kind == Surface.MemberKind.METHOD && m.name.equals(pm.name()) &&
+					m.descriptor.equals(pm.descriptor())) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"package member is already a manifest member: " + pm.key(), 2);
+				}
+			}
+			Surface.Type base = fullScan == null ? null : fullScan.get(owner.base());
+			if (base == null) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"package member " + pm.key() + " cannot be checked: base " + owner.base() +
+						" is not in the bytecode",
+					2);
+			}
+			String body = pm.name() + "Body";
+			Surface.Member found = null;
+			for (Surface.Member m : base.members) {
+				if (m.kind == Surface.MemberKind.METHOD && m.name.equals(body) &&
+					m.descriptor.equals(pm.descriptor())) {
+					found = m;
+					break;
+				}
+			}
+			if (found == null) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"base " + owner.base() + " has no " + body + pm.descriptor(), 2);
+			}
+			if (found.modifiers.contains("public") || found.modifiers.contains("protected") ||
+				found.modifiers.contains("private")) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"base " + body + pm.descriptor() + " must be package-visible", 2);
+			}
+			if (found.modifiers.contains("static") != pm.isStatic()) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"base " + body + pm.descriptor() + " static flag does not match the plan", 2);
+			}
 		}
 		// 孤儿条目：计划里有、清单里没有 → 视为过期，直接失败（与 exceptions stale 同口径）。
 		for (MemberRoute r : members) {
