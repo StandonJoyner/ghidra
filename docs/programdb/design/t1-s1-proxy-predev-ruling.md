@@ -199,4 +199,4 @@
 
 - 不推翻 C7–C10：C7 决定"何时可切 Mode B"，C8 决定 mapped 创建用例，C9 决定 `generated` 零容忍落点，C10 决定测试旁路不可继承。
 - 不推翻 S-1：M0/M1 严格按 S-1 §3–§7 执行；本文只补"基线锚定（R0）、MVP 顺序（R1）、首类选择（M2）、两次门禁接入（R4）"。
-- 不推翻 DA194：proxygen 内核保持 source-kind/backend 可扩展，本文不产出 T3 制品。
+- 不推翻 DA198（原 DA194，因与 LS-1 C10 重号改号）：proxygen 内核保持 source-kind/backend 可扩展，本文不产出 T3 制品。

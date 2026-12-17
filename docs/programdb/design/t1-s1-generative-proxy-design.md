@@ -2,7 +2,7 @@
 
 日期：2026-12-17（Asia/Tokyo）
 状态：**草案（设计定稿待 owner 裁决）**——本文只定 S-1 的签名来源、清单格式、生成器架构、确定性判据、迁移与共存方式、CI 门禁与失败处理；**不改产品代码、不改开关默认、不改 `.gbf` 布局、不排期**。
-依据：`t1-target-spec.md` §4.1/§4.5/§4.6/§6.4/§9.1 第 1 项（DA172）；`t1-ls1-closeout-spec.md` §3 C2/C9；`rust-core-boundary-contract.md` §10.6；本轮 C7/C9/C10 裁决（默认切原生、双层门禁、测试旁路包内可见）；DA194（T3 路线：现在 D、解冻 C、否决 A）。
+依据：`t1-target-spec.md` §4.1/§4.5/§4.6/§6.4/§9.1 第 1 项（DA172）；`t1-ls1-closeout-spec.md` §3 C2/C9；`rust-core-boundary-contract.md` §10.6；本轮 C7/C9/C10 裁决（默认切原生、双层门禁、测试旁路包内可见）；DA198（原 DA194，因与 LS-1 C10 重号改号）。
 关系文档：`docs/programdb/tools/check-thin-shell.ps1`、`docs/programdb/tools/check-header-exports.ps1`、`docs/programdb/tools/thin-shell-exemptions.md`、`docs/programdb/evidence/rust-core/c2/CONTRACT.md`。
 路径约定：`docs/...`、`Ghidra/...`、`native/...` 为仓库根相对；无前缀文件名指本目录（`docs/programdb/design/`）同级文档。
 
@@ -53,7 +53,7 @@
 | **D7** | 未开通签名**生成即显式失败**（`throw new UnsupportedOperationException("T1 proxy not wired: <id>")`），不生成 Java 语义分支 | §4.6.4；C7 后产品无 Java 回退 | 生成物在薄壳门禁下天然零命中（无分支/循环/`db.*`） |
 | **D8** | 例外表 `proxy-exceptions.json`：每个不支持构造/未映射类型必须登记 owner、原因、终态归属、解除条件；**stale/未使用条目即失败** | 落实约束 5；防止"跳过即完成" | 例外与 C9 豁免表同构，可审计 |
 | **D9** | 生成文件角色固定为 `generated`：薄壳门禁对其**零容忍**（R1–R7 全 0），且不进入 C9 棘轮基线 | 生成物按构造就应是薄壳；若命中即生成器缺陷 | C9 基线只覆盖手写基类/编组工具，读数更真实 |
-| **D10** | 生成器内核对 **source-kind 中立**：共享模型为 `CallableEntity`，输出走 `Backend` SPI，校验走 `Verifier` SPI；S-1 一期只实现 Java/Rust 两个后端与 Java 字节码校验器，**不产出 T3 制品** | DA194：T3 暂缓且其硬要求已并入 T2；提前建 C 后端无验收对象，且容易把 Java 形状冻进 T3 公共 ABI | T3 解冻时只加 `CHeaderBackend`/`AbiVerifier`，不改现有清单与生成物（详见 §13） |
+| **D10** | 生成器内核对 **source-kind 中立**：共享模型为 `CallableEntity`，输出走 `Backend` SPI，校验走 `Verifier` SPI；S-1 一期只实现 Java/Rust 两个后端与 Java 字节码校验器，**不产出 T3 制品** | DA198：T3 暂缓且其硬要求已并入 T2；提前建 C 后端无验收对象，且容易把 Java 形状冻进 T3 公共 ABI | T3 解冻时只加 `CHeaderBackend`/`AbiVerifier`，不改现有清单与生成物（详见 §13） |
 
 ---
 
@@ -168,7 +168,7 @@ java docs/programdb/tools/proxygen/ProxyGen.java --emit-manifest \
 | 构建接入 | `gradle/javaProject.gradle` 增加可选源集 `src/proxyGen/java`（目录不存在则跳过），生成 Java 落该源集 |
 | 产物入库 | 清单、`proxy-plan.json`、`type-map.json`、`proxy-exceptions.json`、生成 Java、生成 Rust/头文件全部入库 |
 
-> 生成器的共享模型为 §13.3 的中性 `CallableEntity`；`JavaBytecodeSource`/`JavaBackend`/`RustBackend` 只是首批实现。T3 的 ABI 后端不在本期范围（DA194）。
+> 生成器的共享模型为 §13.3 的中性 `CallableEntity`；`JavaBytecodeSource`/`JavaBackend`/`RustBackend` 只是首批实现。T3 的 ABI 后端不在本期范围（DA198）。
 
 ### 4.2 输入
 
@@ -492,11 +492,11 @@ MVP 完成后，S-1 的"生成式 proxy"从"没有"变成"可复跑、可回滚�
 
 ---
 
-## 13 T3 边界与低成本预留（DA194）
+## 13 T3 边界与低成本预留（DA198）
 
 ### 13.1 结论
 
-S-1 只服务 T1/T2，**本期不产出任何 T3 制品**。T3 解冻时的路线为"能力分层 + 中性 ABI IDL + 多语言后端"（DA194 方案 C），并明确**否决**"Java 签名直接生成 C ABI"（方案 A）。
+S-1 只服务 T1/T2，**本期不产出任何 T3 制品**。T3 解冻时的路线为"能力分层 + 中性 ABI IDL + 多语言后端"（DA198 方案 C），并明确**否决**"Java 签名直接生成 C ABI"（方案 A）。
 
 | S-1 资产 | T3 复用判断 |
 |---|---|
@@ -507,7 +507,7 @@ S-1 只服务 T1/T2，**本期不产出任何 T3 制品**。T3 解冻时的路�
 | `conform → proxy` 迁移 | `conform` 复用；**Mode B 继承式分层不复用** |
 | Java 字节码清单/生成物、受检异常映射、Java 句柄/epoch、回调白名单、薄壳门禁规则 | **不复用**（T1/T2 专属） |
 
-### 13.2 三条 T3 边界（与 DA194 同文）
+### 13.2 三条 T3 边界（与 DA198 同文）
 
 1. **T3 公共 ABI 不镜像 Java API**：不以 `ghidra.program.model` / `ghidra.program.database` 的类/接口形状定义 C ABI；T3 的 API 以能力（打开、只读快照、写事务、查询与分析、绑定）为单位，句柄与错误码自带所有权/生命周期语义。
 2. **T3 验收不继承脚本兼容判据**：不要求 `GhidraScript` 零改代码，不要求字段注入、反射可见性或受检异常控制流；判据＝无 JVM 打开原生库、能力层读写与查询、跨语言绑定可用、O1/O5 与语义契约一致。

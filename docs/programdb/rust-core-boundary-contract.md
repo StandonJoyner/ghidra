@@ -63,8 +63,6 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 现状与终态的差距逐条登记在 `design/uc-c2-record-keys.md` §8。
 
-> **T3 边界（DA194，2026-12-17）**：T3 仍暂缓。T3 解冻时的路线为**能力分层 + 中性 ABI IDL + 多语言后端**（方案 C）；**否决**「Java 签名直接生成 C ABI」（方案 A）。三条边界：① T3 公共 ABI 不镜像 Java API；② T3 验收不继承脚本兼容判据；③ T3 与 T2 内部 ABI 分版本、分头文件。S-1 生成式 proxy 只服务 T1/T2，生成器内核保持 source-kind/backend 可扩展，不产出 T3 制品。详见 `design/t1-s1-generative-proxy-design.md` §13。
-
 > **修订（2026-12-14，DA171）**：T1 行的兼容目标由「存储与核心逻辑在 Rust」改为「全部非 UI 语义在 Rust、Java 为签名级镜像薄壳」；T1→T2 的差异收敛为进程归属、JVM 生命周期、脚本宿主装载三项，语义零迁移。规格见 `design/t1-target-spec.md`（含 §9 裁决与未决）；该规格未决项裁决前，本节其余条款不变。
 >
 > **追加修订（2026-12-14，DA172）**：规格 §9.1 三项已裁决，其中「oracle-only」改写了 §1.3 与 §4-D1 / §4-D2；本节其余条款（引擎自足、壳只做适配、形态可裁剪、同一份库）不变。
@@ -668,24 +666,33 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 5. **A09 `FileBytes` 分层写**：双链镜像（`original`/`layered`）ABI、`FileBytes` 分层写与 `maxBufferSize` 跨链切分；内核 `plan_write` 对 FileBytes 段的 `-12` 拒写语义保持。
 6. **A13 记录号**：壳侧 `bind_master`/`alloc_key` 接线 + master 第 7 列（`maxKey`）双写定序（G1 ABI 已备，壳侧不得再有 `getKey()` 唯一实现）；回滚后 key 复用语义以 G2/G3 为准。
 7. **A14/A15 事件与字节变更**：`MEMORY_BLOCK_*` 类型/顺序/参数、`fireBytesChanged`/`MEMORY_BYTES_CHANGED` 时机归 Rust；Java 只派发（§10 共同不变量 2 的 DA174 订正）。
-8. **A11 mapped 子块**：现在——壳侧对 mapped 创建/读写**显式失败**（不留 Java 语义），并把「语料 mapped=0」固化成回归闸门；T1 收口前——下沉 `ByteMappingScheme` 比例编码 + 地址重入 + bit-mapped 逐位路径（需 append-only 扩 ABI）；依赖 A03 与 A05。
-9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记。**实施状态（2026-12-16，DA185）**：A18 的三处产品行为（`Table.rebuild`、`DBHandle.rebuild` 抛 `UnsupportedOperationException`；`ConsistencyCheck` 不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支）**截至 HEAD `feae61c345` 未实施**，登记为残余债务 **D8**（`evidence/rust-core/ls1/CONTRACT.md` §4）；终态裁定不变，实施另立单元。
+8. **A11 mapped 子块**：**产品路径（C8 恢复，DA195）**——mapped 建块回到上游形态（`createMemoryBlockRecord` / `createSubBlockRecord` / `memBlockTable.putRecord` 行写 + `updateAddressMapForAllAddresses` 注册 + `createBitMappedBlock`/`createByteMappedBlock` 委托），读写由内核经「Mapped Records」派生与源块镜像服务；`-13`/`-23` 等显式码继续是终端答案。终态仍归 Rust：建块行写本身由 `gn_mem_struct_add_block` 承接（A02 登记 §9.2.1，后续 C11），比例编码下沉 `ByteMappingScheme` 属 U6 续项。
+9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记；A02 建块行写登记为**终态 Rust**（解除条件 `gn_mem_struct_add_block`，后续 C11）。**实施状态（2026-12-16，DA185）**：A18 的三处产品行为（`Table.rebuild`、`DBHandle.rebuild` 抛 `UnsupportedOperationException`；`ConsistencyCheck` 不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支）**截至 HEAD `feae61c345` 未实施**，登记为残余债务 **D8**（`evidence/rust-core/ls1/CONTRACT.md` §4）；终态裁定不变，实施另立单元。
 
-**回退处置与后续片登记（DA186，2026-12-16）**
+10. **A16 多字节读与搜索（DA199，2026-12-17）**：`MemoryMapDBBase` 的 `findBytes`（`getLoadedAndInitializedAddressSet` 与 `getAllInitializedAddressSet`×`endAddr` 两个重载）、`match`（掩码/前向跳步）、`getShorts`/`getInts`/`getLongs`（含显式 big/little endian 重载）语义归 Rust。内核复用 `gn_mem_get_bytes_at`（`include/ghidra_native_db.h:2200`）取字节，新增 append-only 导出 `gn_mem_search_open` / `gn_mem_search_step` / `gn_mem_search_close`（预算步进、返回 `out_skipped` 供 `TaskMonitor` 进度、游标绑定线程）与 `gn_mem_get_multibyte`（宽度 2/4/8、`big_endian` 由壳传入、内核组装、短读不补零）。**硬阻断 H1**：`t1-target-spec.md` §4.5 禁止 proxy 体循环，而取消需步进循环——裁定在 C9 角色表新增 `cursor-driver`（只允许 step+monitor 单层预算循环），本轮不改门禁脚本，列为 DA199 前置。终态=Rust；解除条件=导出落地、Java 体删除、对拍与门禁通过。
+11. **线程与 FFI 模型（DA200，2026-12-17）**：所有 `gn_*` 同步运行在调用方 Java 线程；T1 不引入 Rust worker/线程池/异步队列；本工程为 FFM downcall（`db/buffers/NativeBufferMgrBackend.java` 的 `Linker`/`SymbolLookup`），**无 JNI attach/detach**；`gn_last_error` 为 `thread_local!`，返回值与错误须同线程读取；native handle 非线程安全，跨线程共享由 Java 锁串行化（`DBHandle` synchronized），L0 per-handle `Arc<Mutex<_>>` 只排队不损坏；锁序 Java→native 单向；T1 无 Rust→Java 回调，事件由 `dispatchNativeEvents` 轮询；搜索游标与 `close/free` 绑定线程，不得在 cleaner/finalizer 线程调用 native。
+
+**回退处置与后续片登记（DA186，2026-12-16；DA198–DA202 追补，2026-12-17）**
 
 1. **A 类 Java 回退通道终态（Q1=a）**：产品壳内六处回退通道（`MemoryMapDB.getBytesJava` 循环、`tryNativeStructure` false 分支、`getBlockDBNative` 交回 Java、结构操作 Java oracle、写路由 Java 分发；默认 false 开关翻另立单）语义彻底归 Rust，C2 逐条下沉，**不登记** T1 例外。
 2. **D2 overlay 1:1 split（Q2=a）**：内核补 overlay 链编码接受 1:1 split（C4），产品与 oracle 归一。
 3. **后续片依赖登记（Q3=b）**：O7（分析产出）归分析调度/内置分析器片；事件 11（`BLOCK_ADDED` 无生产者）归 `addBlock` 内核路径（C6 后续）；事件 14（`MOVED` 永不发，现网实发 `JOINED`，改判须单独定调）归事件模型片。三者均不阻断 LS-1 收口；终态归属与解除条件见 `design/t1-target-spec.md` §9.2.2。
 4. **D4 对拍口径（Q4=a）**：全库 `.gbf`/`.prp` 逐字节对拍＝**掩码**墙钟时间戳、随机 fileId、程序 id、日期文本等已知非确定字段后逐字节比较；实测差异归因见 `evidence/rust-core/ls1/d4/CONTRACT.md`。
+5. **多字节读/搜索（DA199）**：迁 Rust，不登记终态 Java；方案与 H1 见上文第 10 条与 `design/t1-ls1-closeout-spec.md` §9.1。
+6. **线程模型（DA200）**：按上文第 11 条执行；`t1-target-spec.md` §9.2 第 7 项据此关闭。
+7. **DA194 重号（DA198）**：保留 `DA194=C10`，T3 路线改号 `DA198`；T3 文档同步改号并保留原号注记；`AbiVerifier.java` 注释为工具源码，本轮不改，登记残余。
+8. **C2 577 与 DBIndexedTableTest（DA201/DA202）**：C2 577 接受为登记债务（owner 6 项与 C2i–C2m 见收口单 §9.4）；`DBIndexedTableTest` 22/24 定性为 Binary indexed key `0x35` 不支持（`key_shape` 返回 `-4`），登记修复单元 DBK-1（收口单 §9.3），不阻断 LS-1。
 
 **不变量（内核不得越界）**
 
 1. 不改 `.gbf` 字节布局（§10 共同不变量 1）；需扩 ABI 一律 append-only。
 2. 不引入第二写者、不引入 WAL（G4 口径，DA174/DA175）。
 3. 事件产生、类型、顺序、参数归 Rust；Java 只派发（§10 共同不变量 2）。
-4. 产品内不可用一律**显式失败**，不降级到 Java 引擎（§10 共同不变量 4 注记，DA172）。
-5. 「语料 mapped=0」是闸门不是许可：A11 已改判 T1 必迁，不得以语料为据保留 Java 语义。
-6. 不翻任何开关默认；开关去留与翻默认另立单。
+4. 产品内不可用一律**显式失败**，不降级到 Java 引擎（§10 共同不变量 4 注记，DA172）。**读路径同样不得静默回退**（C7/DA196）：跨块读、块内读、mapped 读、结构操作只要内核给不出答案就抛异常，不得二次进 Java 重读；`-12`（uninitialized span）是 Java 子块走读拥有的**定义域分工**，不是回退。
+5. 「语料 mapped=0」是闸门不是许可：A11 已改判 T1 必迁，C8 起 mapped 建块走产品路径，不得以语料为据保留 Java 语义。
+6. 不翻任何开关默认；开关去留与翻默认另立单。**产品无 switch-off 路径**（C7/DA196）：`ghidra.db.nativeMem.enabled` 仅保留常量名，显式 `false` 在 `MemoryMapDB` 构造期抛 `UnsupportedOperationException`（compatibility mode removed）；`manager==0 || view==null` 同样构造期显式失败。
+7. **测试 hook 包内可见**（C10/DA194）：`Table.setRebuildOracleForTests`、`MemoryMapDB.setMappedOracleForTests` 及（C7 前存在的）`setStructureOracleForTests` 只能包内可见并注明 test-tree only；门禁 R8 对 `public static void set*Oracle` / `public void setStructureOracle` 命中即 FAIL。残余风险：反射 `setAccessible(true)` 仍可绕过，源码级不可达是裁决边界。
+8. **线程与 FFI（DA200）**：`gn_*` 同步运行在调用方 Java 线程，T1 无 Rust worker/线程池/异步队列；FFM downcall 而非 JNI，`gn_last_error` 为 thread_local 且须同线程读取；native handle 非线程安全，跨线程共享由 Java 锁串行化；锁序 Java→native 单向；T1 无 Rust→Java 回调；搜索游标与 `close/free` 绑定线程。详见 `design/t1-target-spec.md` §9.2.4 与本文第 11 条。
 
 **证据口径**
 
