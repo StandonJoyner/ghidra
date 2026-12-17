@@ -15,4 +15,9 @@ public class ModeBImpl implements ModeBApi {
 	public long size() {
 		return 0L;
 	}
+
+	/** 静态面成员：wire 不带 handle。 */
+	public static long total() {
+		return 0L;
+	}
 }

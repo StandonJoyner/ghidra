@@ -226,7 +226,7 @@ public final class JavaBackend implements Backend {
 				legacyConstructor(sb, in.plan(), t, declared.get(descriptor));
 			}
 			else {
-				constructor(sb, in.plan(), t, plannedCtor);
+				constructor(sb, in.plan(), t, plannedCtor, declared.get(descriptor));
 			}
 		}
 	}
@@ -247,7 +247,8 @@ public final class JavaBackend implements Backend {
 		sb.append("\t}\n\n");
 	}
 
-	private void constructor(StringBuilder sb, Plan plan, Surface.Type t, Plan.CtorPlan c) {
+	private void constructor(StringBuilder sb, Plan plan, Surface.Type t, Plan.CtorPlan c,
+			Surface.Member declared) {
 		List<String> params = JavaTypes.parameterTypes(plan, c.descriptor());
 		List<String> names = new ArrayList<>();
 		for (int i = 0; i < params.size(); i++) {
@@ -268,7 +269,11 @@ public final class JavaBackend implements Backend {
 			}
 			sb.append(params.get(i)).append(' ').append(names.get(i));
 		}
-		sb.append(") {\n");
+		sb.append(')');
+		if (declared != null && !declared.throwsTypes.isEmpty()) {
+			sb.append(" throws ").append(String.join(", ", declared.throwsTypes));
+		}
+		sb.append(" {\n");
 		if (Plan.ROUTE_DELEGATE.equals(c.route())) {
 			sb.append("\t\t").append(String.format(T_SUPER, String.join(", ", names))).append('\n');
 		}

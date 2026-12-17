@@ -371,6 +371,41 @@ else
 	sed -n '1,10p' "$WORK/javac.log" | sed 's/^/      /'
 fi
 
+# 静态面成员：helper 调用不带 handle；Base 的静态体是 wire 的唯一落点
+if grep -q 'public static long total() {' "$WORK/mb-gen/p/ModeBImpl.java" &&
+	grep -q 'return p.ModeBWire.total();' "$WORK/mb-gen/p/ModeBImpl.java"; then
+	pass "modeb: static member wires without a handle"
+else
+	fail "modeb: static member is missing or carries a handle"
+	sed -n '/total/,+3p' "$WORK/mb-gen/p/ModeBImpl.java" | sed 's/^/      /'
+fi
+if grep -q 'p.ModeBWire.total(handle' "$WORK/mb-gen/p/ModeBImpl.java"; then
+	fail "modeb: static member was wired with a handle"
+else
+	pass "modeb: static member never passes the handle"
+fi
+
+# 负例：静态面成员没有路由 → 计划不完整（失败关闭）
+"$JAVA" "$HERE/ProxyGen.java" --emit --manifest "$WORK/mb-manifest.json" \
+	--plan "$MODEB/plan-missing-static.json" --type-map "$MB_TYPEMAP" \
+	--classes "$WORK/mb-classes" --include 'p.**' --out "$WORK/mb-gen-missing" \
+	>"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "modeb: a static member without a route fails closed" \
+	'no route for p.ModeBImpl#total()J'
+
+# 正例：manifest 声明的 public 构造器也可以用 delegate（显式 super(参数)，保留调用点）
+"$JAVA" "$HERE/ProxyGen.java" --emit --manifest "$WORK/mb-manifest.json" \
+	--plan "$MODEB/plan-public-delegate.json" --type-map "$MB_TYPEMAP" \
+	--classes "$WORK/mb-classes" --include 'p.**' --out "$WORK/mb-gen-delegate" \
+	>"$WORK/last.log" 2>&1
+expect_exit 0 "$?" "modeb: a manifest public constructor may delegate" 'files=1'
+if grep -q 'public ModeBImpl(long handle) {' "$WORK/mb-gen-delegate/p/ModeBImpl.java" &&
+	grep -q 'super(handle);' "$WORK/mb-gen-delegate/p/ModeBImpl.java"; then
+	pass "modeb: delegate constructor keeps its parameters and calls super"
+else
+	fail "modeb: delegate constructor body is wrong"
+fi
+
 # 用生成的壳替换存量实现，其余类保持不变
 make_modeb_verify() {
 	local classes="$1" shell="$2" out="$3"

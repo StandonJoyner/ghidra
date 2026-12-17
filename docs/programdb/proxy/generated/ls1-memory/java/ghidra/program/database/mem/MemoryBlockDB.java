@@ -1,5 +1,5 @@
 // 生成物，禁止手改。来源：ghidra.proxy.manifest/1 sha256=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737
-// proxygen six-tuple: manifest=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737 plan=150113b7b6b492b140f87ec57184df2b49a5dae8656731dbfd40dd8c7c533981 type-map=06487af4517a4820b239443d764db2c4966c8a79dfe3ae6256b0071629d41e6e templates=ec20357328815e85890aa97c1bbd1cea1657f3b23f65a10427a16c003b40512a generator=proxygen/1.0.0 jdk=25
+// proxygen six-tuple: manifest=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737 plan=d0cbb85bace60f90cd09f845c871d019d328169f7717ab107cd4254cf7a8b644 type-map=36c42be8a31378311e11f28238970f826576212e0eb70bda11fa7c344950534e templates=ec20357328815e85890aa97c1bbd1cea1657f3b23f65a10427a16c003b40512a generator=proxygen/1.0.0 jdk=25
 // class=ghidra.program.database.mem.MemoryBlockDB mode=proxy base=ghidra.program.database.mem.MemoryBlockDBBase helper=ghidra.program.database.mem.MemoryBlockDBWire
 package ghidra.program.database.mem;
 

@@ -11,20 +11,26 @@
       "base": "p.ModeBBase",
       "helper": "p.ModeBWire",
       "handle": "long",
-      "backends": ["java"],
+      "backends": [
+        "java"
+      ],
       "terminal": "M2 selftest：Mode B 结构（包构造器 / super 投影 / base 门禁）",
       "constructors": [
         {
           "descriptor": "(Ljava/lang/String;)V",
           "access": "package",
           "route": "delegate",
-          "parameters": ["tag"]
+          "parameters": [
+            "tag"
+          ]
         },
         {
           "descriptor": "(J)V",
           "access": "public",
           "route": "wire",
-          "parameters": ["handle"]
+          "parameters": [
+            "handle"
+          ]
         }
       ]
     }
@@ -33,6 +39,12 @@
     {
       "class": "p.ModeBImpl",
       "method": "size",
+      "descriptor": "()J",
+      "route": "wire"
+    },
+    {
+      "class": "p.ModeBImpl",
+      "method": "total",
       "descriptor": "()J",
       "route": "wire"
     }

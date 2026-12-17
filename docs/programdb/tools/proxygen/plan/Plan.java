@@ -329,12 +329,6 @@ public final class Plan {
 							declared.modifiers + " in the manifest, plan says " + access,
 						2);
 				}
-				if (ROUTE_DELEGATE.equals(route)) {
-					throw new ProxyException("E_PLAN_INCOMPLETE",
-						"constructor " + c.fqn() + "#<init>" + d +
-							" is manifest-declared; use route 'wire' or 'unsupported'",
-						2);
-				}
 				if (ROUTE_WIRE.equals(route)) {
 					if (params.size() != 1) {
 						throw new ProxyException("E_PLAN_INCOMPLETE",

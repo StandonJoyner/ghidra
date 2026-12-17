@@ -11,4 +11,8 @@ final class ModeBWire {
 	static long size(long handle) {
 		return handle;
 	}
+
+	static long total() {
+		return 7L;
+	}
 }

@@ -15,4 +15,8 @@ class ModeBBase {
 	ModeBBase(String tag) {
 		this.handle = 0L;
 	}
+
+	static long totalBody() {
+		return 7L;
+	}
 }
