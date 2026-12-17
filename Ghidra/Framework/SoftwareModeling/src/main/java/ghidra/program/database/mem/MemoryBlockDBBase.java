@@ -35,49 +35,72 @@ import ghidra.util.exception.AssertException;
 
 class MemoryBlockDBBase {
 
+
 	private MemoryMapDBAdapter adapter;
+
 	private DBRecord authorityRecord;
+
 	private Address startAddress;
+
 	private long length;
+
 	private List<SubMemoryBlock> subBlocks;
+
 	private MemoryMapDB authorityMemMap;
+
 	private volatile boolean invalid;
+
 	private long id;
+
 	private SubMemoryBlock lastSubBlock;
+
 
 	// native read state: the sub-block image the kernel holds for this block, when one has been
 	// pushed, whether it still describes the current sub-block list, and the manager handle the
 	// image was pushed under
 	private volatile boolean nativeImageStale = true;
+
 	private volatile boolean nativeImageAttached;
+
 	private volatile long nativeImageHandle;
+
 	private static volatile NativeMemoryView nativeView;
+
 	private static volatile boolean nativeViewResolved;
+
 
 	// native read traffic: process-wide counts of reads the kernel served in full.  The slice
 	// oracle reads these to prove that the native path was actually taken, instead of trusting
 	// a switch value or a log line.
 	private static final AtomicLong NATIVE_SERVED_READS = new AtomicLong();
+
 	private static final AtomicLong NATIVE_SERVED_BYTES = new AtomicLong();
+
 
 	// native write traffic: process-wide counts of writes the kernel stored in full (the
 	// gn_mem_put_into leg of T5).  Kept apart from the read counters so a gate can tell a
 	// write the kernel served from a read it served; the slice oracle reads these the
 	// same way it reads the read counts.
 	private static final AtomicLong NATIVE_SERVED_WRITES = new AtomicLong();
+
 	private static final AtomicLong NATIVE_SERVED_WRITE_BYTES = new AtomicLong();
+
 
 	// reads the kernel was not asked to serve because they touch a file-bytes span whose layers
 	// have been written to.  That is an expected gap, not a fault: the bytes still exist, but in
 	// Java.  It is counted apart from the fallback warnings so a test can tell the two apart.
 	private static final AtomicLong FILE_BYTES_SKIPPED = new AtomicLong();
 
+
 	/** The kernel served the whole request. */
 	static final int NATIVE_OUTCOME_SERVED = 0;
+
 	/** The request touched bytes that no buffer can hold; read from Java and do not count it. */
 	static final int NATIVE_OUTCOME_GAP = 1;
+
 	/** The kernel could not serve the request; read from Java and latch the block. */
 	static final int NATIVE_OUTCOME_FAULT = 2;
+
 
 	private List<MemoryBlockDB> mappedBlocks; // list of mapped blocks which map onto this block
 
@@ -88,12 +111,13 @@ class MemoryBlockDBBase {
 		this.adapter = adapter;
 		this.authorityRecord = record;
 		this.authorityMemMap = adapter.getMemoryMap();
-		this.handle = new MemoryBlockHandle(this.authorityMemMap, (int) record.getKey());
+		this.handle = new MemoryBlockHandle(this.authorityMemMap, (int) record.getKey(), this);
 		id = record.getKey();
 		((MemoryBlockDB) this).record = record;
 		((MemoryBlockDB) this).memMap = this.authorityMemMap;
 		refresh(record, subBlocks);
 	}
+
 
 	/**
 	 * Returns the id for this memory block
@@ -103,6 +127,7 @@ class MemoryBlockDBBase {
 	long getID() {
 		return id;
 	}
+
 
 	/**
 	 * Returns how many reads the native kernel has served in full since this process started.
@@ -116,6 +141,7 @@ class MemoryBlockDBBase {
 		return NATIVE_SERVED_READS.get();
 	}
 
+
 	/**
 	 * Returns how many bytes the native kernel has served since this process started, on the same
 	 * process-wide, never-reset basis as {@link #getNativeServedReads()}.
@@ -125,6 +151,7 @@ class MemoryBlockDBBase {
 	static long getNativeServedBytes() {
 		return NATIVE_SERVED_BYTES.get();
 	}
+
 
 	/**
 	 * Returns how many writes the native kernel has stored in full since this process started,
@@ -140,6 +167,7 @@ class MemoryBlockDBBase {
 		return NATIVE_SERVED_WRITES.get();
 	}
 
+
 	/**
 	 * Returns how many bytes the native kernel has stored since this process started, on the
 	 * same basis as {@link #getNativeServedWrites()}.
@@ -149,6 +177,7 @@ class MemoryBlockDBBase {
 	static long getNativeServedWriteBytes() {
 		return NATIVE_SERVED_WRITE_BYTES.get();
 	}
+
 
 	/**
 	 * Returns how many reads stayed in Java because they touch a file-bytes span that can no
@@ -163,6 +192,7 @@ class MemoryBlockDBBase {
 	static long getFileBytesSkipped() {
 		return FILE_BYTES_SKIPPED.get();
 	}
+
 
 	void refresh(DBRecord lRecord, List<SubMemoryBlock> list) {
 		if (id != lRecord.getKey()) {
@@ -187,6 +217,7 @@ class MemoryBlockDBBase {
 		markNativeImageDirty();
 	}
 
+
 	/**
 	 * Add a block which is mapped onto this block
 	 * 
@@ -199,12 +230,14 @@ class MemoryBlockDBBase {
 		mappedBlocks.add(mappedBlock);
 	}
 
+
 	/**
 	 * Clear list of blocks mapped onto this block
 	 */
 	void clearMappedBlockList() {
 		mappedBlocks = null;
 	}
+
 
 	/**
 	 * Get collection of blocks which map onto this block.
@@ -216,6 +249,294 @@ class MemoryBlockDBBase {
 		authorityMemMap.getMemoryAddressSetViews();
 		return mappedBlocks;
 	}
+
+
+	int compareToBody(MemoryBlock o) {
+		return startAddress.compareTo(o.getStart());
+	}
+
+
+	int getFlagsBody() {
+		return authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL);
+	}
+
+
+	InputStream getDataBody() {
+		return new MemoryBlockInputStream((MemoryBlockDB) this);
+	}
+
+
+	boolean containsBody(Address addr) {
+		if (addr.hasSameAddressSpace(startAddress)) {
+			long offset = addr.subtract(startAddress);
+			return offset >= 0 && offset < length;
+		}
+		return false;
+	}
+
+
+	Address getStartBody() {
+		return startAddress;
+	}
+
+
+	Address getEndBody() {
+		return startAddress.add(length - 1);
+	}
+
+
+	long getSizeBody() {
+		return length;
+	}
+
+
+	BigInteger getSizeAsBigIntegerBody() {
+		return NumericUtilities.unsignedLongToBigInteger(length);
+	}
+
+
+	AddressRange getAddressRangeBody() {
+		try {
+			return new AddressRangeImpl(startAddress, length);
+		}
+		catch (AddressOverflowException e) {
+			throw new RuntimeException(e); // unexpected
+		}
+	}
+
+
+	String getNameBody() {
+		String name = authorityRecord.getString(MemoryMapDBAdapter.NAME_COL);
+		if (name == null) {
+			name = "";
+		}
+		return name;
+	}
+
+
+	void setNameBody(String name) throws LockException {
+		String oldName = getNameBody();
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			if (oldName.equals(name)) {
+				return;
+			}
+			authorityMemMap.checkBlockName(name);
+			try {
+				authorityRecord.setString(MemoryMapDBAdapter.NAME_COL, name);
+				adapter.updateBlockRecord(authorityRecord);
+			}
+			catch (IOException e) {
+				authorityMemMap.dbError(e);
+			}
+			authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+		}
+	}
+
+
+	String getCommentBody() {
+		return authorityRecord.getString(MemoryMapDBAdapter.COMMENTS_COL);
+	}
+
+
+	void setCommentBody(String comment) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			try {
+				authorityRecord.setString(MemoryMapDBAdapter.COMMENTS_COL, comment);
+				adapter.updateBlockRecord(authorityRecord);
+				authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+			}
+			catch (IOException e) {
+				authorityMemMap.dbError(e);
+			}
+		}
+	}
+
+
+	boolean isReadBody() {
+		return (authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.READ) != 0;
+	}
+
+
+	void setReadBody(boolean r) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			if (setFlagBit(MemoryBlock.READ, r)) {
+				authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+			}
+		}
+	}
+
+
+	boolean isWriteBody() {
+		return (authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.WRITE) != 0;
+	}
+
+
+	void setWriteBody(boolean w) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			if (setFlagBit(MemoryBlock.WRITE, w)) {
+				authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+			}
+		}
+	}
+
+
+	boolean isExecuteBody() {
+		return (authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.EXECUTE) != 0;
+	}
+
+
+	void setExecuteBody(boolean x) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			if (setFlagBit(MemoryBlock.EXECUTE, x)) {
+				authorityMemMap.blockExecuteChanged((MemoryBlockDB) this);
+				authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+			}
+		}
+	}
+
+
+	void setPermissionsBody(boolean read, boolean write, boolean execute) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			boolean changed = setFlagBit(MemoryBlock.READ, read);
+			changed |= setFlagBit(MemoryBlock.WRITE, write);
+			changed |= setFlagBit(MemoryBlock.EXECUTE, execute);
+			if (changed) {
+				authorityMemMap.blockExecuteChanged((MemoryBlockDB) this);
+				authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+			}
+		}
+	}
+
+
+	boolean isVolatileBody() {
+		return (authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.VOLATILE) != 0;
+	}
+
+
+	void setVolatileBody(boolean v) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			if (setFlagBit(MemoryBlock.VOLATILE, v)) {
+				authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+			}
+		}
+	}
+
+
+	boolean isArtificialBody() {
+		return (authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.ARTIFICIAL) != 0;
+	}
+
+
+	void setArtificialBody(boolean a) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			if (setFlagBit(MemoryBlock.ARTIFICIAL, a)) {
+				authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+			}
+		}
+	}
+
+
+	String getSourceNameBody() {
+		return authorityRecord.getString(MemoryMapDBAdapter.SOURCE_COL);
+	}
+
+
+	void setSourceNameBody(String sourceName) {
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			try {
+				authorityRecord.setString(MemoryMapDBAdapter.SOURCE_COL, sourceName);
+				adapter.updateBlockRecord(authorityRecord);
+			}
+			catch (IOException e) {
+				authorityMemMap.dbError(e);
+			}
+			authorityMemMap.fireBlockChanged((MemoryBlockDB) this);
+		}
+	}
+
+
+	byte getByteBody(Address addr) throws MemoryAccessException {
+		checkValid();
+		long offset = getBlockOffsetBody(addr);
+		return getByteBody(offset);
+	}
+
+
+	int getBytesBody(Address addr, byte[] b) throws MemoryAccessException {
+		return getBytesBody(addr, b, 0, b.length);
+	}
+
+
+	int getBytesBody(Address addr, byte[] b, int off, int len)
+			throws IndexOutOfBoundsException, MemoryAccessException {
+		checkValid();
+		long offset = getBlockOffsetBody(addr);
+		return getBytesBody(offset, b, off, len);
+	}
+
+
+	void putByteBody(Address addr, byte b) throws MemoryAccessException {
+		rejectMappedWrite();
+		long offset = getBlockOffsetBody(addr);
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			authorityMemMap.checkMemoryWrite((MemoryBlockDB) this, addr, 1);
+			if (putByte(offset, b)) {
+				// the kernel served the write and queued the bytes-changed event; replay it
+				authorityMemMap.dispatchNativeEvents();
+			}
+			else {
+				authorityMemMap.fireBytesChanged(addr, 1);
+			}
+		}
+	}
+
+
+	int putBytesBody(Address addr, byte[] b) throws MemoryAccessException {
+		return putBytesBody(addr, b, 0, b.length);
+	}
+
+
+	int putBytesBody(Address addr, byte[] b, int off, int len)
+			throws IndexOutOfBoundsException, MemoryAccessException {
+		rejectMappedWrite();
+		try (Closeable c = authorityMemMap.lock.write()) {
+			checkValid();
+			authorityMemMap.checkMemoryWrite((MemoryBlockDB) this, addr, len);
+
+			long offset = getBlockOffsetBody(addr);
+			boolean[] nativeServed = new boolean[1];
+			int n = putBytes(offset, b, off, len, nativeServed);
+
+			if (nativeServed[0]) {
+				authorityMemMap.dispatchNativeEvents();
+			}
+			else {
+				authorityMemMap.fireBytesChanged(addr, n);
+			}
+			return n;
+		}
+	}
+
+
+	boolean isInitializedBody() {
+		return subBlocks.get(0).isInitialized();
+	}
+
+
+	boolean isMappedBody() {
+		return subBlocks.get(0).isMapped();
+	}
+
 
 	/**
 	 * Returns whether any sub-block of this block is mapped (bit- or byte-mapped).
@@ -237,6 +558,7 @@ class MemoryBlockDBBase {
 		return false;
 	}
 
+
 	/**
 	 * T1 LS-1 C5d/C7: mapped reads and writes are served by the kernel. When the native side
 	 * state is missing the failure is explicit and names the mapped code (-20, unsupported); the
@@ -246,6 +568,7 @@ class MemoryBlockDBBase {
 		rejectMappedSideState("read");
 	}
 
+
 	/**
 	 * T1 LS-1 C5d: mapped writes are served by the kernel once the side state exists; a
 	 * missing side state is an explicit failure (same rule as {@link #rejectMappedRead()}).
@@ -254,8 +577,9 @@ class MemoryBlockDBBase {
 		rejectMappedSideState("write");
 	}
 
+
 	private void rejectMappedSideState(String op) throws MemoryAccessException {
-		if (!subBlocks.get(0).isMapped() || MemoryMapDB.isMappedOracleForTests()) {
+		if (!isMappedBody() || MemoryMapDB.isMappedOracleForTests()) {
 			return;
 		}
 		if (authorityMemMap.getNativeBufferMgrHandle() == 0 || getNativeView() == null) {
@@ -263,17 +587,25 @@ class MemoryBlockDBBase {
 		}
 	}
 
+
 	private static MemoryAccessException mappedFailure(String op, int code) {
 		return new MemoryAccessException("T1: mapped sub-block " + op
 			+ " is not served by the native memory runtime (gn_mem code " + code + ": "
 			+ NativeMemoryView.describe(code) + ")");
 	}
 
+
+	boolean isLoadedBody() {
+		return startAddress.getAddressSpace().isLoadedMemorySpace();
+	}
+
+
 	void checkValid() {
 		if (invalid) {
 			throw new ConcurrentModificationException();
 		}
 	}
+
 
 	private boolean setFlagBit(int flagBitMask, boolean enable) {
 		byte p = authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL);
@@ -299,6 +631,73 @@ class MemoryBlockDBBase {
 		return true;
 	}
 
+
+	MemoryBlockType getTypeBody() {
+		return subBlocks.get(0).getType();
+	}
+
+
+	boolean isOverlayBody() {
+		return startAddress.getAddressSpace().isOverlaySpace();
+	}
+
+
+	byte getByteBody(long offset) throws MemoryAccessException {
+		rejectMappedRead();
+		if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+			byte[] one = new byte[1];
+			if (readNative(offset, one, 0, 1) == 1) {
+				return one[0];
+			}
+		}
+		SubMemoryBlock subBlock = getSubBlock(offset);
+		try {
+			return subBlock.getByte(offset);
+		}
+		catch (IOException e) {
+			checkValid(); 		 // may have changed without lock
+			authorityMemMap.dbError(e);
+		}
+		return 0;
+	}
+
+
+	int getBytesBody(long offset, byte[] b, int off, int len)
+			throws IndexOutOfBoundsException, MemoryAccessException {
+		rejectMappedRead();
+		if (off < 0 || off + len > b.length) {
+			throw new IndexOutOfBoundsException();
+		}
+		if (offset < 0 || offset >= length) {
+			throw new IndexOutOfBoundsException();
+		}
+
+		len = (int) Math.min(len, length - offset);
+
+		if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+			if (readNative(offset, b, off, len) == len) {
+				return len;
+			}
+		}
+
+		int totalCopied = 0;
+
+		try {
+			while (totalCopied < len) {
+				SubMemoryBlock subBlock = getSubBlock(offset + totalCopied);
+				totalCopied += subBlock.getBytes(offset + totalCopied, b, off + totalCopied,
+					len - totalCopied);
+			}
+		}
+		catch (IOException e) {
+			checkValid();
+			authorityMemMap.dbError(e);
+		}
+
+		return totalCopied;
+	}
+
+
 	/**
 	 * Returns whether the native resolver may serve reads of this block: the kernel is loaded, a
 	 * native buffer manager exists, the block is initialized or mapped. A block whose first
@@ -312,15 +711,16 @@ class MemoryBlockDBBase {
 		if (authorityMemMap.getNativeBufferMgrHandle() == 0) {
 			return false;
 		}
-		if (!subBlocks.get(0).isInitialized() && !subBlocks.get(0).isMapped()) {
+		if (!isInitializedBody() && !isMappedBody()) {
 			return false;
 		}
-		if (subBlocks.get(0).isMapped() && MemoryMapDB.isMappedOracleForTests()) {
+		if (isMappedBody() && MemoryMapDB.isMappedOracleForTests()) {
 			// Test-tree oracle mode: mapped spans read through the Java walk only.
 			return false;
 		}
 		return getNativeView() != null;
 	}
+
 
 	/**
 	 * Returns whether a range may be served by the kernel. An uninitialized span forces the Java
@@ -361,6 +761,7 @@ class MemoryBlockDBBase {
 		return true;
 	}
 
+
 	/**
 	 * Returns the index of the sub-block that contains the given offset, or -1 if no sub-block
 	 * does.
@@ -387,6 +788,7 @@ class MemoryBlockDBBase {
 		return -1;
 	}
 
+
 	/**
 	 * Reads a range through the kernel. A {@code -12} (not-in-block) answer is the one defined
 	 * split that stays in Java: an uninitialized span has no bytes to read, and the Java
@@ -410,7 +812,7 @@ class MemoryBlockDBBase {
 		}
 		if (!pushNativeImage(view, mgr, blockId)) {
 			int code = view.lastErrorCode();
-			if (subBlocks.get(0).isMapped()) {
+			if (isMappedBody()) {
 				throw mappedFailure("read", code);
 			}
 			throw new IllegalStateException(
@@ -437,7 +839,7 @@ class MemoryBlockDBBase {
 				}
 				return -1;
 			default:
-				if (subBlocks.get(0).isMapped()) {
+				if (isMappedBody()) {
 					throw mappedFailure("read", count);
 				}
 				throw new IllegalStateException(
@@ -445,6 +847,7 @@ class MemoryBlockDBBase {
 						count + ": " + NativeMemoryView.describe(count) + ")");
 		}
 	}
+
 
 	/**
 	 * Decides what a kernel read result means.  Kept as a pure function so the rule can be
@@ -471,6 +874,7 @@ class MemoryBlockDBBase {
 		return NATIVE_OUTCOME_FAULT;
 	}
 
+
 	/**
 	 * Stores a range through the kernel's single-block write. A refusal is an explicit failure,
 	 * never a second walk (C2e); C7 also removed the "block already given up" latch, so an
@@ -496,7 +900,7 @@ class MemoryBlockDBBase {
 		NativeMemoryView view = getNativeView();
 		if (view == null || mgr == 0) {
 			// no native runtime at all: an explicit failure, never a Java rewrite
-			if (subBlocks.get(0).isMapped()) {
+			if (isMappedBody()) {
 				throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 			}
 			throw new IllegalStateException(
@@ -504,7 +908,7 @@ class MemoryBlockDBBase {
 		}
 		if (!pushNativeImage(view, mgr, blockId)) {
 			int code = view.lastErrorCode();
-			if (subBlocks.get(0).isMapped()) {
+			if (isMappedBody()) {
 				throw mappedFailure("write", code);
 			}
 			throw new IllegalStateException(
@@ -530,14 +934,14 @@ class MemoryBlockDBBase {
 			if (touchesUninitialized(offset, len)) {
 				throw new MemoryAccessException("Attempted to write to an uninitialized block");
 			}
-			if (subBlocks.get(0).isMapped()) {
+			if (isMappedBody()) {
 				throw mappedFailure("write", count);
 			}
 			throw new MemoryAccessException(
 				"native single-block write is not served at block " + blockId
 					+ " (gn_mem code " + count + ": " + NativeMemoryView.describe(count) + ")");
 		}
-		if (subBlocks.get(0).isMapped()) {
+		if (isMappedBody()) {
 			// C5d: a mapped write the kernel refuses (cycle, bad scheme, missing source, ...) is
 			// an explicit mapped failure naming the code, never a silent Java write.
 			throw mappedFailure("write", count);
@@ -546,6 +950,7 @@ class MemoryBlockDBBase {
 			"native write failed with status " + count + " for block " + blockId +
 				" (gn_mem code " + count + ": " + NativeMemoryView.describe(count) + ")");
 	}
+
 
 	/**
 	 * Returns whether the block-relative range touches an uninitialized sub-block span;
@@ -566,6 +971,7 @@ class MemoryBlockDBBase {
 		return false;
 	}
 
+
 	/**
 	 * Drops the kernel image this block currently holds, if any, from the handle it was attached
 	 * under.  The image's own handle is used rather than the current one, because after a source
@@ -584,6 +990,7 @@ class MemoryBlockDBBase {
 			view.detach(nativeImageHandle, (int) id);
 		}
 	}
+
 
 	/**
 	 * Pushes the current sub-block image to the kernel, attaching it the first time and reloading
@@ -629,6 +1036,7 @@ class MemoryBlockDBBase {
 		}
 	}
 
+
 	/**
 	 * Enrols this block's spans in the kernel's initialized-address
 	 * projection (LS-2 DA123 route C): pushes the block's space, base
@@ -653,7 +1061,7 @@ class MemoryBlockDBBase {
 		try {
 			Address start = startAddress;
 			AddressMap addrMap = authorityMemMap.getAddressMap();
-			int perm = ((authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.READ) != 0 ? 1 : 0) | ((authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.WRITE) != 0 ? 2 : 0) | ((authorityRecord.getByteValue(MemoryMapDBAdapter.FLAGS_COL) & MemoryBlock.EXECUTE) != 0 ? 4 : 0);
+			int perm = (isReadBody() ? 1 : 0) | (isWriteBody() ? 2 : 0) | (isExecuteBody() ? 4 : 0);
 			long[] keys = new long[subs.length * 2];
 			for (int i = 0; i < subs.length; i++) {
 				NativeMemoryView.SubSpec sub = subs[i];
@@ -671,6 +1079,7 @@ class MemoryBlockDBBase {
 			// leave this block out of the initialized projection.
 		}
 	}
+
 
 	/**
 	 * Builds the sub-block image the kernel needs: for every sub-block, one entry per native
@@ -707,6 +1116,7 @@ class MemoryBlockDBBase {
 		return subs.toArray(new NativeMemoryView.SubSpec[0]);
 	}
 
+
 	/**
 	 * Drops the kernel's image of this block, so a later read pushes a fresh one.  The image is
 	 * dropped from the handle it was attached under, which may not be the current handle: after a
@@ -722,9 +1132,11 @@ class MemoryBlockDBBase {
 		nativeImageStale = true;
 	}
 
+
 	private void markNativeImageDirty() {
 		nativeImageStale = true;
 	}
+
 
 	/**
 	 * C2d: a FileBytes layered write changes the bytes behind this block without changing its
@@ -735,6 +1147,7 @@ class MemoryBlockDBBase {
 		nativeImageStale = true;
 	}
 
+
 	private static NativeMemoryView getNativeView() {
 		if (!nativeViewResolved) {
 			nativeView = NativeMemoryView.tryLoad();
@@ -742,6 +1155,7 @@ class MemoryBlockDBBase {
 		}
 		return nativeView;
 	}
+
 
 	/**
 	 * Ensures the kernel holds an image of this block without reading any byte. A routed
@@ -759,6 +1173,19 @@ class MemoryBlockDBBase {
 		return pushNativeImage(view, mgr, (int) id);
 	}
 
+
+	long getBlockOffsetBody(Address addr) throws MemoryAccessException {
+		if (!addr.hasSameAddressSpace(startAddress)) {
+			throw new MemoryAccessException("Address not contained in block: " + addr);
+		}
+		long offset = addr.subtract(startAddress);
+		if (offset < 0 || offset >= length) {
+			throw new MemoryAccessException("Address not contained in block: " + addr);
+		}
+		return offset;
+	}
+
+
 	/**
 	 * Writes one byte through the kernel's single-block write; a refusal is an explicit failure
 	 * (C2e). C7 deleted the Java write dispatch, so the original sub-block write lives in the
@@ -769,6 +1196,7 @@ class MemoryBlockDBBase {
 		storeSingleBlockNative(offset, new byte[] { b }, 0, 1);
 		return true;
 	}
+
 
 	private int putBytes(long offset, byte[] b, int off, int len, boolean[] nativeServed)
 			throws IndexOutOfBoundsException, MemoryAccessException {
@@ -789,6 +1217,7 @@ class MemoryBlockDBBase {
 		return n;
 	}
 
+
 	private SubMemoryBlock getSubBlock(long offset) {
 		// avoid potential thread race condition
 		SubMemoryBlock last = lastSubBlock;
@@ -799,6 +1228,7 @@ class MemoryBlockDBBase {
 		lastSubBlock = last;
 		return last;
 	}
+
 
 	private SubMemoryBlock findBlock(int minIndex, int maxIndex, long offset) {
 		if (minIndex > maxIndex) {
@@ -817,49 +1247,65 @@ class MemoryBlockDBBase {
 		return findBlock(index + 1, maxIndex, offset);
 	}
 
+
+	void invalidateBody() {
+		invalid = true;
+		detachNativeImage(); // this block is gone, so the kernel should not keep its image
+	}
+
+
 	// ---- package-private state adapters used only by the test-tree structure oracle ----
 
 	MemoryMapDBAdapter getStructureAdapter() {
 		return adapter;
 	}
 
+
 	DBRecord getStructureRecord() {
 		return authorityRecord;
 	}
+
 
 	long getStructureLength() {
 		return length;
 	}
 
+
 	void setStructureLength(long value) {
 		length = value;
 	}
 
+
 	List<SubMemoryBlock> getStructureSubBlocks() {
 		return subBlocks;
 	}
+
 
 	void clearStructureSubBlockCache() {
 		lastSubBlock = null;
 		markNativeImageDirty();
 	}
 
+
 	void markStructureNativeImageDirty() {
 		markNativeImageDirty();
 	}
+
 
 	void detachStructureNativeImage() {
 		detachNativeImage();
 	}
 
+
 	void invalidateStructureBlock() {
-		invalid = true;
-		detachNativeImage();
+		invalidateBody();
 	}
+
 
 	void addStructureSubBlock(SubMemoryBlock sub) {
 		subBlocks.add(sub);
 	}
+
 
 	/**
 	 * T1 LS-1 C7: the structure operation runs through the kernel; an unavailable engine, a
@@ -871,6 +1317,7 @@ class MemoryBlockDBBase {
 		authorityMemMap.runStructure(new NativeMemoryView.StructOp(
 			NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0));
 	}
+
 
 	void setStartAddress(Address newStartAddr) throws IOException, AddressOverflowException {
 		// the address projection keys on the old start, so a moved block's image is
@@ -894,6 +1341,7 @@ class MemoryBlockDBBase {
 		adapter.updateBlockRecord(authorityRecord);
 	}
 
+
 	/**
 	 * Splits this block at {@code addr} through the kernel (C7). The caller re-reads the block
 	 * list afterwards; the kernel's committed rows are the only result.
@@ -904,20 +1352,24 @@ class MemoryBlockDBBase {
 			addr.subtract(startAddress), (byte) 0, 0));
 	}
 
+
 	void initializeBlock(byte initialValue) throws IOException, MemoryBlockException {
 		authorityMemMap.runStructure(new NativeMemoryView.StructOp(
 			NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0));
 	}
+
 
 	void join(MemoryBlockDB memBlock2) throws IOException, MemoryBlockException {
 		authorityMemMap.runStructure(new NativeMemoryView.StructOp(
 			NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.getID(), 0, (byte) 0, 0));
 	}
 
+
 	void uninitializeBlock() throws IOException, MemoryBlockException {
 		authorityMemMap.runStructure(new NativeMemoryView.StructOp(
 			NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0));
 	}
+
 
 	// used for upgrade from old versions
 	DBBuffer getBuffer() {
@@ -933,6 +1385,16 @@ class MemoryBlockDBBase {
 
 	}
 
+
+	List<MemoryBlockSourceInfo> getSourceInfosBody() {
+		List<MemoryBlockSourceInfo> infos = new ArrayList<>(subBlocks.size());
+		for (SubMemoryBlock subBlock : subBlocks) {
+			infos.add(subBlock.getSourceInfo((MemoryBlockDB) this));
+		}
+		return infos;
+	}
+
+
 	boolean uses(FileBytes fileBytes) {
 		for (SubMemoryBlock subBlock : subBlocks) {
 			if (subBlock.uses(fileBytes)) {
@@ -940,5 +1402,23 @@ class MemoryBlockDBBase {
 			}
 		}
 		return false;
+	}
+
+
+	String toStringBody() {
+		StringBuilder buf = new StringBuilder();
+		buf.append(getNameBody());
+		buf.append("(");
+		Address start = getStartBody();
+		buf.append(start.toString());
+		buf.append(" - ");
+		buf.append(getEndBody().toString());
+		AddressSpace space = start.getAddressSpace();
+		if (space instanceof OverlayAddressSpace os) {
+			buf.append(", overlays: ");
+			buf.append(os.getOverlayedSpace().getName());
+		}
+		buf.append(")");
+		return buf.toString();
 	}
 }

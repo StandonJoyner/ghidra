@@ -1,5 +1,5 @@
 // 生成物，禁止手改。来源：ghidra.proxy.manifest/1 sha256=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737
-// proxygen six-tuple: manifest=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737 plan=acdd3d5d21f352d618c352252afda414172301613b00dd9c1c69f959850649ae type-map=06487af4517a4820b239443d764db2c4966c8a79dfe3ae6256b0071629d41e6e templates=ec20357328815e85890aa97c1bbd1cea1657f3b23f65a10427a16c003b40512a generator=proxygen/1.0.0 jdk=25
+// proxygen six-tuple: manifest=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737 plan=150113b7b6b492b140f87ec57184df2b49a5dae8656731dbfd40dd8c7c533981 type-map=06487af4517a4820b239443d764db2c4966c8a79dfe3ae6256b0071629d41e6e templates=ec20357328815e85890aa97c1bbd1cea1657f3b23f65a10427a16c003b40512a generator=proxygen/1.0.0 jdk=25
 // class=ghidra.program.database.mem.MemoryBlockDB mode=proxy base=ghidra.program.database.mem.MemoryBlockDBBase helper=ghidra.program.database.mem.MemoryBlockDBWire
 package ghidra.program.database.mem;
 
@@ -14,212 +14,212 @@ public class MemoryBlockDB extends ghidra.program.database.mem.MemoryBlockDBBase
 	}
 
 	public int compareTo(ghidra.program.model.mem.MemoryBlock arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#compareTo(Lghidra/program/model/mem/MemoryBlock;)I");
+		return ghidra.program.database.mem.MemoryBlockDBWire.compareTo(handle, arg0);
 	}
 
 	@Override
 	public boolean contains(ghidra.program.model.address.Address arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#contains(Lghidra/program/model/address/Address;)Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.contains(handle, arg0);
 	}
 
 	@Override
 	public ghidra.program.model.address.AddressRange getAddressRange() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getAddressRange()Lghidra/program/model/address/AddressRange;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getAddressRange(handle);
 	}
 
 	protected long getBlockOffset(ghidra.program.model.address.Address arg0) throws ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getBlockOffset(Lghidra/program/model/address/Address;)J");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getBlockOffset(handle, arg0);
 	}
 
 	public byte getByte(long arg0) throws ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getByte(J)B");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getByte(handle, arg0);
 	}
 
 	@Override
 	public byte getByte(ghidra.program.model.address.Address arg0) throws ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getByte(Lghidra/program/model/address/Address;)B");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getByte(handle, arg0);
 	}
 
 	public int getBytes(long arg0, byte[] arg1, int arg2, int arg3) throws java.lang.IndexOutOfBoundsException, ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getBytes(J[BII)I");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getBytes(handle, arg0, arg1, arg2, arg3);
 	}
 
 	@Override
 	public int getBytes(ghidra.program.model.address.Address arg0, byte[] arg1) throws ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getBytes(Lghidra/program/model/address/Address;[B)I");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getBytes(handle, arg0, arg1);
 	}
 
 	@Override
 	public int getBytes(ghidra.program.model.address.Address arg0, byte[] arg1, int arg2, int arg3) throws java.lang.IndexOutOfBoundsException, ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getBytes(Lghidra/program/model/address/Address;[BII)I");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getBytes(handle, arg0, arg1, arg2, arg3);
 	}
 
 	@Override
 	public java.lang.String getComment() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getComment()Ljava/lang/String;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getComment(handle);
 	}
 
 	@Override
 	public java.io.InputStream getData() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getData()Ljava/io/InputStream;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getData(handle);
 	}
 
 	@Override
 	public ghidra.program.model.address.Address getEnd() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getEnd()Lghidra/program/model/address/Address;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getEnd(handle);
 	}
 
 	@Override
 	public int getFlags() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getFlags()I");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getFlags(handle);
 	}
 
 	@Override
 	public java.lang.String getName() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getName()Ljava/lang/String;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getName(handle);
 	}
 
 	@Override
 	public long getSize() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getSize()J");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getSize(handle);
 	}
 
 	@Override
 	public java.math.BigInteger getSizeAsBigInteger() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getSizeAsBigInteger()Ljava/math/BigInteger;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getSizeAsBigInteger(handle);
 	}
 
 	@Override
 	public java.util.List<ghidra.program.model.mem.MemoryBlockSourceInfo> getSourceInfos() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getSourceInfos()Ljava/util/List;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getSourceInfos(handle);
 	}
 
 	@Override
 	public java.lang.String getSourceName() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getSourceName()Ljava/lang/String;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getSourceName(handle);
 	}
 
 	@Override
 	public ghidra.program.model.address.Address getStart() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getStart()Lghidra/program/model/address/Address;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getStart(handle);
 	}
 
 	@Override
 	public ghidra.program.model.mem.MemoryBlockType getType() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#getType()Lghidra/program/model/mem/MemoryBlockType;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.getType(handle);
 	}
 
 	public void invalidate() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#invalidate()V");
+		ghidra.program.database.mem.MemoryBlockDBWire.invalidate(handle);
 	}
 
 	@Override
 	public boolean isArtificial() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isArtificial()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isArtificial(handle);
 	}
 
 	@Override
 	public boolean isExecute() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isExecute()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isExecute(handle);
 	}
 
 	@Override
 	public boolean isInitialized() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isInitialized()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isInitialized(handle);
 	}
 
 	@Override
 	public boolean isLoaded() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isLoaded()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isLoaded(handle);
 	}
 
 	@Override
 	public boolean isMapped() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isMapped()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isMapped(handle);
 	}
 
 	@Override
 	public boolean isOverlay() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isOverlay()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isOverlay(handle);
 	}
 
 	@Override
 	public boolean isRead() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isRead()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isRead(handle);
 	}
 
 	@Override
 	public boolean isVolatile() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isVolatile()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isVolatile(handle);
 	}
 
 	@Override
 	public boolean isWrite() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#isWrite()Z");
+		return ghidra.program.database.mem.MemoryBlockDBWire.isWrite(handle);
 	}
 
 	@Override
 	public void putByte(ghidra.program.model.address.Address arg0, byte arg1) throws ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#putByte(Lghidra/program/model/address/Address;B)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.putByte(handle, arg0, arg1);
 	}
 
 	@Override
 	public int putBytes(ghidra.program.model.address.Address arg0, byte[] arg1) throws ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#putBytes(Lghidra/program/model/address/Address;[B)I");
+		return ghidra.program.database.mem.MemoryBlockDBWire.putBytes(handle, arg0, arg1);
 	}
 
 	@Override
 	public int putBytes(ghidra.program.model.address.Address arg0, byte[] arg1, int arg2, int arg3) throws java.lang.IndexOutOfBoundsException, ghidra.program.model.mem.MemoryAccessException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#putBytes(Lghidra/program/model/address/Address;[BII)I");
+		return ghidra.program.database.mem.MemoryBlockDBWire.putBytes(handle, arg0, arg1, arg2, arg3);
 	}
 
 	@Override
 	public void setArtificial(boolean arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setArtificial(Z)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setArtificial(handle, arg0);
 	}
 
 	@Override
 	public void setComment(java.lang.String arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setComment(Ljava/lang/String;)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setComment(handle, arg0);
 	}
 
 	@Override
 	public void setExecute(boolean arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setExecute(Z)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setExecute(handle, arg0);
 	}
 
 	@Override
 	public void setName(java.lang.String arg0) throws ghidra.framework.store.LockException {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setName(Ljava/lang/String;)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setName(handle, arg0);
 	}
 
 	@Override
 	public void setPermissions(boolean arg0, boolean arg1, boolean arg2) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setPermissions(ZZZ)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setPermissions(handle, arg0, arg1, arg2);
 	}
 
 	@Override
 	public void setRead(boolean arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setRead(Z)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setRead(handle, arg0);
 	}
 
 	@Override
 	public void setSourceName(java.lang.String arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setSourceName(Ljava/lang/String;)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setSourceName(handle, arg0);
 	}
 
 	@Override
 	public void setVolatile(boolean arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setVolatile(Z)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setVolatile(handle, arg0);
 	}
 
 	@Override
 	public void setWrite(boolean arg0) {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#setWrite(Z)V");
+		ghidra.program.database.mem.MemoryBlockDBWire.setWrite(handle, arg0);
 	}
 
 	public java.lang.String toString() {
-		throw new UnsupportedOperationException("T1 proxy not wired: ghidra.program.database.mem.MemoryBlockDB#toString()Ljava/lang/String;");
+		return ghidra.program.database.mem.MemoryBlockDBWire.toString(handle);
 	}
 
 }
