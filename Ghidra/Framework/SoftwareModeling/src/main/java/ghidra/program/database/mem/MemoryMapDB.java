@@ -1942,7 +1942,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			if (!block.ensureNativeImage()) {
 				return false;
 			}
-			if (block.isMapped() && !ensureMappedSourceImages(block)) {
+			if (block.hasMappedSubBlocks() && !ensureMappedSourceImages(block)) {
 				return false;
 			}
 		}
@@ -1954,6 +1954,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * recursively (C5d): the kernel stages a mapped copy through the source block's image, so
 	 * a source outside the request window still needs an image. Each block is visited once, so
 	 * a mapped cycle terminates here and is reported by the kernel (-21).
+	 * <p>
+	 * A mixed block (a buffer span first, a mapped span later) carries mapped windows too, so the
+	 * walk looks at every mapped sub-block rather than at {@link MemoryBlockDB#isMapped()}, which
+	 * answers from the first one only.
 	 * @param block the block whose mapped sources to attach
 	 * @return true when every mapped source image is attached
 	 */
@@ -1962,7 +1966,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	private boolean ensureMappedSourceImages(MemoryBlockDB block, Set<Long> visited) {
-		if (!block.isMapped() || !visited.add(block.getID())) {
+		if (!block.hasMappedSubBlocks() || !visited.add(block.getID())) {
 			return true;
 		}
 		for (MemoryBlockSourceInfo info : block.getSourceInfos()) {
@@ -2333,7 +2337,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			if (!block.ensureNativeImage()) {
 				return false;
 			}
-			if (block.isMapped() && !ensureMappedSourceImages(block)) {
+			if (block.hasMappedSubBlocks() && !ensureMappedSourceImages(block)) {
 				return false;
 			}
 		}

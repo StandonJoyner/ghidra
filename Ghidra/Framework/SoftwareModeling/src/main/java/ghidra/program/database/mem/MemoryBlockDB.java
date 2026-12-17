@@ -498,6 +498,26 @@ public class MemoryBlockDB implements MemoryBlock {
 	}
 
 	/**
+	 * Returns whether any sub-block of this block is mapped (bit- or byte-mapped).
+	 * <p>
+	 * {@link #isMapped()} answers from the first sub-block only, which is what the block type and
+	 * the mapped read/write guards follow. The native side state is per window instead: a mixed
+	 * block (a buffer span first, a mapped span later) still sends its mapped window through the
+	 * kernel, so the image push and the mapped-source attachment must look at every sub-block
+	 * rather than at the first one.
+	 * 
+	 * @return true if at least one sub-block is a mapped span
+	 */
+	boolean hasMappedSubBlocks() {
+		for (SubMemoryBlock subBlock : subBlocks) {
+			if (subBlock.isMapped()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * T1 LS-1 C5d/C7: mapped reads and writes are served by the kernel. When the native side
 	 * state is missing the failure is explicit and names the mapped code (-20, unsupported); the
 	 * switch-off Java path no longer exists (C7), so only the test-tree mapped oracle keeps Java.
@@ -680,14 +700,6 @@ public class MemoryBlockDB implements MemoryBlock {
 			if (!subBlock.isMapped() && !subBlock.isInitialized()) {
 				return false;
 			}
-			if (subBlock.isMapped() && !isMapped()) {
-				// C5d maintains the mapped side state (source images and mapped records) only for
-				// a mapped block, which isMapped() answers from the first sub-block. A mixed block
-				// (a buffer span first, a mapped span later) has no kernel record for that window,
-				// so it stays on the documented gap path - the Java sub-block walk - instead of a
-				// kernel answer that can only be -2 ("not attached").
-				return false;
-			}
 			if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
 				fileBytesSubBlock.getNativeSegments() == null) {
 				throw new IllegalStateException(
@@ -754,7 +766,7 @@ public class MemoryBlockDB implements MemoryBlock {
 				"native read image unavailable for block " + blockId + " (gn_mem code " + code +
 					": " + NativeMemoryView.describe(code) + ")");
 		}
-		if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+		if (hasMappedSubBlocks() && !memMap.ensureMappedSourceImages(this)) {
 			throw mappedFailure("read", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 		}
 		int count = view.getInto(mgr, blockId, offset, b, off, len);
@@ -766,9 +778,10 @@ public class MemoryBlockDB implements MemoryBlock {
 			case NATIVE_OUTCOME_GAP:
 				// -12: the kernel answered that the request lies outside what the image can serve
 				// (an uninitialized span), writing nothing. That semantic belongs to the Java
-				// sub-block walk. For a mapped block the gap means the mapped side state is
-				// missing: an explicit failure, never a silent Java re-read (C5d).
-				if (isMapped()) {
+				// sub-block walk. For a block that carries a mapped window the gap means the
+				// mapped side state is missing: an explicit failure, never a silent Java re-read
+				// (C5d), whether the window is the whole block or the later span of a mixed one.
+				if (hasMappedSubBlocks()) {
 					throw mappedFailure("read", count);
 				}
 				return -1;
@@ -847,7 +860,7 @@ public class MemoryBlockDB implements MemoryBlock {
 				"native write image unavailable for block " + blockId + " (gn_mem code " + code +
 					": " + NativeMemoryView.describe(code) + ")");
 		}
-		if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+		if (hasMappedSubBlocks() && !memMap.ensureMappedSourceImages(this)) {
 			throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 		}
 		int count = view.putInto(mgr, blockId, offset, b, off, len);
