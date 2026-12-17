@@ -680,6 +680,14 @@ public class MemoryBlockDB implements MemoryBlock {
 			if (!subBlock.isMapped() && !subBlock.isInitialized()) {
 				return false;
 			}
+			if (subBlock.isMapped() && !isMapped()) {
+				// C5d maintains the mapped side state (source images and mapped records) only for
+				// a mapped block, which isMapped() answers from the first sub-block. A mixed block
+				// (a buffer span first, a mapped span later) has no kernel record for that window,
+				// so it stays on the documented gap path - the Java sub-block walk - instead of a
+				// kernel answer that can only be -2 ("not attached").
+				return false;
+			}
 			if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
 				fileBytesSubBlock.getNativeSegments() == null) {
 				throw new IllegalStateException(

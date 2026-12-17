@@ -377,13 +377,9 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A read whose block image was dropped underneath the Java layer is a fault: the kernel's
-	 * refusal is counted once and Java re-reads the whole range, so no partial or zeroed bytes
-	 * from the kernel can leak into the result.
-	 * <p>
-	 * The fault is also latched: a block that cannot be served must not cost one doomed attach
-	 * plus one warning on every read for the rest of its life. Only a structural change gives
-	 * the block another chance.
+	 * C7: a read whose block image was dropped underneath the Java layer is a fault, and the fault
+	 * is explicit — there is no Java re-read and no latch, so the destination keeps its bytes and
+	 * no fallback warning is counted. Only a structural change gives the block a fresh image.
 	 * <p>
 	 * A detached image reports {@code -2} ("block not attached") rather than
 	 * {@code -13} ("chain unavailable"), which is the documented contract of
@@ -391,7 +387,7 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	 * slice, so the test witnesses the fault branch through {@code -2}.
 	 */
 	@Test
-	public void testDetachedImageLatchesAfterOneWarning() throws Exception {
+	public void testDetachedImageFailsExplicitlyAndRecoversAfterStructureChange() throws Exception {
 		mem = openMemory(true);
 		MemoryBlockDB block = createBufferBlock("dropped", addr(0x4000), 16, (byte) 0x33);
 
@@ -402,27 +398,24 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 
 		byte[] actual = new byte[16];
 		Arrays.fill(actual, (byte) 0xCC);
-		assertEquals(16, block.getBytes(0, actual, 0, actual.length));
-		assertArrayEquals("the whole range must come back from Java", baseline, actual);
-		// C7: the fault is an explicit failure now; it is no longer latched and no Java re-read
-		// follows, so there is no fault code to read back and no fallback warning to count.
+		try {
+			block.getBytes(0, actual, 0, actual.length);
+			fail("C7: a detached image must fail explicitly instead of falling back to Java");
+		}
+		catch (IllegalStateException expected) {
+			assertTrue("unexpected message: " + expected.getMessage(),
+				expected.getMessage().contains("gn_mem code -2: illegal argument"));
+		}
+		assertArrayEquals("a failed read must not write", filled(16, (byte) 0xCC), actual);
 		assertEquals("a fault must not be counted as a fallback", 0L,
 			MemoryMapDB.getMemFallbackWarnings());
-
-		for (int i = 0; i < 3; i++) {
-			Arrays.fill(actual, (byte) 0xCC);
-			assertEquals(16, block.getBytes(0, actual, 0, actual.length));
-			assertArrayEquals(baseline, actual);
-			assertEquals("a latched block must not be counted again", 1L,
-				MemoryMapDB.getMemFallbackWarnings());
-		}
 		byte[] probe = new byte[16];
-		assertTrue("a latched block must never push a new image",
+		assertTrue("a failed block must not have served the probe",
 			view.getInto(mgr, blockId(block), 0, probe, 0, 16) < 0);
 
-		// a structural change clears the latch and allows exactly one more attempt; an initialized
-		// block cannot be initialized again (DA187 D-5: explicit failure, no Java fallback), so
-		// the block goes through the legal uninitialized -> initialized path
+		// a structural change gives the block a fresh image; an initialized block cannot be
+		// initialized again (DA187 D-5: explicit failure), so the block goes through the legal
+		// uninitialized -> initialized path
 		block.uninitializeBlock();
 		block.initializeBlock((byte) 0x66);
 		byte[] refreshed = new byte[16];
@@ -430,10 +423,10 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertArrayEquals("the retry after the structural change must be served",
 			filled(16, (byte) 0x66), refreshed);
 		byte[] kernel = new byte[16];
-		assertEquals("the latch must be clear again", 16,
+		assertEquals("the retry must have pushed a fresh image", 16,
 			view.getInto(mgr, blockId(block), 0, kernel, 0, 16));
 		assertArrayEquals(filled(16, (byte) 0x66), kernel);
-		assertEquals("a successful retry is not a fault", 1L, MemoryMapDB.getMemFallbackWarnings());
+		assertEquals("a successful retry is not a fault", 0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
 	/**

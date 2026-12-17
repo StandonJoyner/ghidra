@@ -164,34 +164,39 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 	 * kernel BYTES_CHANGED event per block. The union of the decoded event ranges is exactly
 	 * the written window, with no whole-range fireBytesChanged duplication.
 	 */
+	/**
+	 * W1 (C7): the retired switch no longer selects a Java oracle, so both maps are native and
+	 * each performs exactly one cross-block write. The bytes must still agree block for block.
+	 */
 	@Test
 	public void testCrossBlockWriteAcrossBlockTail() throws Exception {
-		Env nativeEnv = open(true);
-		Env javaEnv = open(false);
-		createBufferBlock(nativeEnv, "w1.first", 0x3000, 8, (byte) 0x11);
-		createBufferBlock(nativeEnv, "w1.second", 0x3008, 8, (byte) 0x22);
-		createBufferBlock(javaEnv, "w1.first", 0x3000, 8, (byte) 0x11);
-		createBufferBlock(javaEnv, "w1.second", 0x3008, 8, (byte) 0x22);
+		Env onEnv = open(true);
+		Env clearedEnv = open(false);
+		createBufferBlock(onEnv, "w1.first", 0x3000, 8, (byte) 0x11);
+		createBufferBlock(onEnv, "w1.second", 0x3008, 8, (byte) 0x22);
+		createBufferBlock(clearedEnv, "w1.first", 0x3000, 8, (byte) 0x11);
+		createBufferBlock(clearedEnv, "w1.second", 0x3008, 8, (byte) 0x22);
 		long servedBefore = MemoryBlockDB.getNativeServedWrites();
 
 		byte[] data = { 10, 11, 12, 13, 14, 15 };
-		nativeEnv.mem.setBytes(nativeEnv.addr(0x3006), data);
-		javaEnv.mem.setBytes(javaEnv.addr(0x3006), data);
+		onEnv.mem.setBytes(onEnv.addr(0x3006), data);
+		clearedEnv.mem.setBytes(clearedEnv.addr(0x3006), data);
 
-		assertArrayEquals("both engines must store the same cross-block bytes",
-			readRange(javaEnv, 0x3000, 16), readRange(nativeEnv, 0x3000, 16));
+		assertArrayEquals("both maps must store the same cross-block bytes",
+			readRange(clearedEnv, 0x3000, 16), readRange(onEnv, 0x3000, 16));
 		assertArrayEquals("the first block keeps its untouched prefix",
 			new byte[] { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 10, 11 },
-			Arrays.copyOfRange(readRange(nativeEnv, 0x3000, 16), 0, 8));
+			Arrays.copyOfRange(readRange(onEnv, 0x3000, 16), 0, 8));
 		assertArrayEquals("the second block receives the tail",
 			new byte[] { 12, 13, 14, 15, 0x22, 0x22, 0x22, 0x22 },
-			Arrays.copyOfRange(readRange(nativeEnv, 0x3000, 16), 8, 16));
-		assertEquals(1L, MemoryMapDB.getNativeCrossWrites());
+			Arrays.copyOfRange(readRange(onEnv, 0x3000, 16), 8, 16));
+		assertEquals("C7: one cross write per map, both served by the kernel", 2L,
+			MemoryMapDB.getNativeCrossWrites());
 		assertEquals("the cross-block fast path does not use the single-block write probe",
 			servedBefore, MemoryBlockDB.getNativeServedWrites());
 
 		List<DomainObjectChangeRecord> changed =
-			nativeEnv.events(ProgramEvent.MEMORY_BYTES_CHANGED);
+			onEnv.events(ProgramEvent.MEMORY_BYTES_CHANGED);
 		assertEquals("exactly one event per touched kernel block", 2, changed.size());
 		ProgramChangeRecord r0 = (ProgramChangeRecord) changed.get(0);
 		ProgramChangeRecord r1 = (ProgramChangeRecord) changed.get(1);
@@ -199,7 +204,7 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 		assertEquals(0x3007L, r0.getEnd().getOffset());
 		assertEquals(0x3008L, r1.getStart().getOffset());
 		assertEquals(0x300bL, r1.getEnd().getOffset());
-		assertEquals(0L, view.eventCount(nativeEnv.mgr, new int[1], false));
+		assertEquals(0L, view.eventCount(onEnv.mgr, new int[1], false));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 

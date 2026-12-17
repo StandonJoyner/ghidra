@@ -633,12 +633,12 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * C7: a FileBytes span that can name no chain window used to stay in Java. That route is
-	 * gone: the product read fails explicitly, the Java walk (test tree) still answers the same
-	 * bytes, nothing is counted as served and no fallback warning is raised.
+	 * C2d: a FileBytes span created through {@code createFileBytes} names its chain window, so the
+	 * kernel serves it. The Java walk and the product path must answer the same bytes, the read is
+	 * counted as served, and no skip or fallback warning is raised.
 	 */
 	@Test
-	public void testFileBytesSpanWithoutChainWindowFailsExplicitly() throws Exception {
+	public void testFileBytesSpanIsServedByTheKernel() throws Exception {
 		byte[] fileBytesData = new byte[64];
 		for (int i = 0; i < fileBytesData.length; i++) {
 			fileBytesData[i] = (byte) (0x40 + i);
@@ -655,46 +655,34 @@ public class MemoryBlockNativeDifferentialTest extends AbstractGenericTest {
 		MemoryBlockDB nativeBlock = materialize(nativeSide, spec, address(slot),
 			address(slot + SOURCE_OFFSET), "fb-n");
 
-		long hitsBefore = view.fileBytesHits(nativeSide.mgr);
 		long skipsBefore = MemoryBlockDB.getFileBytesSkipped();
+		long servedBefore = MemoryBlockDB.getNativeServedReads();
 
-		// the Java walk still answers the gated windows byte for byte
+		// the Java walk answers the window byte for byte
 		byte[] insideJava = sentinel(20);
 		assertEquals("a read inside the FileBytes span (java walk)", 20,
 			JavaMemoryWalk.INSTANCE.readBlock(javaBlock, 19, insideJava, 0, 20));
 		assertArrayEquals("a FileBytes read must answer the bytes the file was created from",
 			Arrays.copyOfRange(fileBytesData, 3, 23), insideJava);
 
-		// the product path fails explicitly for the same window
+		// the product path serves the same window through the kernel
 		byte[] insideNative = sentinel(20);
-		try {
-			nativeBlock.getBytes(19, insideNative, 0, 20);
-			fail("a FileBytes span with no chain window must fail explicitly (C7)");
-		}
-		catch (IllegalStateException expected) {
-			assertTrue("unexpected message: " + expected.getMessage(),
-				expected.getMessage().contains("no chain window"));
-		}
-		assertArrayEquals("a failed read must not write", sentinel(20), insideNative);
-
-		// the single-byte probe fails the same way
-		try {
-			nativeBlock.getByte(16 + 40);
-			fail("getByte on a gated FileBytes span must fail explicitly (C7)");
-		}
-		catch (IllegalStateException expected) {
-			assertTrue("unexpected message: " + expected.getMessage(),
-				expected.getMessage().contains("no chain window"));
-		}
-
-		assertEquals("a gated read must not be counted by the kernel", hitsBefore,
-			view.fileBytesHits(nativeSide.mgr));
-		assertEquals("C7 removed the Java stay, so no skip may be counted", 0L,
+		assertEquals("the kernel must serve the FileBytes window", 20,
+			nativeBlock.getBytes(19, insideNative, 0, 20));
+		assertArrayEquals("the kernel must answer the same bytes as the java walk", insideJava,
+			insideNative);
+		assertEquals("a served FileBytes read must be counted once", 1,
+			MemoryBlockDB.getNativeServedReads() - servedBefore);
+		assertEquals("C2d: a served FileBytes read is not a skip", 0L,
 			MemoryBlockDB.getFileBytesSkipped() - skipsBefore);
-		assertEquals("a gated read is not a fallback fault", 0L,
+		assertEquals("a served read is not a fallback fault", 0L,
 			MemoryMapDB.getMemFallbackWarnings());
-		assertTrue("no image may be pushed for a block every read of which is gated",
-			view.getInto(nativeSide.mgr, (int) nativeBlock.getID(), 0, new byte[1], 0, 1) < 0);
+		assertEquals("the single-byte probe must answer the same source byte", fileBytesData[40],
+			nativeBlock.getByte(16 + 40));
+
+		byte[] probe = new byte[1];
+		assertEquals("the image must be pushed for a served block", 1,
+			view.getInto(nativeSide.mgr, (int) nativeBlock.getID(), 0, probe, 0, 1));
 	}
 
 	/* ==================== assertions ==================== */

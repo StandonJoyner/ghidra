@@ -145,6 +145,20 @@ final class JavaMemoryWalk {
 	 */
 	public int readBlock(MemoryBlockDB block, long offset, byte[] b, int off, int len)
 			throws MemoryAccessException {
+		// The product's entry checks, mirrored so the oracle answers the same way: the destination
+		// must hold off+len bytes and the offset must be inside the block
+		// (MemoryBlockDB.getBytes(long,...)).
+		if (off < 0 || off + len > b.length) {
+			throw new IndexOutOfBoundsException();
+		}
+		if (offset < 0 || offset >= block.getSize()) {
+			throw new IndexOutOfBoundsException();
+		}
+		// the product clamps the request at the block end before walking the sub-blocks
+		len = (int) Math.min(len, block.getSize() - offset);
+		if (len == 0) {
+			return 0;
+		}
 		int totalCopied = 0;
 		try {
 			while (totalCopied < len) {
