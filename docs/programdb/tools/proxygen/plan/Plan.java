@@ -1,9 +1,11 @@
 package plan;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import model.Json;
 import model.ProxyException;
@@ -14,6 +16,9 @@ import model.Surface;
  *
  * <p>失败关闭：{@code proxy} 类成员的每个方法都必须在计划里有 {@code route}；计划里出现清单
  * 没有的成员＝孤儿条目，一律 {@code E_PLAN_INCOMPLETE}（不走"跳过并继续"）。
+ *
+ * <p>构造器是清单之外的声明面（清单只收 public/protected），因此单独用类条目的
+ * {@code constructors} 数组登记：{@code access} 决定可见性，{@code route} 决定生成体。
  */
 public final class Plan {
 
@@ -22,10 +27,20 @@ public final class Plan {
 
 	public static final String ROUTE_WIRE = "wire";
 	public static final String ROUTE_UNSUPPORTED = "unsupported";
+	public static final String ROUTE_DELEGATE = "delegate";
+
+	public static final String ACCESS_PACKAGE = "package";
+	public static final String ACCESS_PUBLIC = "public";
+	public static final String ACCESS_PROTECTED = "protected";
+
+	/** 构造器计划：访问级别 + 生成体路由 + 参数名。 */
+	public record CtorPlan(String descriptor, String access, String route,
+			List<String> parameters) {
+	}
 
 	/** 一个类的迁移模式。 */
 	public record ClassPlan(String fqn, String mode, String base, String helper, String handle,
-			List<String> backends, String terminal) {
+			List<String> backends, String terminal, List<CtorPlan> constructors) {
 	}
 
 	/** 成员级路由。 */
@@ -63,7 +78,7 @@ public final class Plan {
 		return null;
 	}
 
-	/** 生成类的方法路由；构造器不要求路由（固定 super(handle)）。 */
+	/** 生成类的方法路由；构造器走类条目的 {@code constructors}，不在这里找。 */
 	public String route(String owner, String method, String descriptor) {
 		for (MemberRoute r : members) {
 			if (r.owner().equals(owner) && r.method().equals(method) &&
@@ -96,9 +111,11 @@ public final class Plan {
 	 * @param planText 计划文本
 	 * @param typeMapText 类型表文本
 	 * @param manifestEntries 清单声明面（校验目标）
+	 * @param fullScan 目标类与 base 的全量字节码（含包可见成员）；{@code null} 表示本次没有
+	 *            字节码可查，此时包可见构造器无法校验，按 {@code E_PLAN_INCOMPLETE} 失败
 	 */
 	public static Plan parse(String planText, String typeMapText,
-			List<Surface.Type> manifestEntries) {
+			List<Surface.Type> manifestEntries, Map<String, Surface.Type> fullScan) {
 		Json root = json(planText, "plan");
 		String format = root.stringOr("format", null);
 		if (!PLAN_FORMAT.equals(format)) {
@@ -110,9 +127,16 @@ public final class Plan {
 			String fqn = c.stringOr("fqn", null);
 			String mode = c.stringOr("mode", "conform");
 			List<String> backends = c.stringsOr("backends");
+			List<CtorPlan> ctors = new ArrayList<>();
+			for (Json ctor : c.listOr("constructors")) {
+				ctors.add(new CtorPlan(ctor.stringOr("descriptor", null),
+					ctor.stringOr("access", ACCESS_PACKAGE), ctor.stringOr("route", ROUTE_DELEGATE),
+					ctor.stringsOr("parameters")));
+			}
 			classes.add(new ClassPlan(fqn, mode, c.stringOr("base", null),
 				c.stringOr("helper", "MemoryProxy"), c.stringOr("handle", "long"),
-				backends.isEmpty() ? List.of("java") : backends, c.stringOr("terminal", null)));
+				backends.isEmpty() ? List.of("java") : backends, c.stringOr("terminal", null),
+				ctors));
 		}
 		List<MemberRoute> members = new ArrayList<>();
 		for (Json m : root.listOr("members")) {
@@ -134,7 +158,7 @@ public final class Plan {
 			}
 		}
 		Plan plan = new Plan(classes, members, javaTypes);
-		plan.validate(manifestEntries);
+		plan.validate(manifestEntries, fullScan);
 		return plan;
 	}
 
@@ -148,8 +172,9 @@ public final class Plan {
 		}
 	}
 
-	/** 完整性校验：路由齐全且无孤儿；proxy 类必须有 base（Mode B）。 */
-	private void validate(List<Surface.Type> manifestEntries) {
+	/** 完整性校验：路由齐全且无孤儿；proxy 类必须有 base（Mode B）；构造器自洽。 */
+	private void validate(List<Surface.Type> manifestEntries,
+			Map<String, Surface.Type> fullScan) {
 		Map<String, Surface.Type> byFqn = new LinkedHashMap<>();
 		for (Surface.Type t : manifestEntries) {
 			byFqn.put(t.fqn, t);
@@ -190,6 +215,7 @@ public final class Plan {
 						2);
 				}
 			}
+			validateConstructors(c, t, fullScan);
 		}
 		// 孤儿条目：计划里有、清单里没有 → 视为过期，直接失败（与 exceptions stale 同口径）。
 		for (MemberRoute r : members) {
@@ -210,6 +236,190 @@ public final class Plan {
 					"route is stale: " + r.owner() + "#" + r.method() + r.descriptor(), 2);
 			}
 		}
+	}
+
+	/**
+	 * 构造器校验（失败关闭）。
+	 *
+	 * <p>包可见构造器不进清单，因此必须能在全量字节码里找到同描述符、同访问级别的声明；
+	 * {@code delegate} 还要求 base 有同描述符的包可见构造器（base 尚未编译时跳过该条，由
+	 * 编译期兜底）。{@code wire} 只收单一 handle 参数。
+	 */
+	private void validateConstructors(ClassPlan c, Surface.Type t,
+			Map<String, Surface.Type> fullScan) {
+		Set<String> seen = new HashSet<>();
+		for (CtorPlan ctor : c.constructors()) {
+			String d = ctor.descriptor();
+			List<String> params;
+			try {
+				if (d == null || !d.startsWith("(") || !d.endsWith(")V")) {
+					throw new IllegalArgumentException("not a constructor descriptor");
+				}
+				params = parameterDescriptors(d);
+			}
+			catch (RuntimeException e) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"constructor of " + c.fqn() + " has a bad descriptor: " + d, 2);
+			}
+			if (!seen.add(d)) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"constructor appears twice in the plan: " + c.fqn() + "#<init>" + d, 2);
+			}
+			String access = ctor.access();
+			if (!ACCESS_PACKAGE.equals(access) && !ACCESS_PUBLIC.equals(access) &&
+				!ACCESS_PROTECTED.equals(access)) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"unknown constructor access '" + access + "' for " + c.fqn() + "#<init>" + d, 2);
+			}
+			String route = ctor.route();
+			if (!ROUTE_DELEGATE.equals(route) && !ROUTE_WIRE.equals(route) &&
+				!ROUTE_UNSUPPORTED.equals(route)) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"unknown constructor route '" + route + "' for " + c.fqn() + "#<init>" + d, 2);
+			}
+			if (ctor.parameters().size() > params.size()) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"constructor " + c.fqn() + "#<init>" + d + " names " + ctor.parameters().size() +
+						" parameters but declares " + params.size(),
+					2);
+			}
+			Surface.Member declared = findConstructor(t, d);
+			if (ACCESS_PACKAGE.equals(access)) {
+				if (declared != null) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"constructor " + c.fqn() + "#<init>" + d +
+							" is declared public/protected in the manifest, not package-visible",
+						2);
+				}
+				if (fullScan == null) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"package constructor " + c.fqn() + "#<init>" + d +
+							" needs the class bytecode; pass --classes",
+						2);
+				}
+				Surface.Type scanned = fullScan.get(c.fqn());
+				Surface.Member actual = scanned == null ? null : findConstructor(scanned, d);
+				if (actual == null) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"no constructor " + c.fqn() + "#<init>" + d + " in the scanned bytecode", 2);
+				}
+				if (actual.isPublicOrProtected()) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"constructor " + c.fqn() + "#<init>" + d +
+							" is not package-visible in the scanned bytecode",
+						2);
+				}
+				if (!ROUTE_DELEGATE.equals(route)) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"package constructor " + c.fqn() + "#<init>" + d +
+							" must use route 'delegate' to keep its call sites compiling",
+						2);
+				}
+			}
+			else {
+				if (declared == null) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"no " + access + " constructor " + c.fqn() + "#<init>" + d +
+							" in the manifest",
+						2);
+				}
+				if (!declared.modifiers.contains(access)) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"constructor " + c.fqn() + "#<init>" + d + " is " +
+							declared.modifiers + " in the manifest, plan says " + access,
+						2);
+				}
+				if (ROUTE_DELEGATE.equals(route)) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"constructor " + c.fqn() + "#<init>" + d +
+							" is manifest-declared; use route 'wire' or 'unsupported'",
+						2);
+				}
+				if (ROUTE_WIRE.equals(route)) {
+					if (params.size() != 1) {
+						throw new ProxyException("E_PLAN_INCOMPLETE",
+							"wire constructor " + c.fqn() + "#<init>" + d +
+								" must take exactly one handle parameter",
+							2);
+					}
+					String handle = simpleName(c.handle());
+					String paramType = hasJavaType(params.get(0))
+							? simpleName(javaType(params.get(0)))
+							: null;
+					if (!handle.equals(paramType)) {
+						throw new ProxyException("E_PLAN_INCOMPLETE",
+							"wire constructor " + c.fqn() + "#<init>" + d +
+								" takes " + params.get(0) + " but the class handle is " + c.handle(),
+							2);
+					}
+				}
+			}
+			if (ROUTE_DELEGATE.equals(route)) {
+				if (ctor.parameters().size() != params.size()) {
+					throw new ProxyException("E_PLAN_INCOMPLETE",
+						"delegate constructor " + c.fqn() + "#<init>" + d + " names " +
+							ctor.parameters().size() + " parameters but declares " + params.size(),
+						2);
+				}
+				Surface.Type base = fullScan == null ? null : fullScan.get(c.base());
+				if (base != null) {
+					Surface.Member baseCtor = findConstructor(base, d);
+					if (baseCtor == null) {
+						throw new ProxyException("E_PLAN_INCOMPLETE",
+							"base " + c.base() + " has no constructor " + d +
+								" to delegate to",
+							2);
+					}
+					if (baseCtor.isPublicOrProtected()) {
+						throw new ProxyException("E_PLAN_INCOMPLETE",
+							"base constructor " + c.base() + "#<init>" + d +
+								" must be package-visible for a delegate route",
+							2);
+					}
+				}
+			}
+		}
+	}
+
+	private static Surface.Member findConstructor(Surface.Type t, String descriptor) {
+		for (Surface.Member m : t.members) {
+			if (m.kind == Surface.MemberKind.CONSTRUCTOR && descriptor.equals(m.descriptor)) {
+				return m;
+			}
+		}
+		return null;
+	}
+
+	/** 方法/构造器描述符的参数表（原样描述符，数组保留 {@code [}）。 */
+	static List<String> parameterDescriptors(String descriptor) {
+		List<String> out = new ArrayList<>();
+		int i = 1;
+		while (descriptor.charAt(i) != ')') {
+			int start = i;
+			while (descriptor.charAt(i) == '[') {
+				i++;
+			}
+			if (descriptor.charAt(i) == 'L') {
+				int semi = descriptor.indexOf(';', i);
+				if (semi < 0) {
+					throw new IllegalArgumentException("unterminated class type");
+				}
+				i = semi + 1;
+			}
+			else {
+				i++;
+			}
+			out.add(descriptor.substring(start, i));
+		}
+		return out;
+	}
+
+	private static String simpleName(String javaName) {
+		if (javaName == null) {
+			return "";
+		}
+		int dot = javaName.lastIndexOf('.');
+		return dot < 0 ? javaName : javaName.substring(dot + 1);
 	}
 
 	private static String nestedKind(Map<String, Surface.Type> byFqn, Surface.Member nested) {

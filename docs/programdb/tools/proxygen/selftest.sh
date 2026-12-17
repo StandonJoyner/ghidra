@@ -323,6 +323,225 @@ PY
 expect_exit 2 "$?" "E_BACKEND_UNAVAILABLE for the unimplemented rust backend" \
 	'E_BACKEND_UNAVAILABLE'
 
+# ---------------------------------------------------------------- Mode B：包构造器 / super 投影 / base 门禁
+
+MODEB="$HERE/selftest/modeb"
+MB_PLAN="$MODEB/plan.json"
+MB_TYPEMAP="$MODEB/type-map.json"
+
+mkdir -p "$WORK/mb-classes"
+if "$JAVAC" -parameters -nowarn -d "$WORK/mb-classes" \
+	$(find "$MODEB/src" "$MODEB/baseline" -name '*.java' | sort) >"$WORK/javac.log" 2>&1; then
+	pass "modeb fixture compiles (src + baseline)"
+else
+	fail "modeb fixture does not compile"
+	sed -n '1,10p' "$WORK/javac.log" | sed 's/^/      /'
+fi
+
+"$JAVA" "$HERE/ProxyGen.java" --emit-manifest --classes "$WORK/mb-classes" \
+	--include 'p.**' --api-set s1-modeb --frozen-at m2-selftest \
+	--out "$WORK/mb-manifest.json" >"$WORK/last.log" 2>&1
+expect_exit 0 "$?" "modeb: emit-manifest exits 0" 'sha256='
+
+# 包构造器需要 --classes 才能核对字节码；计划里也给了 public 构造器的 wire 路由
+"$JAVA" "$HERE/ProxyGen.java" --emit --manifest "$WORK/mb-manifest.json" \
+	--plan "$MB_PLAN" --type-map "$MB_TYPEMAP" --classes "$WORK/mb-classes" \
+	--include 'p.**' --out "$WORK/mb-gen" >"$WORK/last.log" 2>&1
+expect_exit 0 "$?" "modeb: emit with a package constructor exits 0" 'files=1'
+
+if grep -q $'\tModeBImpl(java.lang.String tag) {' "$WORK/mb-gen/p/ModeBImpl.java" &&
+	grep -q 'super(tag);' "$WORK/mb-gen/p/ModeBImpl.java"; then
+	pass "modeb: package constructor is emitted without a visibility modifier"
+else
+	fail "modeb: package constructor is missing or widened"
+	sed -n '1,40p' "$WORK/mb-gen/p/ModeBImpl.java" | sed 's/^/      /'
+fi
+if grep -qE 'public (p\.)?ModeBImpl\(java\.lang\.String' "$WORK/mb-gen/p/ModeBImpl.java"; then
+	fail "modeb: package constructor was widened to public"
+else
+	pass "modeb: package constructor stays package-visible"
+fi
+
+mkdir -p "$WORK/mb-genclasses"
+if "$JAVAC" -parameters -nowarn -d "$WORK/mb-genclasses" -cp "$WORK/mb-classes" \
+	"$WORK/mb-gen/p/ModeBImpl.java" >"$WORK/javac.log" 2>&1; then
+	pass "modeb: generated shell compiles against the package base"
+else
+	fail "modeb: generated shell does not compile"
+	sed -n '1,10p' "$WORK/javac.log" | sed 's/^/      /'
+fi
+
+# 用生成的壳替换存量实现，其余类保持不变
+make_modeb_verify() {
+	local classes="$1" shell="$2" out="$3"
+	rm -rf "$out"
+	mkdir -p "$out"
+	( cd "$classes" && find . -name '*.class' ! -path './p/ModeBImpl.class' \
+		-exec cp --parents {} "$out" \; )
+	( cd "$shell" && find . -name 'ModeBImpl.class' -exec cp --parents {} "$out" \; )
+}
+
+make_modeb_verify "$WORK/mb-classes" "$WORK/mb-genclasses" "$WORK/mb-verify"
+
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+	--classes "$WORK/mb-verify" --include 'p.**' \
+	--plan "$MB_PLAN" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+expect_exit 0 "$?" "modeb: verify-classes with --plan projects the super and passes" 'drift=0'
+
+# 负例：不给 --plan，唯一的差异只能是类级 super，成员逐字一致
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+	--classes "$WORK/mb-verify" --include 'p.**' >"$WORK/last.log" 2>&1
+expect_exit 1 "$?" "modeb: without --plan the same bytecode drifts on the super" \
+	'class differs: p.ModeBImpl'
+if grep -q 'member differs' "$WORK/last.log"; then
+	fail "modeb: the no-plan drift is not super-only"
+else
+	pass "modeb: the no-plan drift has no member-level difference"
+fi
+
+# 计划变体：权限放宽 / 描述符不存在 / delegate 改成 wire / base 写错 / conform 不投影
+python3 - "$MB_PLAN" "$WORK" <<'PY'
+import copy
+import json
+import sys
+
+plan_path, work = sys.argv[1], sys.argv[2]
+base = json.load(open(plan_path))
+
+def dump(name, plan):
+    with open(work + '/' + name, 'w', encoding='utf-8') as f:
+        json.dump(plan, f, indent=2, ensure_ascii=False)
+        f.write('\n')
+
+def target(plan):
+    return [c for c in plan['classes'] if c['fqn'] == 'p.ModeBImpl'][0]
+
+p = copy.deepcopy(base)
+target(p)['base'] = 'p.ModeBAltBase'
+dump('mb-plan-wrong-base.json', p)
+
+p = copy.deepcopy(base)
+p['classes'].append({'fqn': 'p.ModeBApi', 'mode': 'conform', 'base': 'p.ModeBBase'})
+dump('mb-plan-conform.json', p)
+
+p = copy.deepcopy(base)
+for ctor in target(p)['constructors']:
+    if ctor['access'] == 'package':
+        ctor['access'] = 'public'
+dump('mb-plan-widen.json', p)
+
+p = copy.deepcopy(base)
+for ctor in target(p)['constructors']:
+    if ctor['route'] == 'delegate':
+        ctor['descriptor'] = '(I)V'
+dump('mb-plan-baddesc.json', p)
+
+p = copy.deepcopy(base)
+for ctor in target(p)['constructors']:
+    if ctor['route'] == 'delegate':
+        ctor['route'] = 'wire'
+dump('mb-plan-wire.json', p)
+PY
+
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+	--classes "$WORK/mb-verify" --include 'p.**' \
+	--plan "$WORK/mb-plan-wrong-base.json" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+expect_exit 1 "$?" "modeb: a wrong base shows up as super drift" 'E_SIGNATURE_DRIFT'
+
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+	--classes "$WORK/mb-verify" --include 'p.**' \
+	--plan "$WORK/mb-plan-conform.json" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+expect_exit 0 "$?" "modeb: a conform class with a base is not projected" 'drift=0'
+
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+	--classes "$WORK/mb-verify" --include 'p.**' \
+	--plan "$WORK/mb-plan-widen.json" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "modeb: widening a package constructor is rejected" 'E_PLAN_INCOMPLETE'
+
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+	--classes "$WORK/mb-verify" --include 'p.**' \
+	--plan "$WORK/mb-plan-baddesc.json" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "modeb: a constructor descriptor absent from bytecode is rejected" \
+	'E_PLAN_INCOMPLETE'
+
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+	--classes "$WORK/mb-verify" --include 'p.**' \
+	--plan "$WORK/mb-plan-wire.json" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "modeb: a package constructor cannot use route wire" 'E_PLAN_INCOMPLETE'
+
+# 负例：base 与壳声明了同名同描述符的成员（C1 回调环门禁）
+mkdir -p "$WORK/mb-c1-src/p" "$WORK/mb-c1-classes" "$WORK/mb-c1-genclasses"
+cp "$MODEB/src/p/ModeBApi.java" "$MODEB/src/p/ModeBWire.java" "$MODEB/baseline/p/ModeBImpl.java" \
+	"$WORK/mb-c1-src/p/"
+cat >"$WORK/mb-c1-src/p/ModeBBase.java" <<'JAVA'
+package p;
+
+class ModeBBase {
+
+	final long handle;
+
+	ModeBBase(long handle) {
+		this.handle = handle;
+	}
+
+	ModeBBase(String tag) {
+		this.handle = 0L;
+	}
+
+	long size() {
+		return 0L;
+	}
+}
+JAVA
+if "$JAVAC" -parameters -nowarn -d "$WORK/mb-c1-classes" \
+	$(find "$WORK/mb-c1-src" -name '*.java' | sort) >"$WORK/javac.log" 2>&1 &&
+	"$JAVAC" -parameters -nowarn -d "$WORK/mb-c1-genclasses" -cp "$WORK/mb-c1-classes" \
+		"$WORK/mb-gen/p/ModeBImpl.java" >"$WORK/javac.log" 2>&1; then
+	make_modeb_verify "$WORK/mb-c1-classes" "$WORK/mb-c1-genclasses" "$WORK/mb-c1-verify"
+	"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+		--classes "$WORK/mb-c1-verify" --include 'p.**' \
+		--plan "$MB_PLAN" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+	expect_exit 1 "$?" "modeb: a base that re-declares a shell member is rejected" \
+		'E_BASE_MEMBER_OVERLAP'
+else
+	fail "modeb C1 fixture does not compile"
+	sed -n '1,10p' "$WORK/javac.log" | sed 's/^/      /'
+fi
+
+# 负例：base 变成 public（清单外 public 父类）
+mkdir -p "$WORK/mb-pub-src/p" "$WORK/mb-pub-classes" "$WORK/mb-pub-genclasses"
+cp "$MODEB/src/p/ModeBApi.java" "$MODEB/src/p/ModeBWire.java" "$MODEB/baseline/p/ModeBImpl.java" \
+	"$WORK/mb-pub-src/p/"
+cat >"$WORK/mb-pub-src/p/ModeBBase.java" <<'JAVA'
+package p;
+
+public class ModeBBase {
+
+	final long handle;
+
+	ModeBBase(long handle) {
+		this.handle = handle;
+	}
+
+	ModeBBase(String tag) {
+		this.handle = 0L;
+	}
+}
+JAVA
+if "$JAVAC" -parameters -nowarn -d "$WORK/mb-pub-classes" \
+	$(find "$WORK/mb-pub-src" -name '*.java' | sort) >"$WORK/javac.log" 2>&1 &&
+	"$JAVAC" -parameters -nowarn -d "$WORK/mb-pub-genclasses" -cp "$WORK/mb-pub-classes" \
+		"$WORK/mb-gen/p/ModeBImpl.java" >"$WORK/javac.log" 2>&1; then
+	make_modeb_verify "$WORK/mb-pub-classes" "$WORK/mb-pub-genclasses" "$WORK/mb-pub-verify"
+	"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$WORK/mb-manifest.json" \
+		--classes "$WORK/mb-pub-verify" --include 'p.**' \
+		--plan "$MB_PLAN" --type-map "$MB_TYPEMAP" >"$WORK/last.log" 2>&1
+	expect_exit 1 "$?" "modeb: a public base outside the manifest is rejected" 'E_BASE_VISIBLE'
+else
+	fail "modeb public-base fixture does not compile"
+	sed -n '1,10p' "$WORK/javac.log" | sed 's/^/      /'
+fi
+
 say ""
 say "proxygen selftest: PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

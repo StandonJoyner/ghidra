@@ -1,9 +1,15 @@
 package emit;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import model.Manifest;
 import model.ProxyException;
@@ -32,9 +38,10 @@ public final class JavaBackend implements Backend {
 			"throw new UnsupportedOperationException(\"T1 proxy not wired: %s\");";
 	private static final String T_WIRE = "return %s.%s(%s);";
 	private static final String T_WIRE_VOID = "%s.%s(%s);";
+	private static final String T_SUPER = "super(%s);";
 
 	public static final String TEMPLATES = T_HEADER + T_SIXTUPLE + T_CONTEXT + T_UNSUPPORTED +
-		T_WIRE + T_WIRE_VOID;
+		T_WIRE + T_WIRE_VOID + T_SUPER;
 
 	@Override
 	public String id() {
@@ -106,15 +113,23 @@ public final class JavaBackend implements Backend {
 				.append(" extends ").append(baseRef).append(ifaces).append(" {\n\n");
 
 		for (Surface.Member m : members) {
+			if (m.kind == Surface.MemberKind.FIELD) {
+				field(sb, in.plan(), m);
+			}
+		}
+		constructors(sb, in, cp, t, members);
+		Set<String> overrides = overriddenKeys(in, t);
+		for (Surface.Member m : members) {
 			switch (m.kind) {
-				case FIELD -> field(sb, in.plan(), m);
-				case CONSTRUCTOR -> constructor(sb, in, cp, t, m);
+				case FIELD, CONSTRUCTOR -> {
+					// 字段与构造器已在上面按固定顺序输出。
+				}
 				case METHOD -> {
 					if (m.bridge || m.synthetic) {
 						// javac 会按继承关系重放 bridge/synthetic；清单只用于校验。
 						continue;
 					}
-					method(sb, in, cp, t, m);
+					method(sb, in, cp, t, m, overrides);
 				}
 				case NESTED -> nested(sb, in, t, m);
 			}
@@ -186,27 +201,149 @@ public final class JavaBackend implements Backend {
 		return constant;
 	}
 
-	private void constructor(StringBuilder sb, Inputs in, Plan.ClassPlan cp, Surface.Type t,
-			Surface.Member m) {
-		if (m.bridge || m.synthetic) {
-			return;
+	/**
+	 * 构造器：清单声明的 public/protected 构造器与计划里补登的包可见构造器合并后按描述符排序。
+	 * 生成体只有三种：{@code super(a, b, ...)}（delegate）、{@code super(handle)}（wire）、
+	 * {@code throw}（unsupported）。
+	 */
+	private void constructors(StringBuilder sb, Inputs in, Plan.ClassPlan cp, Surface.Type t,
+			List<Surface.Member> members) {
+		Map<String, Surface.Member> declared = new TreeMap<>();
+		for (Surface.Member m : members) {
+			if (m.kind == Surface.MemberKind.CONSTRUCTOR && !m.bridge && !m.synthetic) {
+				declared.put(m.descriptor, m);
+			}
 		}
-		List<String> params = JavaTypes.parameterTypes(in.plan(), m.descriptor);
+		Map<String, Plan.CtorPlan> planned = new TreeMap<>();
+		for (Plan.CtorPlan c : cp.constructors()) {
+			planned.put(c.descriptor(), c);
+		}
+		Set<String> all = new TreeSet<>(declared.keySet());
+		all.addAll(planned.keySet());
+		for (String descriptor : all) {
+			Plan.CtorPlan plannedCtor = planned.get(descriptor);
+			if (plannedCtor == null) {
+				legacyConstructor(sb, in.plan(), t, declared.get(descriptor));
+			}
+			else {
+				constructor(sb, in.plan(), t, plannedCtor);
+			}
+		}
+	}
+
+	/** 清单声明、计划未单独登记的构造器：沿用 M0 形态（单一参数，{@code super(handle)}）。 */
+	private void legacyConstructor(StringBuilder sb, Plan plan, Surface.Type t, Surface.Member m) {
+		List<String> params = JavaTypes.parameterTypes(plan, m.descriptor);
 		if (params.size() != 1) {
 			throw new ProxyException("E_PLAN_INCOMPLETE",
-				"proxy constructor must take exactly one handle parameter: " + t.fqn + "#<init>" +
-					m.descriptor,
+				"proxy constructor must take exactly one handle parameter or be registered in the " +
+					"plan's constructors: " + t.fqn + "#<init>" + m.descriptor,
 				2);
 		}
 		String name = paramName(m, 0);
 		sb.append("\tpublic ").append(t.simpleName()).append('(').append(params.get(0)).append(' ')
 				.append(name).append(") {\n");
-		sb.append("\t\tsuper(").append(name).append(");\n");
+		sb.append("\t\t").append(String.format(T_SUPER, name)).append('\n');
 		sb.append("\t}\n\n");
 	}
 
+	private void constructor(StringBuilder sb, Plan plan, Surface.Type t, Plan.CtorPlan c) {
+		List<String> params = JavaTypes.parameterTypes(plan, c.descriptor());
+		List<String> names = new ArrayList<>();
+		for (int i = 0; i < params.size(); i++) {
+			String name = i < c.parameters().size() ? c.parameters().get(i) : null;
+			names.add(name == null || name.isEmpty() ? "arg" + i : name);
+		}
+		sb.append('\t');
+		if (Plan.ACCESS_PUBLIC.equals(c.access())) {
+			sb.append("public ");
+		}
+		else if (Plan.ACCESS_PROTECTED.equals(c.access())) {
+			sb.append("protected ");
+		}
+		sb.append(t.simpleName()).append('(');
+		for (int i = 0; i < params.size(); i++) {
+			if (i > 0) {
+				sb.append(", ");
+			}
+			sb.append(params.get(i)).append(' ').append(names.get(i));
+		}
+		sb.append(") {\n");
+		if (Plan.ROUTE_DELEGATE.equals(c.route())) {
+			sb.append("\t\t").append(String.format(T_SUPER, String.join(", ", names))).append('\n');
+		}
+		else if (Plan.ROUTE_WIRE.equals(c.route())) {
+			sb.append("\t\t").append(String.format(T_SUPER, names.get(0))).append('\n');
+		}
+		else {
+			sb.append("\t\t")
+					.append(String.format(T_UNSUPPORTED, t.fqn + "#<init>" + c.descriptor()))
+					.append('\n');
+		}
+		sb.append("\t}\n\n");
+	}
+
+	/**
+	 * 计算该类真正重写的成员键（{@code name+descriptor}）：只认清单里可达的父类/接口，
+	 * 清单外的类型（如 {@code java.lang.Object}/{@code java.lang.Comparable}）不参与。
+	 * 只有命中才输出 {@code @Override}，避免给本类新增的 public 方法（如
+	 * {@code MemoryBlockDB.getByte(long)}）贴一个编译不过的注解。
+	 */
+	private static Set<String> overriddenKeys(Inputs in, Surface.Type t) {
+		Map<String, Surface.Type> byFqn = new HashMap<>();
+		for (Surface.Type e : in.entries()) {
+			byFqn.put(e.fqn, e);
+		}
+		Set<String> keys = new HashSet<>();
+		Deque<Surface.Type> queue = new ArrayDeque<>();
+		Surface.Type sup = byFqn.get(t.superName);
+		while (sup != null) {
+			addMethodKeys(keys, sup);
+			for (String i : sup.interfaces) {
+				Surface.Type it = byFqn.get(i);
+				if (it != null) {
+					queue.add(it);
+				}
+			}
+			sup = byFqn.get(sup.superName);
+		}
+		for (String i : t.interfaces) {
+			Surface.Type it = byFqn.get(i);
+			if (it != null) {
+				queue.add(it);
+			}
+		}
+		Set<String> visited = new HashSet<>();
+		while (!queue.isEmpty()) {
+			Surface.Type it = queue.removeFirst();
+			if (!visited.add(it.fqn)) {
+				continue;
+			}
+			addMethodKeys(keys, it);
+			for (String i : it.interfaces) {
+				Surface.Type parent = byFqn.get(i);
+				if (parent != null) {
+					queue.add(parent);
+				}
+			}
+			Surface.Type parent = byFqn.get(it.superName);
+			if (parent != null) {
+				queue.add(parent);
+			}
+		}
+		return keys;
+	}
+
+	private static void addMethodKeys(Set<String> keys, Surface.Type t) {
+		for (Surface.Member m : t.members) {
+			if (m.kind == Surface.MemberKind.METHOD) {
+				keys.add(m.name + m.descriptor);
+			}
+		}
+	}
+
 	private void method(StringBuilder sb, Inputs in, Plan.ClassPlan cp, Surface.Type t,
-			Surface.Member m) {
+			Surface.Member m, Set<String> overrides) {
 		Plan plan = in.plan();
 		String typeParams = "";
 		List<String> params;
@@ -226,7 +363,9 @@ public final class JavaBackend implements Backend {
 			returns = JavaTypes.returnType(plan, m.descriptor);
 		}
 
-		sb.append("\t@Override\n");
+		if (overrides.contains(m.name + m.descriptor)) {
+			sb.append("\t@Override\n");
+		}
 		sb.append('\t');
 		String modifiers = javaModifiers(m.modifiers);
 		if (!modifiers.isEmpty()) {

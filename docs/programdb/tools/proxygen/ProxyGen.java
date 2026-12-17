@@ -108,7 +108,19 @@ public final class ProxyGen {
 	private static int verifyClasses(Args a) throws IOException {
 		Manifest.Parsed parsed = readManifest(a.requireManifest());
 		checkJdk(parsed.jdk());
+		if ((a.plan == null) != (a.typeMap == null)) {
+			throw new ProxyException("E_USAGE",
+				"--plan and --type-map must be given together (Mode B super projection)", TOOL);
+		}
 		List<Surface.Type> actual = new JavaBytecodeSource(a.classes, a.includes).read();
+		List<Surface.Type> expected = parsed.entries();
+		String planNote = "";
+		if (a.plan != null) {
+			Map<String, Surface.Type> full = fullScan(a);
+			Plan plan = Plan.parse(read(a.plan), read(a.typeMap), parsed.entries(), full);
+			expected = projectPlan(plan, expected, full, actual);
+			planNote = " plan=" + a.plan;
+		}
 		Verifier verifier = verifier(a.sourceKind);
 		List<String> diffs;
 		String deltaNote = "";
@@ -126,13 +138,13 @@ public final class ProxyGen {
 				throw new ProxyException("E_DELTA_STALE", stale.size() +
 					" stale delta entr(ies): the approved surface is not in this bytecode", DRIFT);
 			}
-			diffs = delta.compare(parsed.entries(), actual);
+			diffs = delta.compare(expected, actual);
 			deltaNote = " delta=" + a.delta + " approvedClasses=" + delta.approvedClasses() +
 				" approvedMembers=" + delta.approvedMembers() +
 				(delta.outOfScope() > 0 ? " outOfScope=" + delta.outOfScope() : "");
 		}
 		else {
-			diffs = verifier.compare(parsed.entries(), actual);
+			diffs = verifier.compare(expected, actual);
 		}
 		if (!diffs.isEmpty()) {
 			for (String d : diffs) {
@@ -142,9 +154,96 @@ public final class ProxyGen {
 				" declared-surface difference(s) between manifest and bytecode", DRIFT);
 		}
 		System.out.println("verify-classes: entries=" + parsed.entries().size() + " members=" +
-			countMembers(parsed.entries()) + " drift=0 source=" + verifier.sourceKind() +
+			countMembers(parsed.entries()) + " drift=0 source=" + verifier.sourceKind() + planNote +
 			deltaNote);
 		return OK;
+	}
+
+	/**
+	 * 计划里的 {@code mode=proxy} 类：把期望侧 super 投影为计划的 base，并对 base 做三道门禁。
+	 *
+	 * <p>门禁（失败关闭，退出码 1）：base 不得有 public/protected 修饰符（包可见，进不了
+	 * 签名面）、base 不得出现在实际签名面里（无清单外 public 继承）、base 不得声明与壳同
+	 * 名同描述符的字段/方法（C1，避免 wire 回调环）。构造器不参与 C1：delegate 路线要求
+	 * base 有同描述符的包可见构造器。
+	 */
+	private static List<Surface.Type> projectPlan(Plan plan, List<Surface.Type> expected,
+			Map<String, Surface.Type> full, List<Surface.Type> actual) {
+		Map<String, Surface.Type> actualByFqn = new LinkedHashMap<>();
+		for (Surface.Type t : actual) {
+			actualByFqn.put(t.fqn, t);
+		}
+		List<Surface.Type> out = new ArrayList<>(expected);
+		for (Plan.ClassPlan cp : plan.classes()) {
+			if (!"proxy".equals(cp.mode())) {
+				continue;
+			}
+			if (cp.base() == null) {
+				continue;
+			}
+			int index = -1;
+			for (int i = 0; i < out.size(); i++) {
+				if (out.get(i).fqn.equals(cp.fqn())) {
+					index = i;
+					break;
+				}
+			}
+			if (index < 0) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"plan class is not in the manifest: " + cp.fqn(), TOOL);
+			}
+			Surface.Type t = out.get(index);
+			if (cp.base().equals(t.superName)) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"super projection for " + cp.fqn() + " is a no-op: super is already " + cp.base(),
+					TOOL);
+			}
+			Surface.Type base = full.get(cp.base());
+			if (base == null) {
+				throw new ProxyException("E_PLAN_INCOMPLETE",
+					"base class " + cp.base() + " of " + cp.fqn() + " is not in the scanned bytecode",
+					TOOL);
+			}
+			for (String m : base.modifiers) {
+				if ("public".equals(m) || "protected".equals(m)) {
+					throw new ProxyException("E_BASE_VISIBLE",
+						"Mode B base " + cp.base() + " declares " + m +
+							" visibility; the base must be package-visible",
+						DRIFT);
+				}
+			}
+			if (actualByFqn.containsKey(cp.base())) {
+				throw new ProxyException("E_BASE_VISIBLE",
+					"Mode B base " + cp.base() + " appears in the signature surface " +
+						"(out-of-manifest public super)",
+					DRIFT);
+			}
+			Set<String> baseMembers = new java.util.HashSet<>();
+			for (Surface.Member m : base.members) {
+				if (m.kind == Surface.MemberKind.FIELD || m.kind == Surface.MemberKind.METHOD) {
+					baseMembers.add(m.name + m.descriptor);
+				}
+			}
+			for (Surface.Member m : t.members) {
+				if ((m.kind == Surface.MemberKind.FIELD || m.kind == Surface.MemberKind.METHOD) &&
+					baseMembers.contains(m.name + m.descriptor)) {
+					throw new ProxyException("E_BASE_MEMBER_OVERLAP",
+						"Mode B base " + cp.base() + " declares " + m.name + m.descriptor +
+							", which is also a declared member of " + cp.fqn(),
+						DRIFT);
+				}
+			}
+			out.set(index, Manifest.projectSuper(t, cp.base()));
+		}
+		return out;
+	}
+
+	private static Map<String, Surface.Type> fullScan(Args a) {
+		Map<String, Surface.Type> out = new LinkedHashMap<>();
+		for (Surface.Type t : new JavaBytecodeSource(a.classes, a.includes).readAll()) {
+			out.put(t.fqn, t);
+		}
+		return out;
 	}
 
 	private static int emit(Args a) throws IOException {
@@ -216,7 +315,8 @@ public final class ProxyGen {
 		checkJdk(parsed.jdk());
 		String planText = read(a.requirePlan());
 		String typeMapText = read(a.requireTypeMap());
-		Plan plan = Plan.parse(planText, typeMapText, parsed.entries());
+		Map<String, Surface.Type> full = a.classes.isEmpty() ? null : fullScan(a);
+		Plan plan = Plan.parse(planText, typeMapText, parsed.entries(), full);
 		return new Inputs(parsed.entries(), plan, parsed.sha256(), Manifest.sha256Hex(planText),
 			Manifest.sha256Hex(typeMapText), Manifest.GENERATOR_VERSION, parsed.jdk());
 	}
@@ -367,8 +467,11 @@ public final class ProxyGen {
 				  ProxyGen --verify-classes --manifest <manifest.json> --classes <dir>...
 				                           [--include <glob,...>] [--source-kind java-bytecode|abi]
 				                           [--delta <t1-delta.json>]
+				                           [--plan <p> --type-map <t>]
 				  ProxyGen --emit  --manifest <m> --plan <p> --type-map <t> --out <dir>
+				                           [--classes <dir>...] [--include <glob,...>]
 				  ProxyGen --check --manifest <m> --plan <p> --type-map <t> --out <dir>
+				                           [--classes <dir>...] [--include <glob,...>]
 
 				exit codes: 0 pass, 1 drift/violation, 2 tool error
 				""";

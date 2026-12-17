@@ -284,6 +284,30 @@ public final class Manifest {
 		return new Surface.Value(v.stringOr("kind", "string"), v.stringOr("text", null), items);
 	}
 
+	// ---------------------------------------------------------------- 投影
+
+	/**
+	 * 期望侧的 super 投影（Mode B）：把清单记录的父类换成计划里的 base。
+	 *
+	 * <p>清单冻结的是"存量手写壳的父类"；外壳切 Mode B 后父类变成 Base，但 46 个声明成员
+	 * 逐字不变。类级泛型 {@code Signature} 里也编码了父类，M0 不做签名重写，因此带
+	 * {@code signature} 的类遇到投影时失败关闭，而不是产出一条看得见却改不动的漂移。
+	 *
+	 * @param t 期望侧类型
+	 * @param superName 计划登记的 base（FQN）
+	 * @return 只改 {@code super} 的副本
+	 */
+	public static Surface.Type projectSuper(Surface.Type t, String superName) {
+		if (t.signature != null && !superName.equals(t.superName)) {
+			throw new ProxyException("E_PLAN_INCOMPLETE",
+				"class signature cannot be super-projected; Mode B needs a non-generic class: " +
+					t.fqn,
+				2);
+		}
+		return new Surface.Type(t.fqn, t.kind, t.modifiers, t.signature, superName, t.interfaces,
+			t.annotations, t.members, t.outer, t.internalName);
+	}
+
 	// ---------------------------------------------------------------- 比较
 
 	/**

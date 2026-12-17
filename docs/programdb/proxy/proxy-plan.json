@@ -40,13 +40,27 @@
     {
       "fqn": "ghidra.program.database.mem.MemoryBlockDB",
       "kind": "class",
-      "mode": "conform",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
-      "terminal": "T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "terminal": "T1 Mode B：M2 结构落地（staging：46 个面成员全部 unsupported，产品树未切换）",
       "removal": "生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）",
       "migrateTo": "proxy",
       "base": "ghidra.program.database.mem.MemoryBlockDBBase",
-      "flipAfter": "M2（R1：首个 Mode B）"
+      "flipAfter": "M2（R1：首个 Mode B）",
+      "helper": "ghidra.program.database.mem.MemoryBlockDBWire",
+      "handle": "MemoryBlockHandle",
+      "constructors": [
+        {
+          "descriptor": "(Lghidra/program/database/mem/MemoryMapDBAdapter;Ldb/DBRecord;Ljava/util/List;)V",
+          "access": "package",
+          "route": "delegate",
+          "parameters": [
+            "adapter",
+            "record",
+            "subBlocks"
+          ]
+        }
+      ]
     },
     {
       "fqn": "ghidra.program.database.mem.MemoryMapDB",
@@ -497,7 +511,8 @@
       "method": "memMap",
       "kind": "field",
       "descriptor": "Lghidra/program/database/mem/MemoryMapDB;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -507,7 +522,8 @@
       "method": "record",
       "kind": "field",
       "descriptor": "Ldb/DBRecord;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -517,7 +533,8 @@
       "method": "compareTo",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -527,7 +544,8 @@
       "method": "compareTo",
       "kind": "method",
       "descriptor": "(Ljava/lang/Object;)I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -537,7 +555,8 @@
       "method": "contains",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;)Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -547,7 +566,8 @@
       "method": "getAddressRange",
       "kind": "method",
       "descriptor": "()Lghidra/program/model/address/AddressRange;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -557,7 +577,8 @@
       "method": "getBlockOffset",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;)J",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -567,7 +588,8 @@
       "method": "getByte",
       "kind": "method",
       "descriptor": "(J)B",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -577,7 +599,8 @@
       "method": "getByte",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;)B",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -587,7 +610,8 @@
       "method": "getBytes",
       "kind": "method",
       "descriptor": "(J[BII)I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -597,7 +621,8 @@
       "method": "getBytes",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;[B)I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -607,7 +632,8 @@
       "method": "getBytes",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -617,7 +643,8 @@
       "method": "getComment",
       "kind": "method",
       "descriptor": "()Ljava/lang/String;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -627,7 +654,8 @@
       "method": "getData",
       "kind": "method",
       "descriptor": "()Ljava/io/InputStream;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -637,7 +665,8 @@
       "method": "getEnd",
       "kind": "method",
       "descriptor": "()Lghidra/program/model/address/Address;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -647,7 +676,8 @@
       "method": "getFlags",
       "kind": "method",
       "descriptor": "()I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -657,7 +687,8 @@
       "method": "getName",
       "kind": "method",
       "descriptor": "()Ljava/lang/String;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -667,7 +698,8 @@
       "method": "getSize",
       "kind": "method",
       "descriptor": "()J",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -677,7 +709,8 @@
       "method": "getSizeAsBigInteger",
       "kind": "method",
       "descriptor": "()Ljava/math/BigInteger;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -687,7 +720,8 @@
       "method": "getSourceInfos",
       "kind": "method",
       "descriptor": "()Ljava/util/List;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -697,7 +731,8 @@
       "method": "getSourceName",
       "kind": "method",
       "descriptor": "()Ljava/lang/String;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -707,7 +742,8 @@
       "method": "getStart",
       "kind": "method",
       "descriptor": "()Lghidra/program/model/address/Address;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -717,7 +753,8 @@
       "method": "getType",
       "kind": "method",
       "descriptor": "()Lghidra/program/model/mem/MemoryBlockType;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -727,7 +764,8 @@
       "method": "invalidate",
       "kind": "method",
       "descriptor": "()V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -737,7 +775,8 @@
       "method": "isArtificial",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -747,7 +786,8 @@
       "method": "isExecute",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -757,7 +797,8 @@
       "method": "isInitialized",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -767,7 +808,8 @@
       "method": "isLoaded",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -777,7 +819,8 @@
       "method": "isMapped",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -787,7 +830,8 @@
       "method": "isOverlay",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -797,7 +841,8 @@
       "method": "isRead",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -807,7 +852,8 @@
       "method": "isVolatile",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -817,7 +863,8 @@
       "method": "isWrite",
       "kind": "method",
       "descriptor": "()Z",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -827,7 +874,8 @@
       "method": "putByte",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;B)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -837,7 +885,8 @@
       "method": "putBytes",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;[B)I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -847,7 +896,8 @@
       "method": "putBytes",
       "kind": "method",
       "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -857,7 +907,8 @@
       "method": "setArtificial",
       "kind": "method",
       "descriptor": "(Z)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -867,7 +918,8 @@
       "method": "setComment",
       "kind": "method",
       "descriptor": "(Ljava/lang/String;)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -877,7 +929,8 @@
       "method": "setExecute",
       "kind": "method",
       "descriptor": "(Z)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -887,7 +940,8 @@
       "method": "setName",
       "kind": "method",
       "descriptor": "(Ljava/lang/String;)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -897,7 +951,8 @@
       "method": "setPermissions",
       "kind": "method",
       "descriptor": "(ZZZ)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -907,7 +962,8 @@
       "method": "setRead",
       "kind": "method",
       "descriptor": "(Z)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -917,7 +973,8 @@
       "method": "setSourceName",
       "kind": "method",
       "descriptor": "(Ljava/lang/String;)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -927,7 +984,8 @@
       "method": "setVolatile",
       "kind": "method",
       "descriptor": "(Z)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -937,7 +995,8 @@
       "method": "setWrite",
       "kind": "method",
       "descriptor": "(Z)V",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
@@ -947,7 +1006,8 @@
       "method": "toString",
       "kind": "method",
       "descriptor": "()Ljava/lang/String;",
-      "mode": "conform",
+      "route": "unsupported",
+      "mode": "proxy",
       "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
       "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
       "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"

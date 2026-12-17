@@ -1,0 +1,28 @@
+{
+  "format": "ghidra.proxy.typemap/1",
+  "java": {
+    "B": "byte",
+    "C": "char",
+    "D": "double",
+    "F": "float",
+    "I": "int",
+    "J": "long",
+    "Ldb/DBRecord;": "db.DBRecord",
+    "Lghidra/program/database/mem/MemoryBlockDBWire;": "ghidra.program.database.mem.MemoryBlockDBWire",
+    "Lghidra/program/database/mem/MemoryBlockHandle;": "ghidra.program.database.mem.MemoryBlockHandle",
+    "Lghidra/program/database/mem/MemoryMapDB;": "ghidra.program.database.mem.MemoryMapDB",
+    "Lghidra/program/database/mem/MemoryMapDBAdapter;": "ghidra.program.database.mem.MemoryMapDBAdapter",
+    "Lghidra/program/model/address/Address;": "ghidra.program.model.address.Address",
+    "Lghidra/program/model/address/AddressRange;": "ghidra.program.model.address.AddressRange",
+    "Lghidra/program/model/mem/MemoryBlock;": "ghidra.program.model.mem.MemoryBlock",
+    "Lghidra/program/model/mem/MemoryBlockSourceInfo;": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+    "Lghidra/program/model/mem/MemoryBlockType;": "ghidra.program.model.mem.MemoryBlockType",
+    "Ljava/io/InputStream;": "java.io.InputStream",
+    "Ljava/lang/String;": "java.lang.String",
+    "Ljava/math/BigInteger;": "java.math.BigInteger",
+    "Ljava/util/List;": "java.util.List",
+    "S": "short",
+    "V": "void",
+    "Z": "boolean"
+  }
+}

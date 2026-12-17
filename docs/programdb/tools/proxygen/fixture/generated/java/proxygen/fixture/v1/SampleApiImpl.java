@@ -1,5 +1,5 @@
 // 生成物，禁止手改。来源：ghidra.proxy.manifest/1 sha256=841205fb160f5681011b7d724ba0393193491d7093973431a22f7c8d4d37471b
-// proxygen six-tuple: manifest=841205fb160f5681011b7d724ba0393193491d7093973431a22f7c8d4d37471b plan=53cf0538eabf2259019632541b39015847eff42d219aabb08a82e3f408f4d927 type-map=9fb0550458e495adb81c969c7f0b18d58de54a18ba16f34865ee13e499cb8ddf templates=75dd9bcf4766e23bedb30cb3e523ef95342ebee055b13af5c64ec9d37aec2254 generator=proxygen/1.0.0 jdk=25
+// proxygen six-tuple: manifest=841205fb160f5681011b7d724ba0393193491d7093973431a22f7c8d4d37471b plan=53cf0538eabf2259019632541b39015847eff42d219aabb08a82e3f408f4d927 type-map=9fb0550458e495adb81c969c7f0b18d58de54a18ba16f34865ee13e499cb8ddf templates=ec20357328815e85890aa97c1bbd1cea1657f3b23f65a10427a16c003b40512a generator=proxygen/1.0.0 jdk=25
 // class=proxygen.fixture.v1.SampleApiImpl mode=proxy base=proxygen.fixture.v1.SampleApiBase helper=proxygen.fixture.v1.ProxyRuntime
 package proxygen.fixture.v1;
 

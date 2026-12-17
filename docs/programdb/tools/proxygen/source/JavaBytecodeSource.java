@@ -60,6 +60,20 @@ public final class JavaBytecodeSource {
 
 	/** 采集全部匹配的类（按 fqn 排序由清单写出阶段完成，这里只保证输入顺序确定）。 */
 	public List<Surface.Type> read() {
+		return read(true);
+	}
+
+	/**
+	 * 全量扫描：与 {@link #read()} 同一套解析，但不按 public/protected 过滤类型与成员。
+	 *
+	 * <p>计划校验（包可见构造器）、Mode B 的 base 可见性与 C1 门禁都需要看到包可见声明；
+	 * 这些声明永远不进清单，只在工具内部做结构校验。
+	 */
+	public List<Surface.Type> readAll() {
+		return read(false);
+	}
+
+	private List<Surface.Type> read(boolean apiOnly) {
 		List<Path> files = new ArrayList<>();
 		for (Path root : roots) {
 			if (!Files.isDirectory(root)) {
@@ -84,8 +98,8 @@ public final class JavaBytecodeSource {
 			if (MODULE_INFO.matcher(name).find() || PACKAGE_INFO.matcher(name).find()) {
 				continue;
 			}
-			Surface.Type t = readOne(file);
-			if (!isApiType(t)) {
+			Surface.Type t = readOne(file, apiOnly);
+			if (apiOnly && !isApiType(t)) {
 				continue;
 			}
 			if (included(t.fqn)) {
@@ -156,7 +170,7 @@ public final class JavaBytecodeSource {
 		return sb.toString();
 	}
 
-	private Surface.Type readOne(Path file) {
+	private Surface.Type readOne(Path file, boolean apiOnly) {
 		byte[] bytes;
 		try {
 			bytes = Files.readAllBytes(file);
@@ -173,13 +187,13 @@ public final class JavaBytecodeSource {
 
 		List<Surface.Member> members = new ArrayList<>();
 		for (FieldModel f : cm.fields()) {
-			if (!isApi(f.flags().flags())) {
+			if (apiOnly && !isApi(f.flags().flags())) {
 				continue;
 			}
 			members.add(field(f));
 		}
 		for (MethodModel m : cm.methods()) {
-			if (!isApi(m.flags().flags())) {
+			if (apiOnly && !isApi(m.flags().flags())) {
 				continue;
 			}
 			members.add(method(m, "interface".equals(kind) || "annotation".equals(kind)));

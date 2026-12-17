@@ -1,0 +1,18 @@
+package p;
+
+/**
+ * Mode B 自检基类：包可见、零 public/protected 成员（C1 与可见性门禁的正例）。
+ */
+class ModeBBase {
+
+	/** wire 目标句柄；包内可见。 */
+	final long handle;
+
+	ModeBBase(long handle) {
+		this.handle = handle;
+	}
+
+	ModeBBase(String tag) {
+		this.handle = 0L;
+	}
+}
