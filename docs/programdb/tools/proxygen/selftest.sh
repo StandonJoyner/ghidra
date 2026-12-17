@@ -146,6 +146,45 @@ else
 	fail "drift fixture does not compile"
 fi
 
+# 已批 delta：同一次漂移，登记后必须放行（基线 + 已批 delta 口径）
+cat >"$WORK/delta.json" <<'JSON'
+{
+  "format": "ghidra.proxy.delta/1",
+  "apiDelta": {
+    "entries": [
+      {
+        "class": "proxygen.fixture.v1.SampleApiImpl",
+        "member": "extra",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "disposition": "demote",
+        "owner": "selftest",
+        "terminal": "selftest",
+        "removal": "selftest",
+        "stale": false
+      }
+    ]
+  }
+}
+JSON
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$MANIFEST" \
+	--classes "$WORK/driftclasses" --include 'proxygen.fixture.v1.**' \
+	--delta "$WORK/delta.json" >"$WORK/last.log" 2>&1
+expect_exit 0 "$?" "verify-classes passes with an approved delta" 'approvedMembers=1'
+
+# 过期 delta：登记了字节码里不存在的成员 → E_DELTA_STALE
+sed 's/"member": "extra"/"member": "neverDeclared"/' "$WORK/delta.json" >"$WORK/delta-stale.json"
+"$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$MANIFEST" \
+	--classes "$WORK/driftclasses" --include 'proxygen.fixture.v1.**' \
+	--delta "$WORK/delta-stale.json" >"$WORK/last.log" 2>&1
+expect_exit 1 "$?" "E_DELTA_STALE for an approved member absent from bytecode" 'E_DELTA_STALE'
+
+# delta 只对字节码校验有效
+"$JAVA" "$HERE/ProxyGen.java" --emit-manifest --classes "$WORK/classes" \
+	--delta "$WORK/delta.json" --out "$WORK/should-not-exist.json" >"$WORK/last.log" 2>&1
+expect_exit 2 "$?" "E_USAGE for --delta outside --verify-classes" 'E_USAGE'
+
 "$JAVA" "$HERE/ProxyGen.java" --verify-classes --manifest "$MANIFEST" \
 	--classes "$WORK/classes" --source-kind abi >"$WORK/last.log" 2>&1
 expect_exit 2 "$?" "E_NOT_IMPLEMENTED for --source-kind abi" 'E_NOT_IMPLEMENTED'

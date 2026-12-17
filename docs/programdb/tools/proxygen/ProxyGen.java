@@ -19,6 +19,7 @@ import model.Surface;
 import plan.Plan;
 import source.JavaBytecodeSource;
 import verify.AbiVerifier;
+import verify.Delta;
 import verify.JavaBytecodeVerifier;
 import verify.Verifier;
 
@@ -72,6 +73,9 @@ public final class ProxyGen {
 
 	static int run(String[] args) throws IOException {
 		Args a = Args.parse(args);
+		if (a.delta != null && !"--verify-classes".equals(a.mode)) {
+			throw new ProxyException("E_USAGE", "--delta only applies to --verify-classes", TOOL);
+		}
 		switch (a.mode) {
 			case "--emit-manifest":
 				return emitManifest(a);
@@ -106,7 +110,30 @@ public final class ProxyGen {
 		checkJdk(parsed.jdk());
 		List<Surface.Type> actual = new JavaBytecodeSource(a.classes, a.includes).read();
 		Verifier verifier = verifier(a.sourceKind);
-		List<String> diffs = verifier.compare(parsed.entries(), actual);
+		List<String> diffs;
+		String deltaNote = "";
+		if (a.delta != null) {
+			if (!Verifier.JAVA_BYTECODE.equals(a.sourceKind)) {
+				throw new ProxyException("E_USAGE",
+					"--delta only applies to --source-kind java-bytecode", TOOL);
+			}
+			Delta delta = Delta.parse(read(a.delta), parsed.entries());
+			List<String> stale = delta.stale(actual);
+			if (!stale.isEmpty()) {
+				for (String s : stale) {
+					System.err.println("  " + s);
+				}
+				throw new ProxyException("E_DELTA_STALE", stale.size() +
+					" stale delta entr(ies): the approved surface is not in this bytecode", DRIFT);
+			}
+			diffs = delta.compare(parsed.entries(), actual);
+			deltaNote = " delta=" + a.delta + " approvedClasses=" + delta.approvedClasses() +
+				" approvedMembers=" + delta.approvedMembers() +
+				(delta.outOfScope() > 0 ? " outOfScope=" + delta.outOfScope() : "");
+		}
+		else {
+			diffs = verifier.compare(parsed.entries(), actual);
+		}
 		if (!diffs.isEmpty()) {
 			for (String d : diffs) {
 				System.err.println("  " + d);
@@ -115,7 +142,8 @@ public final class ProxyGen {
 				" declared-surface difference(s) between manifest and bytecode", DRIFT);
 		}
 		System.out.println("verify-classes: entries=" + parsed.entries().size() + " members=" +
-			countMembers(parsed.entries()) + " drift=0 source=" + verifier.sourceKind());
+			countMembers(parsed.entries()) + " drift=0 source=" + verifier.sourceKind() +
+			deltaNote);
 		return OK;
 	}
 
@@ -338,6 +366,7 @@ public final class ProxyGen {
 				                           [--api-set <name>] [--frozen-at <label>]
 				  ProxyGen --verify-classes --manifest <manifest.json> --classes <dir>...
 				                           [--include <glob,...>] [--source-kind java-bytecode|abi]
+				                           [--delta <t1-delta.json>]
 				  ProxyGen --emit  --manifest <m> --plan <p> --type-map <t> --out <dir>
 				  ProxyGen --check --manifest <m> --plan <p> --type-map <t> --out <dir>
 
@@ -351,6 +380,7 @@ public final class ProxyGen {
 		Path manifest;
 		Path plan;
 		Path typeMap;
+		Path delta;
 		String apiSet = "unspecified";
 		String frozenAt = "unspecified";
 		String sourceKind = Verifier.JAVA_BYTECODE;
@@ -394,6 +424,7 @@ public final class ProxyGen {
 					case "--manifest" -> a.manifest = Path.of(next(argv, ++i, arg));
 					case "--plan" -> a.plan = Path.of(next(argv, ++i, arg));
 					case "--type-map" -> a.typeMap = Path.of(next(argv, ++i, arg));
+					case "--delta" -> a.delta = Path.of(next(argv, ++i, arg));
 					case "--api-set" -> a.apiSet = next(argv, ++i, arg);
 					case "--frozen-at" -> a.frozenAt = next(argv, ++i, arg);
 					case "--source-kind" -> a.sourceKind = next(argv, ++i, arg);

@@ -20,6 +20,7 @@ import java.lang.reflect.AccessFlag;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -84,13 +85,40 @@ public final class JavaBytecodeSource {
 				continue;
 			}
 			Surface.Type t = readOne(file);
+			if (!isApiType(t)) {
+				continue;
+			}
 			if (included(t.fqn)) {
 				types.put(t.fqn, t);
 			}
 		}
 		List<Surface.Type> out = new ArrayList<>(types.values());
+		// 外层不在清单里的嵌套类也不属于签名面（外层被可见性过滤时，嵌套类随之失效）
+		boolean dropped = true;
+		while (dropped) {
+			dropped = false;
+			Set<String> known = new HashSet<>();
+			for (Surface.Type t : out) {
+				known.add(t.fqn);
+			}
+			dropped = out.removeIf(t -> t.outer != null && !known.contains(t.outer));
+		}
 		attachNested(out);
 		return out;
+	}
+
+	/**
+	 * 签名面只含 public/protected 类型：匿名类、局部类、私有与包内类型都不进清单。
+	 * 匿名类的编号由编译器生成，增删一个匿名类就会改变后续编号，一旦进基线，每次重构都会
+	 * 变成"签名漂移"。
+	 */
+	private static boolean isApiType(Surface.Type t) {
+		for (String m : t.modifiers) {
+			if ("public".equals(m) || "protected".equals(m)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private boolean included(String fqn) {

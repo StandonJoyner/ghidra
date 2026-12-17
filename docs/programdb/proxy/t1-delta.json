@@ -7,11 +7,16 @@
     "lock": "docs/programdb/proxy/baseline.lock"
   },
   "currentTree": {
-    "commit": "b7a5fbe0b2bacbe878b6a5e400a8e64551e253cc",
+    "commit": "b789ec9b4c0ffa635105586cef619bc5a38e0069",
     "branch": "trae/agent-27a6dd5e642a00f5",
-    "trackedFiles": 24415,
-    "worktreeCleanAtMeasurement": true,
-    "measuredWith": "git diff-tree -r --no-renames 3fb3eec6..b7a5fbe0 (tree-to-tree)"
+    "trackedFiles": 24419,
+    "worktreeCleanAtMeasurement": false,
+    "measuredWith": "git diff-tree -r --no-renames 3fb3eec6..b789ec9b (tree-to-tree)",
+    "excludedM1Artifacts": [
+      "docs/programdb/proxy/t1-delta.json",
+      "docs/programdb/proxy/manifest/ls1-memory-v1.json"
+    ],
+    "note": "T1 代码态 b7a5fbe0 已被环境快照 b789ec9b 取代（对象不可再取）；files 仍按 T1 代码态计（78 修改 / 3710 新增 / 0 删除），即 b789ec9b 的新增里剔除本阶段 M1 的 2 个新文件（t1-delta.json、manifest）后与 T1 代码态一致。baseline.lock 被 .gitignore 的 *.lock 规则忽略，需加白名单才能入库。"
   },
   "summary": {
     "baselineFiles": 20705,
@@ -23,7 +28,7 @@
       "modified": 82,
       "added": 3570
     },
-    "discrepancy": "实测 78 修改 / 3710 新增 / 0 删除，与架构师口报的 82 修改 / 3570 新增不符（合计相差 136 个路径）。以锚点 root tree 4c7da9d6 与 HEAD b7a5fbe0 的 git diff-tree 为唯一口径；本仓库历史已被压缩为单提交（3431cfe6 不在远端、无法回溯），因此无法还原架构师计数所用的快照。本文件一律按当前工作树实测值落盘，不复述口报数字。"
+    "discrepancy": "实测 78 修改 / 3710 新增 / 0 删除，与架构师口报的 82 修改 / 3570 新增不符（合计相差 136 个路径）。以锚点 root tree 4c7da9d6 与 HEAD b789ec9b 的 git diff-tree 为唯一口径；本仓库历史已被压缩为单提交（3431cfe6 不在远端、无法回溯），因此无法还原架构师计数所用的快照。本文件一律按当前工作树实测值落盘，不复述口报数字。"
   },
   "files": {
     "modified": [
@@ -15263,37 +15268,16 @@
     "deleted": []
   },
   "apiDelta": {
-    "method": "以锚点归档源码 vs 当前工作树源码，抽取 public/protected 声明做集合差；仅统计 Ghidra/**/src/main/**；测试树不计入产品面。该抽取只用于 delta 分类，不是 --verify-classes 的字节码基线。",
+    "method": "以锚点归档源码 vs 当前工作树源码，抽取 public/protected 声明做集合差；只有\"自身与外层链条都 public/protected\"的类型才算签名面（与冻结清单同规则），成员归到最内层声明类型，类名用 JVM 风格 Outer$Inner。仅统计 Ghidra/**/src/main/**。该抽取只用于 delta 分类，不是 --verify-classes 的字节码基线。",
     "counts": {
       "newTopLevelClasses": 17,
       "newNestedTypes": 42,
-      "addedMembers": 80,
-      "terminalPublic": 85,
-      "demote": 52,
-      "move": 2
+      "addedMembers": 70,
+      "terminalPublic": 80,
+      "demote": 48,
+      "move": 1
     },
     "entries": [
-      {
-        "class": "ghidra.program.util.SymbolicPropogator",
-        "member": "getInstrumentationSummary",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "String getInstrumentationSummary()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Features/Base/src/main/java/ghidra/program/util/SymbolicPropogator.java",
-        "disposition": "terminal-public",
-        "owner": "T1 CP determinism/evidence (Features/Base)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 0,
-          "scripts": 0
-        }
-      },
       {
         "class": "db.ChainedBuffer",
         "member": "countAllocatedDataNodes",
@@ -15303,17 +15287,17 @@
         "signature": "int countAllocatedDataNodes()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/ChainedBuffer.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.DBBuffer",
@@ -15324,17 +15308,17 @@
         "signature": "int countAllocatedDataNodes()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/DBBuffer.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.DBHandle",
@@ -15345,17 +15329,17 @@
         "signature": "long getNativeBufferMgrHandle()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/DBHandle.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 5,
           "test": 15,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeAddressMap",
@@ -15366,80 +15350,18 @@
         "signature": "class NativeAddressMap",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 26,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 2,
           "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeAddressMap$Handle",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class Handle",
-        "nestedOf": "db.NativeAddressMap",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 2,
-          "otherPackage": 3,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeAddressMap$Desc",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class Desc",
-        "nestedOf": "db.NativeAddressMap",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeAddressMap$KeyResult",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class KeyResult",
-        "nestedOf": "db.NativeAddressMap",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "db.NativeAddressMap$Decoded",
@@ -15450,17 +15372,84 @@
         "signature": "class Decoded",
         "nestedOf": "db.NativeAddressMap",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
+        "memberCount": 5,
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 2,
+          "test": 2,
+          "scripts": 2
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.NativeAddressMap$Desc",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class Desc",
+        "nestedOf": "db.NativeAddressMap",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
+        "memberCount": 5,
         "callers": {
-          "samePackage": 1,
+          "samePackage": 0,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeAddressMap$Handle",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class Handle",
+        "nestedOf": "db.NativeAddressMap",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
+        "memberCount": 6,
+        "callers": {
+          "samePackage": 9,
+          "otherPackage": 150,
+          "test": 2,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeAddressMap$KeyResult",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class KeyResult",
+        "nestedOf": "db.NativeAddressMap",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAddressMap.java",
+        "memberCount": 3,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeAllocCounters",
@@ -15471,17 +15460,18 @@
         "signature": "class NativeAllocCounters",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeAllocCounters.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 7,
         "callers": {
           "samePackage": 1,
           "otherPackage": 2,
           "test": 2,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeCodeView",
@@ -15492,206 +15482,18 @@
         "signature": "class NativeCodeView",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 22,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 6,
           "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$UnitRow",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record UnitRow",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$MergePage",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record MergePage",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$InstCursor",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class InstCursor",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$DataCursor",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class DataCursor",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$CommentCursor",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class CommentCursor",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$ProtoCursor",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class ProtoCursor",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$ContextCursor",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class ContextCursor",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$Inst",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record Inst",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 3,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$DataRow",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record DataRow",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 2,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "db.NativeCodeView$Comment",
@@ -15702,38 +15504,40 @@
         "signature": "record Comment",
         "nestedOf": "db.NativeCodeView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 4,
-          "otherPackage": 1,
-          "test": 10,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeCodeView$Proto",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record Proto",
-        "nestedOf": "db.NativeCodeView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+          "otherPackage": 141,
+          "test": 73,
+          "scripts": 2
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$CommentCursor",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class CommentCursor",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 3,
         "callers": {
-          "samePackage": 1,
-          "otherPackage": 2,
-          "test": 3,
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.NativeCodeView$Context",
@@ -15744,17 +15548,216 @@
         "signature": "record Context",
         "nestedOf": "db.NativeCodeView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 107,
+          "test": 12,
+          "scripts": 1
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$ContextCursor",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class ContextCursor",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 3,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$DataCursor",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class DataCursor",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 3,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$DataRow",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record DataRow",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 2,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$Inst",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record Inst",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 3,
+          "scripts": 1
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$InstCursor",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class InstCursor",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 3,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$MergePage",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record MergePage",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$Proto",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record Proto",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 0,
         "callers": {
           "samePackage": 1,
-          "otherPackage": 5,
+          "otherPackage": 2,
           "test": 3,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$ProtoCursor",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class ProtoCursor",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 3,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeCodeView$UnitRow",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record UnitRow",
+        "nestedOf": "db.NativeCodeView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeIndexFieldIterator",
@@ -15765,17 +15768,18 @@
         "signature": "class NativeIndexFieldIterator",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeIndexFieldIterator.java",
-        "disposition": "demote",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 15,
         "callers": {
           "samePackage": 4,
           "otherPackage": 0,
           "test": 1,
           "scripts": 3
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.NativeMemBindings",
@@ -15786,17 +15790,18 @@
         "signature": "class NativeMemBindings",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemBindings.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 1,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView",
@@ -15807,143 +15812,18 @@
         "signature": "class NativeMemoryView",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 100,
         "callers": {
           "samePackage": 2,
           "otherPackage": 9,
           "test": 20,
           "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$EventRecord",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record EventRecord",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 2,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$DecodedEventAddress",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record DecodedEventAddress",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$EventDetail",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record EventDetail",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 2,
-          "test": 2,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$CodeEventDetail",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record CodeEventDetail",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$SubSpec",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record SubSpec",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$InitSegment",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record InitSegment",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 3,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView$AddrBlockDesc",
@@ -15954,17 +15834,18 @@
         "signature": "record AddrBlockDesc",
         "nestedOf": "db.NativeMemoryView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView$AddrBlockHit",
@@ -15975,17 +15856,18 @@
         "signature": "record AddrBlockHit",
         "nestedOf": "db.NativeMemoryView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView$AddrRange",
@@ -15996,17 +15878,40 @@
         "signature": "record AddrRange",
         "nestedOf": "db.NativeMemoryView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 4,
+          "test": 1,
+          "scripts": 0
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$CodeEventDetail",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record CodeEventDetail",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
+          "otherPackage": 1,
+          "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView$CrossReadResult",
@@ -16017,59 +15922,18 @@
         "signature": "record CrossReadResult",
         "nestedOf": "db.NativeMemoryView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$FileBytesChain",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record FileBytesChain",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$MappedSub",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record MappedSub",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView$DecodedBlockRow",
@@ -16080,17 +15944,40 @@
         "signature": "record DecodedBlockRow",
         "nestedOf": "db.NativeMemoryView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$DecodedEventAddress",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record DecodedEventAddress",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView$DecodedSubRow",
@@ -16101,59 +15988,128 @@
         "signature": "record DecodedSubRow",
         "nestedOf": "db.NativeMemoryView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$StructOp",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record StructOp",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$EventDetail",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record EventDetail",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 2,
+          "test": 2,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$EventRecord",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record EventRecord",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
           "otherPackage": 2,
           "test": 1,
           "scripts": 0
-        }
-      },
-      {
-        "class": "db.NativeMemoryView$StructPlan",
-        "member": "<type>",
-        "kind": "record",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "record StructPlan",
-        "nestedOf": "db.NativeMemoryView",
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$FileBytesChain",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record FileBytesChain",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
         "callers": {
           "samePackage": 0,
-          "otherPackage": 1,
+          "otherPackage": 0,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$InitSegment",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record InitSegment",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 3,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$MappedSub",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record MappedSub",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.NativeMemoryView$StructCommit",
@@ -16164,17 +16120,84 @@
         "signature": "record StructCommit",
         "nestedOf": "db.NativeMemoryView",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 1,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$StructOp",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record StructOp",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 0,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 2,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$StructPlan",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record StructPlan",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 1,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.NativeMemoryView$SubSpec",
+        "member": "<type>",
+        "kind": "record",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "record SubSpec",
+        "nestedOf": "db.NativeMemoryView",
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java",
+        "memberCount": 1,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.NativePrimaryKeyIterator",
@@ -16185,17 +16208,18 @@
         "signature": "class NativePrimaryKeyIterator",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativePrimaryKeyIterator.java",
-        "disposition": "demote",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 5,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.NativeWriteCounters",
@@ -16206,59 +16230,18 @@
         "signature": "class NativeWriteCounters",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeWriteCounters.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 5,
         "callers": {
           "samePackage": 0,
           "otherPackage": 2,
           "test": 1,
           "scripts": 0
-        }
-      },
-      {
-        "class": "db.Table",
-        "member": "getRootBufferIdForNative",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "int getRootBufferIdForNative()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/Table.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native DB kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 2,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.Table",
-        "member": "supportsKeyRangeProbe",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "boolean supportsKeyRangeProbe()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/Table.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 2,
-          "otherPackage": 2,
-          "test": 1,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "db.Table",
@@ -16269,17 +16252,38 @@
         "signature": "Long firstKeyInRange(long minKey, long maxKey)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/Table.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 2,
           "otherPackage": 2,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.Table",
+        "member": "getRootBufferIdForNative",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "int getRootBufferIdForNative()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/Table.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 2,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.Table",
@@ -16290,17 +16294,38 @@
         "signature": "Long lastKeyInRange(long minKey, long maxKey)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/Table.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 2,
           "otherPackage": 2,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.Table",
+        "member": "supportsKeyRangeProbe",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "boolean supportsKeyRangeProbe()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/Table.java",
+        "callers": {
+          "samePackage": 2,
+          "otherPackage": 2,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.TraceSink",
@@ -16311,38 +16336,18 @@
         "signature": "class TraceSink",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/TraceSink.java",
-        "disposition": "demote",
-        "owner": "T1 native DB kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 7,
         "callers": {
           "samePackage": 2,
           "otherPackage": 0,
           "test": 1,
           "scripts": 1
-        }
-      },
-      {
-        "class": "db.buffers.BufferMgr",
-        "member": "getNativeHandle",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getNativeHandle()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 7,
-          "test": 11,
-          "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native DB kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.BufferMgr",
@@ -16353,38 +16358,38 @@
         "signature": "void flushNativePins()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
-        "class": "db.buffers.DataBuffer",
-        "member": "viewToArrayBytes",
+        "class": "db.buffers.BufferMgr",
+        "member": "getNativeHandle",
         "kind": "method",
         "visibility": "public",
         "origin": "added-member",
-        "signature": "long viewToArrayBytes()",
+        "signature": "long getNativeHandle()",
         "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/BufferMgr.java",
         "callers": {
-          "samePackage": 1,
-          "otherPackage": 0,
-          "test": 0,
+          "samePackage": 0,
+          "otherPackage": 7,
+          "test": 11,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.buffers.DataBuffer",
@@ -16395,17 +16400,17 @@
         "signature": "long arrayToViewBytes()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.DataBuffer",
@@ -16416,17 +16421,38 @@
         "signature": "long viewScalarReads()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "db.buffers.DataBuffer",
+        "member": "viewToArrayBytes",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long viewToArrayBytes()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/DataBuffer.java",
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 0,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.JavaBufferMgr",
@@ -16437,17 +16463,18 @@
         "signature": "class JavaBufferMgr",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/JavaBufferMgr.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 52,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeBufferBackend",
@@ -16458,17 +16485,18 @@
         "signature": "class NativeBufferBackend",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferBackend.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 37,
         "callers": {
           "samePackage": 2,
           "otherPackage": 0,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeBufferBackend$BufResult",
@@ -16479,17 +16507,18 @@
         "signature": "record BufResult",
         "nestedOf": "db.buffers.NativeBufferBackend",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferBackend.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeBufferMgrBackend",
@@ -16500,17 +16529,18 @@
         "signature": "class NativeBufferMgrBackend",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 51,
         "callers": {
           "samePackage": 1,
           "otherPackage": 3,
           "test": 4,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeBufferMgrBackend$BufferResult",
@@ -16521,17 +16551,18 @@
         "signature": "record BufferResult",
         "nestedOf": "db.buffers.NativeBufferMgrBackend",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeBufferMgrBackend$CacheStats",
@@ -16542,17 +16573,18 @@
         "signature": "record CacheStats",
         "nestedOf": "db.buffers.NativeBufferMgrBackend",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
-          "test": 0,
+          "test": 2,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeBufferMgrBackend$PinnedPage",
@@ -16563,17 +16595,18 @@
         "signature": "record PinnedPage",
         "nestedOf": "db.buffers.NativeBufferMgrBackend",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeBufferMgrBackend.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "memberCount": 0,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeChangeMapBackend",
@@ -16584,17 +16617,18 @@
         "signature": "class NativeChangeMapBackend",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeChangeMapBackend.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 11,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.NativeKernelLoader",
@@ -16605,17 +16639,18 @@
         "signature": "class NativeKernelLoader",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeKernelLoader.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 7,
         "callers": {
           "samePackage": 2,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.VersionFileHandler",
@@ -16626,122 +16661,17 @@
         "signature": "void close()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
+        "callers": {
+          "samePackage": 22,
+          "otherPackage": 962,
+          "test": 333,
+          "scripts": 27
+        },
         "disposition": "terminal-public",
         "owner": "T1 native buffer kernel (DB)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 15,
-          "otherPackage": 22,
-          "test": 57,
-          "scripts": 2
-        }
-      },
-      {
-        "class": "db.buffers.VersionFileHandler",
-        "member": "impl",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "String impl()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 3,
-          "otherPackage": 3,
-          "test": 8,
-          "scripts": 1
-        }
-      },
-      {
-        "class": "db.buffers.VersionFileHandler",
-        "member": "nativeCalls",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long nativeCalls()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 2,
-          "otherPackage": 2,
-          "test": 5,
-          "scripts": 1
-        }
-      },
-      {
-        "class": "db.buffers.VersionFileHandler",
-        "member": "getOriginalFileID",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getOriginalFileID()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 3,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.buffers.VersionFileHandler",
-        "member": "getFreeIndexList",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "int[] getFreeIndexList()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 7,
-          "otherPackage": 0,
-          "test": 2,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "db.buffers.VersionFileHandler",
-        "member": "getOldBuffer",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "DataBuffer getOldBuffer(DataBuffer buf, int index)",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 4,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "db.buffers.VersionFileHandler",
@@ -16752,38 +16682,59 @@
         "signature": "byte[] getForwardModMapData()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
-        "disposition": "demote",
-        "owner": "T1 native buffer kernel (DB)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
-          "samePackage": 3,
-          "otherPackage": 0,
+          "samePackage": 7,
+          "otherPackage": 1,
           "test": 2,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "db.buffers.VersionFileHandler",
-        "member": "getOldParameterNames",
+        "member": "getFreeIndexList",
         "kind": "method",
         "visibility": "public",
         "origin": "added-member",
-        "signature": "String[] getOldParameterNames()",
+        "signature": "int[] getFreeIndexList()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
+        "callers": {
+          "samePackage": 8,
+          "otherPackage": 0,
+          "test": 3,
+          "scripts": 0
+        },
         "disposition": "demote",
         "owner": "T1 native buffer kernel (DB)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.buffers.VersionFileHandler",
+        "member": "getOldBuffer",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "DataBuffer getOldBuffer(DataBuffer buf, int index)",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
         "callers": {
-          "samePackage": 4,
+          "samePackage": 5,
           "otherPackage": 0,
-          "test": 1,
+          "test": 2,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "db.buffers.VersionFileHandler",
@@ -16794,17 +16745,101 @@
         "signature": "int getOldParameter(String name)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
+        "callers": {
+          "samePackage": 5,
+          "otherPackage": 0,
+          "test": 2,
+          "scripts": 0
+        },
         "disposition": "demote",
         "owner": "T1 native buffer kernel (DB)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "db.buffers.VersionFileHandler",
+        "member": "getOldParameterNames",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "String[] getOldParameterNames()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
+        "callers": {
+          "samePackage": 5,
+          "otherPackage": 0,
+          "test": 2,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "db.buffers.VersionFileHandler",
+        "member": "getOriginalFileID",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long getOriginalFileID()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
         "callers": {
           "samePackage": 4,
           "otherPackage": 0,
-          "test": 1,
+          "test": 2,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "db.buffers.VersionFileHandler",
+        "member": "impl",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "String impl()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
+        "callers": {
+          "samePackage": 3,
+          "otherPackage": 82,
+          "test": 25,
+          "scripts": 1
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "db.buffers.VersionFileHandler",
+        "member": "nativeCalls",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long nativeCalls()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionFileHandler.java",
+        "callers": {
+          "samePackage": 2,
+          "otherPackage": 2,
+          "test": 5,
+          "scripts": 1
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native buffer kernel (DB)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.app.plugin.processors.sleigh.FfiBackedInstructionPrototype",
@@ -16815,17 +16850,18 @@
         "signature": "class FfiBackedInstructionPrototype",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiBackedInstructionPrototype.java",
-        "disposition": "demote",
-        "owner": "T1 sleigh FFI (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 7,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 sleigh FFI (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
@@ -16836,80 +16872,18 @@
         "signature": "class FfiDisassemblerBackend",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
-        "disposition": "demote",
-        "owner": "T1 sleigh FFI (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "memberCount": 15,
         "callers": {
           "samePackage": 2,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend$FfiDecodedResult",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class FfiDecodedResult",
-        "nestedOf": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
+        },
         "disposition": "demote",
         "owner": "T1 sleigh FFI (SoftwareModeling)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 2,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend$FfiVarnode",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class FfiVarnode",
-        "nestedOf": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
-        "disposition": "demote",
-        "owner": "T1 sleigh FFI (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend$FfiPcodeOp",
-        "member": "<type>",
-        "kind": "class",
-        "visibility": "public",
-        "origin": "new-class",
-        "signature": "class FfiPcodeOp",
-        "nestedOf": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
-        "disposition": "demote",
-        "owner": "T1 sleigh FFI (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend$FfiContextDelta",
@@ -16920,185 +16894,84 @@
         "signature": "class FfiContextDelta",
         "nestedOf": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
+        "memberCount": 6,
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 0,
+          "scripts": 0
+        },
         "disposition": "demote",
         "owner": "T1 sleigh FFI (SoftwareModeling)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend$FfiDecodedResult",
+        "member": "<type>",
+        "kind": "class",
+        "visibility": "public",
+        "origin": "new-class",
+        "signature": "class FfiDecodedResult",
+        "nestedOf": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
+        "memberCount": 18,
         "callers": {
-          "samePackage": 0,
+          "samePackage": 2,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "getNativeEventDispatcher",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "NativeEventDispatcher getNativeEventDispatcher()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        },
         "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
+        "owner": "T1 sleigh FFI (SoftwareModeling)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "dispatchNativeEvents",
-        "kind": "method",
+        "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend$FfiPcodeOp",
+        "member": "<type>",
+        "kind": "class",
         "visibility": "public",
-        "origin": "added-member",
-        "signature": "int dispatchNativeEvents()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "origin": "new-class",
+        "signature": "class FfiPcodeOp",
+        "nestedOf": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
+        "memberCount": 6,
         "callers": {
           "samePackage": 1,
-          "otherPackage": 2,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "dispatchNativeEvents",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "int dispatchNativeEvents(ghidra.program.database.mem.MemoryMapDB memory)",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 2,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "getNativeEventDegradedCount",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getNativeEventDegradedCount()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 3,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "getNativeEventUnhandledKindCount",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getNativeEventUnhandledKindCount()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "getNativeEventDroppedDetailCount",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getNativeEventDroppedDetailCount()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        },
         "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
+        "owner": "T1 sleigh FFI (SoftwareModeling)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "getNativeEventSuppressedCount",
-        "kind": "method",
+        "class": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend$FfiVarnode",
+        "member": "<type>",
+        "kind": "class",
         "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getNativeEventSuppressedCount()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "origin": "new-class",
+        "signature": "class FfiVarnode",
+        "nestedOf": "ghidra.app.plugin.processors.sleigh.FfiDisassemblerBackend",
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/app/plugin/processors/sleigh/FfiDisassemblerBackend.java",
+        "memberCount": 4,
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 0,
+          "test": 0,
+          "scripts": 0
+        },
         "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
+        "owner": "T1 sleigh FFI (SoftwareModeling)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "dispatchOneNativeEventForTests",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "boolean dispatchOneNativeEventForTests(db.NativeMemoryView.EventRecord event, db.NativeMemoryView.EventDetail detail)",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.program.database.ProgramDB",
@@ -17109,17 +16982,17 @@
         "signature": "String NATIVE_CODE_EVENTS_PROPERTY",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.ProgramDB",
@@ -17130,80 +17003,17 @@
         "signature": "long SEQUENCE_UNAVAILABLE",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "isNativeCodeEventsEnabled",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "boolean isNativeCodeEventsEnabled()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "terminal-public",
+        },
+        "disposition": "demote",
         "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "pushCodeEventValue",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "void pushCodeEventValue(Object oldValue, Object newValue)",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 1,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.ProgramDB",
-        "member": "discardCodeEventValue",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "void discardCodeEventValue()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 0,
-          "scripts": 0
-        }
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.ProgramDB",
@@ -17214,17 +17024,38 @@
         "signature": "long commitCodeFact(int kind, long tableNum, long key, long addr1, long addr2, long flags)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 2,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "discardCodeEventValue",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "void discardCodeEventValue()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.ProgramDB",
@@ -17235,17 +17066,227 @@
         "signature": "void dispatchCodeEventNow(long seq, ProgramEvent event, Address start, Address end)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "dispatchNativeEvents",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "int dispatchNativeEvents()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 2,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "dispatchNativeEvents",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "int dispatchNativeEvents(ghidra.program.database.mem.MemoryMapDB memory)",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 2,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "dispatchOneNativeEventForTests",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "boolean dispatchOneNativeEventForTests(db.NativeMemoryView.EventRecord event, db.NativeMemoryView.EventDetail detail)",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "getNativeEventDegradedCount",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long getNativeEventDegradedCount()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 3,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "getNativeEventDispatcher",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "NativeEventDispatcher getNativeEventDispatcher()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "getNativeEventDroppedDetailCount",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long getNativeEventDroppedDetailCount()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "getNativeEventSuppressedCount",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long getNativeEventSuppressedCount()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "getNativeEventUnhandledKindCount",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long getNativeEventUnhandledKindCount()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "isNativeCodeEventsEnabled",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "boolean isNativeCodeEventsEnabled()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.ProgramDB",
+        "member": "pushCodeEventValue",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "void pushCodeEventValue(Object oldValue, Object newValue)",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 1,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.ProgramDB",
@@ -17256,38 +17297,38 @@
         "signature": "void setEventsEnabled(boolean enabled)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/ProgramDB.java",
+        "callers": {
+          "samePackage": 2,
+          "otherPackage": 20,
+          "test": 4,
+          "scripts": 0
+        },
         "disposition": "terminal-public",
         "owner": "T1 native program DB (SoftwareModeling)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 3,
-          "test": 2,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
-        "member": "isNativeCodeActive",
+        "member": "getCodeUnitCacheModificationCount",
         "kind": "method",
         "visibility": "public",
         "origin": "added-member",
-        "signature": "boolean isNativeCodeActive()",
+        "signature": "int getCodeUnitCacheModificationCount()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
+          "otherPackage": 1,
+          "test": 2,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
@@ -17298,38 +17339,17 @@
         "signature": "int getFallbackWarnings()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 4,
           "scripts": 1
-        }
-      },
-      {
-        "class": "ghidra.program.database.code.CodeManager",
-        "member": "getJavaPointReads",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getJavaPointReads()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "demote",
+        },
+        "disposition": "terminal-public",
         "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 0,
-          "test": 1,
-          "scripts": 1
-        }
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
@@ -17340,38 +17360,38 @@
         "signature": "long getJavaIterationReads()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 0,
           "test": 1,
           "scripts": 1
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
-        "member": "getNativePointReads",
+        "member": "getJavaPointReads",
         "kind": "method",
         "visibility": "public",
         "origin": "added-member",
-        "signature": "long getNativePointReads()",
+        "signature": "long getJavaPointReads()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 0,
           "test": 1,
           "scripts": 1
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
@@ -17382,17 +17402,17 @@
         "signature": "long getNativeIterationBatches()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 0,
           "test": 0,
           "scripts": 1
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
@@ -17403,38 +17423,38 @@
         "signature": "long getNativeIterationRows()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 0,
           "test": 1,
           "scripts": 1
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
-        "member": "getCodeUnitCacheModificationCount",
+        "member": "getNativePointReads",
         "kind": "method",
         "visibility": "public",
         "origin": "added-member",
-        "signature": "int getCodeUnitCacheModificationCount()",
+        "signature": "long getNativePointReads()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
-          "otherPackage": 1,
-          "test": 2,
-          "scripts": 0
-        }
+          "otherPackage": 0,
+          "test": 1,
+          "scripts": 1
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.code.CodeManager",
@@ -17445,38 +17465,38 @@
         "signature": "boolean hasDataTypeReference(long dataTypeId)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 3,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
-        "class": "ghidra.program.database.data.DataTypeManagerDB",
-        "member": "crossSliceReferenceExists",
+        "class": "ghidra.program.database.code.CodeManager",
+        "member": "isNativeCodeActive",
         "kind": "method",
-        "visibility": "protected",
+        "visibility": "public",
         "origin": "added-member",
-        "signature": "boolean crossSliceReferenceExists(long dataTypeId)",
+        "signature": "boolean isNativeCodeActive()",
         "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/DataTypeManagerDB.java",
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/CodeManager.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 0,
+          "test": 1,
+          "scripts": 0
+        },
         "disposition": "demote",
         "owner": "T1 native program DB (SoftwareModeling)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.program.database.data.DataTypeManagerDB",
@@ -17487,17 +17507,38 @@
         "signature": "boolean addDataTypeToDelete(DataType dt, long id)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/DataTypeManagerDB.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 3,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.data.DataTypeManagerDB",
+        "member": "crossSliceReferenceExists",
+        "kind": "method",
+        "visibility": "protected",
+        "origin": "added-member",
+        "signature": "boolean crossSliceReferenceExists(long dataTypeId)",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/DataTypeManagerDB.java",
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 0,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.data.ProgramDataTypeManager",
@@ -17508,17 +17549,17 @@
         "signature": "boolean crossSliceReferenceExists(long dataTypeId)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/ProgramDataTypeManager.java",
-        "disposition": "demote",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.function.FunctionManagerDB",
@@ -17529,38 +17570,17 @@
         "signature": "boolean hasDataTypeReference(long dataTypeId)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionManagerDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 3,
           "test": 0,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.map.AddressKeyRecordIterator",
-        "member": "getRecordBefore",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "DBRecord getRecordBefore(Table table, AddressMap addrMap, Address address)",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressKeyRecordIterator.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 native program DB (SoftwareModeling)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 10,
-          "test": 2,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.program.database.map.AddressKeyRecordIterator",
@@ -17571,17 +17591,38 @@
         "signature": "DBRecord getRecordAfter(Table table, AddressMap addrMap, Address address)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressKeyRecordIterator.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 15,
+          "test": 4,
+          "scripts": 0
+        },
         "disposition": "terminal-public",
         "owner": "T1 native program DB (SoftwareModeling)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.map.AddressKeyRecordIterator",
+        "member": "getRecordBefore",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "DBRecord getRecordBefore(Table table, AddressMap addrMap, Address address)",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressKeyRecordIterator.java",
         "callers": {
           "samePackage": 0,
-          "otherPackage": 9,
-          "test": 1,
+          "otherPackage": 16,
+          "test": 2,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.map.AddressMapDB",
@@ -17592,17 +17633,17 @@
         "signature": "byte[] nativeSnapshotForMem()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.map.AddressMapDB",
@@ -17613,17 +17654,17 @@
         "signature": "int[] nativeSpaceIdsForMem()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.map.AddressMapDB",
@@ -17634,143 +17675,17 @@
         "signature": "int[] nativeSpecialIdsForMem()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/map/AddressMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.BitMappedSubMemoryBlock",
-        "member": "getPersistedSubType",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getPersistedSubType()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/BitMappedSubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 7,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.BufferSubMemoryBlock",
-        "member": "getPersistedSubType",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getPersistedSubType()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/BufferSubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 7,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.BufferSubMemoryBlock",
-        "member": "getNativeChainId",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getNativeChainId()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/BufferSubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.ByteMappedSubMemoryBlock",
-        "member": "getPersistedSubType",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getPersistedSubType()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/ByteMappedSubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 7,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.FileBytesSubMemoryBlock",
-        "member": "getPersistedSubType",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getPersistedSubType()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesSubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 7,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.FileBytesSubMemoryBlock",
-        "member": "getNativeSegments",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "SubNativeSegment[] getNativeSegments()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesSubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 2,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemSliceOracle",
@@ -17781,17 +17696,18 @@
         "signature": "class MemSliceOracle",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemSliceOracle.java",
-        "disposition": "move",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：迁至 src/test（仅测试使用）",
-        "removal": "确认只剩测试引用后迁出 src/main",
-        "stale": false,
+        "memberCount": 5,
         "callers": {
           "samePackage": 0,
           "otherPackage": 0,
           "test": 1,
           "scripts": 1
-        }
+        },
+        "disposition": "move",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 非终态：迁至 src/test（仅测试使用）",
+        "removal": "确认只剩测试引用后迁出 src/main",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemSliceOracle$Result",
@@ -17802,80 +17718,18 @@
         "signature": "class Result",
         "nestedOf": "ghidra.program.database.mem.MemSliceOracle",
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemSliceOracle.java",
-        "disposition": "move",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：迁至 src/test（仅测试使用）",
-        "removal": "确认只剩测试引用后迁出 src/main",
-        "stale": false,
+        "memberCount": 10,
         "callers": {
           "samePackage": 1,
-          "otherPackage": 4,
-          "test": 2,
-          "scripts": 1
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.MemoryMapDB",
-        "member": "getNativeBufferMgrHandle",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "long getNativeBufferMgrHandle()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
+          "otherPackage": 39,
+          "test": 20,
+          "scripts": 3
+        },
         "disposition": "terminal-public",
         "owner": "T1 LS-1 memory domain (SoftwareModeling)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 4,
-          "test": 15,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.MemoryMapDB",
-        "member": "getNativeViewHandle",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "NativeMemoryView getNativeViewHandle()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 2,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.MemoryMapDB",
-        "member": "isNativeMemoryRuntimeActive",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "boolean isNativeMemoryRuntimeActive()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 2,
-          "test": 0,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -17886,17 +17740,17 @@
         "signature": "Address decodeNativeEventAddressForDispatch(long packed)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -17907,17 +17761,17 @@
         "signature": "MemoryBlock findBlockByIdForDispatch(long id)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -17928,17 +17782,17 @@
         "signature": "void fireBlockChangedFromNative(MemoryBlock block)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -17949,17 +17803,17 @@
         "signature": "void fireBlockRemovedFromNative(Address blockStartAddr)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -17970,17 +17824,17 @@
         "signature": "void fireBlockSplitFromNative(MemoryBlock originalBlock, MemoryBlock newBlock)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -17991,38 +17845,17 @@
         "signature": "void fireBlocksJoinedFromNative(MemoryBlock newBlock, Address oldBlockStartAddr)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 0,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.MemoryMapDB",
-        "member": "getCodeUnitCacheModificationCount",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "int getCodeUnitCacheModificationCount()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
+        },
         "disposition": "terminal-public",
         "owner": "T1 LS-1 memory domain (SoftwareModeling)",
         "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
         "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
-        "callers": {
-          "samePackage": 0,
-          "otherPackage": 1,
-          "test": 2,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -18033,17 +17866,38 @@
         "signature": "boolean fireBytesChangedAndReport(Address addr, int count)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "terminal-public",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 1,
           "test": 1,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.mem.MemoryMapDB",
+        "member": "getCodeUnitCacheModificationCount",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "int getCodeUnitCacheModificationCount()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 2,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -18054,17 +17908,80 @@
         "signature": "long getMemFallbackWarnings()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 1,
           "otherPackage": 0,
           "test": 6,
           "scripts": 0
-        }
+        },
+        "disposition": "demote",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
+        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.mem.MemoryMapDB",
+        "member": "getNativeBufferMgrHandle",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "long getNativeBufferMgrHandle()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
+        "callers": {
+          "samePackage": 1,
+          "otherPackage": 4,
+          "test": 15,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.mem.MemoryMapDB",
+        "member": "getNativeViewHandle",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "NativeMemoryView getNativeViewHandle()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 2,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.database.mem.MemoryMapDB",
+        "member": "isNativeMemoryRuntimeActive",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "boolean isNativeMemoryRuntimeActive()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 2,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       },
       {
         "class": "ghidra.program.database.mem.MemoryMapDB",
@@ -18075,101 +17992,17 @@
         "signature": "void resetMemFallbackWarnings()",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 0,
           "test": 6,
           "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.SubNativeSegment",
-        "member": "getPersistedSubType",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getPersistedSubType()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/SubMemoryBlock.java",
+        },
         "disposition": "demote",
         "owner": "T1 LS-1 memory domain (SoftwareModeling)",
         "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
         "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 7,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.SubNativeSegment",
-        "member": "getNativeChainId",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getNativeChainId()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/SubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 1,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.SubNativeSegment",
-        "member": "getNativeSegments",
-        "kind": "method",
-        "visibility": "public",
-        "origin": "added-member",
-        "signature": "SubNativeSegment[] getNativeSegments()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/SubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 2,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
-      },
-      {
-        "class": "ghidra.program.database.mem.UninitializedSubMemoryBlock",
-        "member": "getPersistedSubType",
-        "kind": "method",
-        "visibility": "protected",
-        "origin": "added-member",
-        "signature": "int getPersistedSubType()",
-        "nestedOf": null,
-        "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/UninitializedSubMemoryBlock.java",
-        "disposition": "demote",
-        "owner": "T1 LS-1 memory domain (SoftwareModeling)",
-        "terminal": "T1 非终态：下一次该类 API 面清理时降为包内/私有",
-        "removal": "所有调用点落在同包且无外部脚本引用后执行降级",
-        "stale": false,
-        "callers": {
-          "samePackage": 7,
-          "otherPackage": 0,
-          "test": 0,
-          "scripts": 0
-        }
+        "stale": false
       },
       {
         "class": "ghidra.program.database.symbol.SymbolManager",
@@ -18180,158 +18013,181 @@
         "signature": "boolean hasDataTypeReference(long dataTypeId)",
         "nestedOf": null,
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/symbol/SymbolManager.java",
-        "disposition": "terminal-public",
-        "owner": "T1 native program DB (SoftwareModeling)",
-        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
-        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
-        "stale": false,
         "callers": {
           "samePackage": 0,
           "otherPackage": 3,
           "test": 0,
           "scripts": 0
-        }
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 native program DB (SoftwareModeling)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
+      },
+      {
+        "class": "ghidra.program.util.SymbolicPropogator",
+        "member": "getInstrumentationSummary",
+        "kind": "method",
+        "visibility": "public",
+        "origin": "added-member",
+        "signature": "String getInstrumentationSummary()",
+        "nestedOf": null,
+        "declaredIn": "Ghidra/Features/Base/src/main/java/ghidra/program/util/SymbolicPropogator.java",
+        "callers": {
+          "samePackage": 0,
+          "otherPackage": 1,
+          "test": 0,
+          "scripts": 0
+        },
+        "disposition": "terminal-public",
+        "owner": "T1 CP determinism/evidence (Features/Base)",
+        "terminal": "T1 终态 public：属于 Java 壳的原生接线/证据面，T2 形态下壳消失时一并删除（终态归属登记见 docs/programdb/design/t1-target-spec.md §9.2.1）",
+        "removal": "生成类/手写壳被 T2 形态替换、该 public 桥无调用者后删除",
+        "stale": false
       }
     ],
     "notes": [
-      "MemoryMapDB 实测新增 public 方法 13 个（口报为 11 个），锚点的 94 个 public/protected 成员无删除；逐条见 entries。",
-      "NativeEventDispatcher（ghidra.program.database）与 NativeImageSources（ghidra.program.database.mem）在 src/main 但为包内可见，不是 public API，列入 internalNewTypes。",
-      "JavaMemBlockStructureOracle 已在 C7 移到 src/test，不属产品 API 面，列入 movedToTest。",
+      "MemoryMapDB 实测新增 public 方法 13 个（口报为 11 个），锚点的 public/protected 成员无删除；逐条见 entries。",
+      "签名面规则与冻结清单一致：只有自身及外层链条都 public/protected 的类型才计入；包内/私有/匿名/局部类型只登记在 internalNewTypes。",
+      "NativeEventDispatcher（ghidra.program.database）与 NativeImageSources（ghidra.program.database.mem）为包内可见，不是 public API。",
+      "JavaMemBlockStructureOracle 已在 C7 移到 src/test，不属产品 API 面。",
       "C10 已把 setMappedOracleForTests 降为包内可见，setStructureOracleForTests / setJavaMemFallbackOracle / isNativeMemEnabled 已删除，故都不在当前 public 面。",
-      "本 delta 是源码声明差，只用于登记“基线之外多出来的 public 面”；--verify-classes 的判定对象仍是上游字节码清单（见 manifest）。"
+      "类名用 JVM 风格 Outer$Inner；--verify-classes 的 --delta 会把它归一成 FQN 的 . 形式再比对。",
+      "本 delta 是源码声明差，只用于登记“基线之外多出来的 public 面”；--verify-classes 的判定对象仍是上游字节码清单。"
     ],
     "internalNewTypes": [
       {
         "class": "db.DBRecordCodec",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/DBRecordCodec.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeChainedBackend",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeChainedBackend.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeCodeRowCodec",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeCodeRowCodec.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeDataTypeLeafRowCodec",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeDataTypeLeafRowCodec.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeDataTypeRowCodec",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeDataTypeRowCodec.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeDll",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeDll.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeFallbackFieldIterator",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeFallbackFieldIterator.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeFieldKeyTable",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeFieldKeyTable.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeRawKeyCursor",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeRawKeyCursor.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.NativeTableStorage",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/NativeTableStorage.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.TableStorage",
         "kind": "interface",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/TableStorage.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.buffers.JavaRecoveryFile",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/JavaRecoveryFile.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.buffers.NativeRecoveryBackend",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeRecoveryBackend.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.buffers.NativeVersionBackend",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeVersionBackend.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.buffers.NativeVersionFileHandler",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/NativeVersionFileHandler.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.buffers.VersionHandler",
         "kind": "interface",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionHandler.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "db.buffers.VersionHandlers",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/DB/src/main/java/db/buffers/VersionHandlers.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "ghidra.program.database.NativeEventDispatcher",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/NativeEventDispatcher.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "ghidra.program.database.code.NativeCodeAdapter",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/code/NativeCodeAdapter.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "ghidra.program.database.data.DataTypeLeafNativeRowSwitch",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/DataTypeLeafNativeRowSwitch.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "ghidra.program.database.data.DataTypeNativeRowSwitch",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/DataTypeNativeRowSwitch.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       },
       {
         "class": "ghidra.program.database.mem.NativeImageSources",
         "kind": "class",
         "declaredIn": "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/NativeImageSources.java",
-        "why": "T1 新增但非 public：包内接线/编组工具，不进 API 面"
+        "why": "T1 新增但非 public（或外层非 public）：包内接线/编组工具，不进 API 面"
       }
     ],
     "movedToTest": [
