@@ -126,11 +126,11 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A block read with the switch off (the default) must stay entirely on the Java path:
-	 * no sub-block image is pushed, so the kernel does not even know the block id.
+	 * C7: the switch no longer selects a Java read path. With the property cleared the kernel is
+	 * still the runtime, so the sub-block image is pushed and the kernel serves the whole block.
 	 */
 	@Test
-	public void testSwitchOffKeepsReadsOnTheJavaPath() throws Exception {
+	public void testClearedSwitchStillReadsThroughTheKernel() throws Exception {
 		mem = openMemory(false);
 		MemoryBlockDB block = createBufferBlock("off", addr(0x1000), 16, (byte) 0x11);
 
@@ -140,8 +140,9 @@ public class MemoryBlockNativeReadTest extends AbstractGenericTest {
 		assertEquals((byte) 0x11, block.getByte(5));
 
 		byte[] probe = new byte[16];
-		assertTrue("no image may be pushed while the switch is off",
-			view.getInto(mgr, blockId(block), 0, probe, 0, 16) < 0);
+		assertEquals("C7: the image is pushed and served even with the switch cleared", 16,
+			view.getInto(mgr, blockId(block), 0, probe, 0, 16));
+		assertArrayEquals(filled(16, (byte) 0x11), probe);
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 

@@ -500,8 +500,8 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		assertEquals("the explicit failure must leave the rows untouched", before,
 			tableState(missingTables));
 
-		// (b) C7: the handle has no native buffer manager, so the memory map construction itself
-		// fails explicitly instead of opening a Java-only map.
+		// (b) C7: the handle has no native buffer manager, so a program (whose memory map is
+		// created inside the constructor) fails at construction instead of opening a Java-only map.
 		String ambientBuffer = System.getProperty(BUFFER_SWITCH);
 		String ambientManaged = System.getProperty(MANAGED_SWITCH);
 		String ambientSwitch = System.getProperty(SWITCH);
@@ -512,26 +512,23 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 			System.setProperty(SWITCH, "true");
 			System.setProperty(TABLE_SWITCH, "false");
 			Language language = getLanguage("Toy:BE:64:default");
-			ProgramDB bareProgram =
-				new ProgramDB("Bare", language, language.getDefaultCompilerSpec(), this);
-			int barePtx = bareProgram.startTransaction("test");
 			DBHandle bareHandle = new DBHandle();
 			long bareTx = bareHandle.startTransaction();
 			try {
 				assertEquals("the handle must really have no native buffer manager", 0,
 					bareHandle.getNativeBufferMgrHandle());
-				new MemoryMapDB(bareHandle, bareProgram.getAddressMap(), true, new Lock("Test"));
-				fail("a memory map without the native buffer manager must fail at construction");
-			}
-			catch (UnsupportedOperationException expected) {
-				assertTrue("unexpected message: " + expected.getMessage(),
-					expected.getMessage().contains("native memory runtime unavailable"));
+				try {
+					new ProgramDB("Bare", language, language.getDefaultCompilerSpec(), this);
+					fail("a program without the native buffer manager must fail at construction");
+				}
+				catch (UnsupportedOperationException expected) {
+					assertTrue("unexpected message: " + expected.getMessage(),
+						expected.getMessage().contains("native memory runtime unavailable"));
+				}
 			}
 			finally {
-				bareProgram.endTransaction(barePtx, true);
 				bareHandle.endTransaction(bareTx, true);
 				bareHandle.close();
-				bareProgram.release(this);
 			}
 		}
 		finally {

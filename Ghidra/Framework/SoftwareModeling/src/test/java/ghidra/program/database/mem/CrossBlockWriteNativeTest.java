@@ -385,25 +385,26 @@ public class CrossBlockWriteNativeTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * W7: the switch-off Java two-pass loop is byte-identical to the native fast path and uses
-	 * no native counters at all.
+	 * W7 (C7): the retired switch no longer selects a Java two-pass loop, so a cleared switch is
+	 * served by the kernel like a switched-on one. Both maps must count one cross write each and
+	 * store byte-identical blocks; no fallback may be counted.
 	 */
 	@Test
-	public void testSwitchOffWriteIsUnchanged() throws Exception {
-		Env nativeEnv = open(true);
-		Env javaEnv = open(false);
-		createBufferBlock(nativeEnv, "w7.first", 0x7000, 8, (byte) 0x11);
-		createBufferBlock(nativeEnv, "w7.second", 0x7008, 8, (byte) 0x22);
-		createBufferBlock(javaEnv, "w7.first", 0x7000, 8, (byte) 0x11);
-		createBufferBlock(javaEnv, "w7.second", 0x7008, 8, (byte) 0x22);
+	public void testClearedSwitchWriteIsServedNatively() throws Exception {
+		Env onEnv = open(true);
+		Env clearedEnv = open(false);
+		createBufferBlock(onEnv, "w7.first", 0x7000, 8, (byte) 0x11);
+		createBufferBlock(onEnv, "w7.second", 0x7008, 8, (byte) 0x22);
+		createBufferBlock(clearedEnv, "w7.first", 0x7000, 8, (byte) 0x11);
+		createBufferBlock(clearedEnv, "w7.second", 0x7008, 8, (byte) 0x22);
 		byte[] data = { 10, 11, 12, 13, 14, 15 };
-		nativeEnv.mem.setBytes(nativeEnv.addr(0x7006), data);
+		onEnv.mem.setBytes(onEnv.addr(0x7006), data);
 		assertEquals(1L, MemoryMapDB.getNativeCrossWrites());
-		javaEnv.mem.setBytes(javaEnv.addr(0x7006), data);
-		assertEquals("the oracle must not touch the native counter", 1L,
-			MemoryMapDB.getNativeCrossWrites());
-		assertArrayEquals(readRange(nativeEnv, 0x7000, 8), readRange(javaEnv, 0x7000, 8));
-		assertArrayEquals(readRange(nativeEnv, 0x7008, 8), readRange(javaEnv, 0x7008, 8));
+		clearedEnv.mem.setBytes(clearedEnv.addr(0x7006), data);
+		assertEquals("C7: a cleared switch still reaches the kernel, so both writes are counted",
+			2L, MemoryMapDB.getNativeCrossWrites());
+		assertArrayEquals(readRange(onEnv, 0x7000, 8), readRange(clearedEnv, 0x7000, 8));
+		assertArrayEquals(readRange(onEnv, 0x7008, 8), readRange(clearedEnv, 0x7008, 8));
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 

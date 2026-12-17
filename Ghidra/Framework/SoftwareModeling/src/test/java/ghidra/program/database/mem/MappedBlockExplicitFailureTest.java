@@ -162,66 +162,50 @@ public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * C8: a mapped block reads through the Java baseline with the switch off and through the
-	 * kernel with the switch on; both answer the source block's byte.
+	 * C8+C7: a mapped read is served by the kernel. The retired switch no longer selects a Java
+	 * baseline, so a cleared switch must also be served by the kernel.
 	 */
 	@Test
-	public void testMappedReadServedInBothSwitchStates() throws Exception {
-		for (boolean nativeOn : new boolean[] { false, true }) {
-			openMemory(nativeOn);
-			MemoryBlockDB mapped = createMappedBlock("mapped.read." + nativeOn, addr(0x1000));
-			long readsBefore = MemoryBlockDB.getNativeServedReads();
-			assertEquals("switch " + (nativeOn ? "on" : "off") + ": mapped byte", (byte) 0x44,
-				mapped.getByte(0));
-			byte[] actual = new byte[8];
-			assertEquals(8, mapped.getBytes(0, actual, 0, 8));
-			assertArrayEquals(filled(8, (byte) 0x44), actual);
-			assertEquals((byte) 0x44, mapped.getByte(addr(0x1000)));
-			actual = new byte[8];
-			assertEquals(8, mapped.getBytes(addr(0x1000), actual, 0, 8));
-			assertArrayEquals(filled(8, (byte) 0x44), actual);
-			long served = MemoryBlockDB.getNativeServedReads() - readsBefore;
-			if (nativeOn) {
-				assertEquals("the mapped reads must be served by the kernel", 4, served);
-			}
-			else {
-				assertEquals("switch off keeps the Java mapped baseline", 0, served);
-			}
-			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
-		}
+	public void testMappedReadIsServedByTheKernel() throws Exception {
+		openMemory(false);
+		MemoryBlockDB mapped = createMappedBlock("mapped.read.cleared", addr(0x1000));
+		long readsBefore = MemoryBlockDB.getNativeServedReads();
+		assertEquals("cleared switch: mapped byte", (byte) 0x44, mapped.getByte(0));
+		byte[] actual = new byte[8];
+		assertEquals(8, mapped.getBytes(0, actual, 0, 8));
+		assertArrayEquals(filled(8, (byte) 0x44), actual);
+		assertEquals((byte) 0x44, mapped.getByte(addr(0x1000)));
+		actual = new byte[8];
+		assertEquals(8, mapped.getBytes(addr(0x1000), actual, 0, 8));
+		assertArrayEquals(filled(8, (byte) 0x44), actual);
+		assertEquals("C7: the mapped reads must be served by the kernel even with the switch cleared",
+			4, MemoryBlockDB.getNativeServedReads() - readsBefore);
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
 	/**
-	 * C8: a mapped write is served by the kernel with the switch on and by the Java baseline
-	 * with it off; either way the bytes land in the source block.
+	 * C8+C7: a mapped write is served by the kernel and lands in the source block. The retired
+	 * switch no longer selects a Java baseline, so a cleared switch must be served by the kernel.
 	 */
 	@Test
-	public void testMappedWriteLandsInSourceInBothSwitchStates() throws Exception {
-		for (boolean nativeOn : new boolean[] { false, true }) {
-			openMemory(nativeOn);
-			MemoryBlockDB mapped = createMappedBlock("mapped.write." + nativeOn, addr(0x1000));
-			MemoryBlockDB source = mappedSource;
-			byte[] before = readFully(source, 8);
-			long writesBefore = MemoryBlockDB.getNativeServedWrites();
-			mapped.putByte(addr(0x1000), (byte) 0x77);
-			assertEquals("switch " + (nativeOn ? "on" : "off") + ": mapped byte", (byte) 0x77,
-				mapped.getByte(0));
-			mapped.putBytes(addr(0x1001), filled(2, (byte) 0x66), 0, 2);
-			byte[] expected = before.clone();
-			expected[0] = (byte) 0x77;
-			expected[1] = (byte) 0x66;
-			expected[2] = (byte) 0x66;
-			assertArrayEquals("the mapped write lands in the source block", expected,
-				readFully(source, 8));
-			long served = MemoryBlockDB.getNativeServedWrites() - writesBefore;
-			if (nativeOn) {
-				assertEquals("the mapped writes must be served by the kernel", 2, served);
-			}
-			else {
-				assertEquals("switch off keeps the Java mapped write baseline", 0, served);
-			}
-			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
-		}
+	public void testMappedWriteLandsInSourceThroughTheKernel() throws Exception {
+		openMemory(false);
+		MemoryBlockDB mapped = createMappedBlock("mapped.write.cleared", addr(0x1000));
+		MemoryBlockDB source = mappedSource;
+		byte[] before = readFully(source, 8);
+		long writesBefore = MemoryBlockDB.getNativeServedWrites();
+		mapped.putByte(addr(0x1000), (byte) 0x77);
+		assertEquals("cleared switch: mapped byte", (byte) 0x77, mapped.getByte(0));
+		mapped.putBytes(addr(0x1001), filled(2, (byte) 0x66), 0, 2);
+		byte[] expected = before.clone();
+		expected[0] = (byte) 0x77;
+		expected[1] = (byte) 0x66;
+		expected[2] = (byte) 0x66;
+		assertArrayEquals("the mapped write lands in the source block", expected,
+			readFully(source, 8));
+		assertEquals("C7: the mapped writes must be served by the kernel even with the switch " +
+			"cleared", 2, MemoryBlockDB.getNativeServedWrites() - writesBefore);
+		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
 	/**
@@ -235,6 +219,7 @@ public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 		MemoryBlockDB mapped = createMappedBlockToSource("mapped.missing.read", addr(0x1000),
 			addr(0x9100));
 		long readsBefore = MemoryBlockDB.getNativeServedReads();
+		long writesBefore = MemoryBlockDB.getNativeServedWrites();
 		try {
 			mapped.getByte(0);
 			fail("a mapped block whose source is not in the map must fail explicitly");
@@ -244,7 +229,7 @@ public class MappedBlockExplicitFailureTest extends AbstractGenericTest {
 		}
 		assertEquals("the failure must not be a served read", readsBefore,
 			MemoryBlockDB.getNativeServedReads());
-		assertEquals("the failure must not be a served write", 0L,
+		assertEquals("the failure must not be a served write", writesBefore,
 			MemoryBlockDB.getNativeServedWrites());
 	}
 
