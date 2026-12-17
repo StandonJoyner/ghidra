@@ -336,7 +336,7 @@ class MemoryMapDBBase {
 	 * 
 	 * @return the current native buffer manager handle, or 0 if there is none
 	 */
-	public long getNativeBufferMgrHandle() {
+	long getNativeBufferMgrHandleBody() {
 		return dbHandle.getNativeBufferMgrHandle();
 	}
 
@@ -348,7 +348,7 @@ class MemoryMapDBBase {
 	 * Public only because the dispatcher lives in the parent package and Java
 	 * package-private access does not cross package boundaries.
 	 */
-	public NativeMemoryView getNativeViewHandle() {
+	NativeMemoryView getNativeViewHandleBody() {
 		return getNativeView();
 	}
 
@@ -357,43 +357,43 @@ class MemoryMapDBBase {
 	 * E0 bridge: whether the dispatcher should drain this program's kernel queue. C7 retired
 	 * the Java memory switch, so every memory map drains the queue.
 	 */
-	public boolean isNativeMemoryRuntimeActive() {
+	boolean isNativeMemoryRuntimeActiveBody() {
 		return true;
 	}
 
 
 	/** E0 bridge: decode a packed native event address (representation-level only). */
-	public Address decodeNativeEventAddressForDispatch(long packed) {
+	Address decodeNativeEventAddressForDispatchBody(long packed) {
 		return decodeNativeEventAddress(packed);
 	}
 
 
 	/** E0 bridge: resolve an event-carried block id to the Java block object. */
-	public MemoryBlock findBlockByIdForDispatch(long id) {
+	MemoryBlock findBlockByIdForDispatchBody(long id) {
 		return getBlockById(id);
 	}
 
 
 	/** E0 bridge: fire a native block-changed notification (existing semantics). */
-	public void fireBlockChangedFromNative(MemoryBlock block) {
+	void fireBlockChangedFromNativeBody(MemoryBlock block) {
 		fireBlockChanged(block);
 	}
 
 
 	/** E0 bridge: fire a native block-removed notification (existing semantics). */
-	public void fireBlockRemovedFromNative(Address blockStartAddr) {
+	void fireBlockRemovedFromNativeBody(Address blockStartAddr) {
 		fireBlockRemoved(blockStartAddr);
 	}
 
 
 	/** E0 bridge: fire a native block-split notification (existing semantics). */
-	public void fireBlockSplitFromNative(MemoryBlock originalBlock, MemoryBlock newBlock) {
+	void fireBlockSplitFromNativeBody(MemoryBlock originalBlock, MemoryBlock newBlock) {
 		fireBlockSplit((MemoryBlockDB) originalBlock, (MemoryBlockDB) newBlock);
 	}
 
 
 	/** E0 bridge: fire a native blocks-joined notification (existing semantics). */
-	public void fireBlocksJoinedFromNative(MemoryBlock newBlock, Address oldBlockStartAddr) {
+	void fireBlocksJoinedFromNativeBody(MemoryBlock newBlock, Address oldBlockStartAddr) {
 		fireBlocksJoined(newBlock, oldBlockStartAddr);
 	}
 
@@ -403,7 +403,7 @@ class MemoryMapDBBase {
 	 * read, so a full invalidate can be asserted even when cached objects refresh in
 	 * place (native rows deliberately reuse instances that can refresh themselves).
 	 */
-	public int getCodeUnitCacheModificationCount() {
+	int getCodeUnitCacheModificationCountBody() {
 		return program.getCodeManager().getCodeUnitCacheModificationCount();
 	}
 
@@ -413,7 +413,7 @@ class MemoryMapDBBase {
 	 * {@link #fireBytesChanged} does (invalidate first, then setChanged) and report
 	 * whether it was delivered.
 	 */
-	public boolean fireBytesChangedAndReport(Address addr, int count) {
+	boolean fireBytesChangedAndReportBody(Address addr, int count) {
 		fireBytesChanged(addr, count);
 		return true;
 	}
@@ -426,7 +426,7 @@ class MemoryMapDBBase {
 	 * 
 	 * @return always zero in this build
 	 */
-	public static long getMemFallbackWarnings() {
+	static long getMemFallbackWarningsBody() {
 		return memFallbackWarnings.get();
 	}
 
@@ -434,7 +434,7 @@ class MemoryMapDBBase {
 	/**
 	 * Resets the fallback counter.  For tests only.
 	 */
-	public static void resetMemFallbackWarnings() {
+	static void resetMemFallbackWarningsBody() {
 		memFallbackWarnings.set(0);
 	}
 

@@ -383,4 +383,56 @@ final class MemoryMapDBWire {
 	static ghidra.program.model.address.AddressSet xor(MemoryMapHandle handle, ghidra.program.model.address.AddressSetView arg0) {
 		return handle.base().xorBody(arg0);
 	}
+
+	static long getMemFallbackWarnings() {
+		return MemoryMapDBBase.getMemFallbackWarningsBody();
+	}
+
+	static void resetMemFallbackWarnings() {
+		MemoryMapDBBase.resetMemFallbackWarningsBody();
+	}
+
+	static db.NativeMemoryView getNativeViewHandle(MemoryMapHandle handle) {
+		return handle.base().getNativeViewHandleBody();
+	}
+
+	static long getNativeBufferMgrHandle(MemoryMapHandle handle) {
+		return handle.base().getNativeBufferMgrHandleBody();
+	}
+
+	static boolean isNativeMemoryRuntimeActive(MemoryMapHandle handle) {
+		return handle.base().isNativeMemoryRuntimeActiveBody();
+	}
+
+	static ghidra.program.model.address.Address decodeNativeEventAddressForDispatch(MemoryMapHandle handle, long arg0) {
+		return handle.base().decodeNativeEventAddressForDispatchBody(arg0);
+	}
+
+	static ghidra.program.model.mem.MemoryBlock findBlockByIdForDispatch(MemoryMapHandle handle, long arg0) {
+		return handle.base().findBlockByIdForDispatchBody(arg0);
+	}
+
+	static void fireBlockChangedFromNative(MemoryMapHandle handle, ghidra.program.model.mem.MemoryBlock arg0) {
+		handle.base().fireBlockChangedFromNativeBody(arg0);
+	}
+
+	static void fireBlockRemovedFromNative(MemoryMapHandle handle, ghidra.program.model.address.Address arg0) {
+		handle.base().fireBlockRemovedFromNativeBody(arg0);
+	}
+
+	static void fireBlockSplitFromNative(MemoryMapHandle handle, ghidra.program.model.mem.MemoryBlock arg0, ghidra.program.model.mem.MemoryBlock arg1) {
+		handle.base().fireBlockSplitFromNativeBody(arg0, arg1);
+	}
+
+	static void fireBlocksJoinedFromNative(MemoryMapHandle handle, ghidra.program.model.mem.MemoryBlock arg0, ghidra.program.model.address.Address arg1) {
+		handle.base().fireBlocksJoinedFromNativeBody(arg0, arg1);
+	}
+
+	static boolean fireBytesChangedAndReport(MemoryMapHandle handle, ghidra.program.model.address.Address arg0, int arg1) {
+		return handle.base().fireBytesChangedAndReportBody(arg0, arg1);
+	}
+
+	static int getCodeUnitCacheModificationCount(MemoryMapHandle handle) {
+		return handle.base().getCodeUnitCacheModificationCountBody();
+	}
 }

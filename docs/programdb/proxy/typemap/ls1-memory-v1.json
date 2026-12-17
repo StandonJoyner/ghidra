@@ -41,6 +41,7 @@
     "Ljava/util/List;": "java.util.List",
     "S": "short",
     "V": "void",
-    "Z": "boolean"
+    "Z": "boolean",
+    "Ldb/NativeMemoryView;": "db.NativeMemoryView"
   }
 }

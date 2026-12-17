@@ -5033,6 +5033,84 @@
       "method": "xor",
       "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/AddressSet;",
       "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getMemFallbackWarnings",
+      "descriptor": "()J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "resetMemFallbackWarnings",
+      "descriptor": "()V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getNativeViewHandle",
+      "descriptor": "()Ldb/NativeMemoryView;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getNativeBufferMgrHandle",
+      "descriptor": "()J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "isNativeMemoryRuntimeActive",
+      "descriptor": "()Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "decodeNativeEventAddressForDispatch",
+      "descriptor": "(J)Lghidra/program/model/address/Address;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "findBlockByIdForDispatch",
+      "descriptor": "(J)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlockChangedFromNative",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlockRemovedFromNative",
+      "descriptor": "(Lghidra/program/model/address/Address;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlockSplitFromNative",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/mem/MemoryBlock;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlocksJoinedFromNative",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getCodeUnitCacheModificationCount",
+      "descriptor": "()I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBytesChangedAndReport",
+      "descriptor": "(Lghidra/program/model/address/Address;I)Z",
+      "route": "wire"
     }
   ]
 }

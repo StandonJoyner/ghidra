@@ -1,5 +1,5 @@
-// 生成物，禁止手改。来源：ghidra.proxy.manifest/1 sha256=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737
-// proxygen six-tuple: manifest=f96af10da8c611ed9a152f16176f570b72c48d7f84b71a3d1aa5b9c9e9c27737 plan=d0cbb85bace60f90cd09f845c871d019d328169f7717ab107cd4254cf7a8b644 type-map=36c42be8a31378311e11f28238970f826576212e0eb70bda11fa7c344950534e templates=ec20357328815e85890aa97c1bbd1cea1657f3b23f65a10427a16c003b40512a generator=proxygen/1.0.0 jdk=25
+// 生成物，禁止手改。来源：ghidra.proxy.manifest/1 sha256=f09cedafb0a6a75417bd8d7c3127673a7add830c74afb6876c0f9156e529e5da
+// proxygen six-tuple: manifest=f09cedafb0a6a75417bd8d7c3127673a7add830c74afb6876c0f9156e529e5da plan=b054c727610e6b2e988b6a212c873d6c74493ff6fa6a6c1e352a78567eab228c type-map=cc7fa8a0def24fca8bd48de3461e73a98c50642fde1ea17e4a6b97cac7fb1bc6 templates=ec20357328815e85890aa97c1bbd1cea1657f3b23f65a10427a16c003b40512a generator=proxygen/1.0.0 jdk=25
 // class=ghidra.program.database.mem.MemoryMapDB mode=proxy base=ghidra.program.database.mem.MemoryMapDBBase helper=ghidra.program.database.mem.MemoryMapDBWire
 package ghidra.program.database.mem;
 
@@ -75,6 +75,10 @@ public class MemoryMapDB extends ghidra.program.database.mem.MemoryMapDBBase imp
 		return ghidra.program.database.mem.MemoryMapDBWire.createUninitializedBlock(handle, arg0, arg1, arg2, arg3);
 	}
 
+	public ghidra.program.model.address.Address decodeNativeEventAddressForDispatch(long arg0) {
+		return ghidra.program.database.mem.MemoryMapDBWire.decodeNativeEventAddressForDispatch(handle, arg0);
+	}
+
 	public void deleteAddressRange(ghidra.program.model.address.Address arg0, ghidra.program.model.address.Address arg1, ghidra.util.task.TaskMonitor arg2) throws ghidra.util.exception.CancelledException {
 		ghidra.program.database.mem.MemoryMapDBWire.deleteAddressRange(handle, arg0, arg1, arg2);
 	}
@@ -92,6 +96,10 @@ public class MemoryMapDB extends ghidra.program.database.mem.MemoryMapDBBase imp
 		return ghidra.program.database.mem.MemoryMapDBWire.equals(handle, arg0);
 	}
 
+	public ghidra.program.model.mem.MemoryBlock findBlockByIdForDispatch(long arg0) {
+		return ghidra.program.database.mem.MemoryMapDBWire.findBlockByIdForDispatch(handle, arg0);
+	}
+
 	@Override
 	public ghidra.program.model.address.Address findBytes(ghidra.program.model.address.Address arg0, ghidra.program.model.address.Address arg1, byte[] arg2, byte[] arg3, boolean arg4, ghidra.util.task.TaskMonitor arg5) {
 		return ghidra.program.database.mem.MemoryMapDBWire.findBytes(handle, arg0, arg1, arg2, arg3, arg4, arg5);
@@ -104,6 +112,26 @@ public class MemoryMapDB extends ghidra.program.database.mem.MemoryMapDBBase imp
 
 	public ghidra.program.model.address.Address findFirstAddressInCommon(ghidra.program.model.address.AddressSetView arg0) {
 		return ghidra.program.database.mem.MemoryMapDBWire.findFirstAddressInCommon(handle, arg0);
+	}
+
+	public void fireBlockChangedFromNative(ghidra.program.model.mem.MemoryBlock arg0) {
+		ghidra.program.database.mem.MemoryMapDBWire.fireBlockChangedFromNative(handle, arg0);
+	}
+
+	public void fireBlockRemovedFromNative(ghidra.program.model.address.Address arg0) {
+		ghidra.program.database.mem.MemoryMapDBWire.fireBlockRemovedFromNative(handle, arg0);
+	}
+
+	public void fireBlockSplitFromNative(ghidra.program.model.mem.MemoryBlock arg0, ghidra.program.model.mem.MemoryBlock arg1) {
+		ghidra.program.database.mem.MemoryMapDBWire.fireBlockSplitFromNative(handle, arg0, arg1);
+	}
+
+	public void fireBlocksJoinedFromNative(ghidra.program.model.mem.MemoryBlock arg0, ghidra.program.model.address.Address arg1) {
+		ghidra.program.database.mem.MemoryMapDBWire.fireBlocksJoinedFromNative(handle, arg0, arg1);
+	}
+
+	public boolean fireBytesChangedAndReport(ghidra.program.model.address.Address arg0, int arg1) {
+		return ghidra.program.database.mem.MemoryMapDBWire.fireBytesChangedAndReport(handle, arg0, arg1);
 	}
 
 	public ghidra.program.model.address.AddressRangeIterator getAddressRanges() {
@@ -169,6 +197,10 @@ public class MemoryMapDB extends ghidra.program.database.mem.MemoryMapDBBase imp
 	@Override
 	public int getBytes(ghidra.program.model.address.Address arg0, byte[] arg1, int arg2, int arg3) throws ghidra.program.model.mem.MemoryAccessException {
 		return ghidra.program.database.mem.MemoryMapDBWire.getBytes(handle, arg0, arg1, arg2, arg3);
+	}
+
+	public int getCodeUnitCacheModificationCount() {
+		return ghidra.program.database.mem.MemoryMapDBWire.getCodeUnitCacheModificationCount(handle);
 	}
 
 	@Override
@@ -243,8 +275,20 @@ public class MemoryMapDB extends ghidra.program.database.mem.MemoryMapDBBase imp
 		return ghidra.program.database.mem.MemoryMapDBWire.getMaxAddress(handle);
 	}
 
+	public static long getMemFallbackWarnings() {
+		return ghidra.program.database.mem.MemoryMapDBWire.getMemFallbackWarnings();
+	}
+
 	public ghidra.program.model.address.Address getMinAddress() {
 		return ghidra.program.database.mem.MemoryMapDBWire.getMinAddress(handle);
+	}
+
+	public long getNativeBufferMgrHandle() {
+		return ghidra.program.database.mem.MemoryMapDBWire.getNativeBufferMgrHandle(handle);
+	}
+
+	public db.NativeMemoryView getNativeViewHandle() {
+		return ghidra.program.database.mem.MemoryMapDBWire.getNativeViewHandle(handle);
 	}
 
 	public int getNumAddressRanges() {
@@ -336,6 +380,10 @@ public class MemoryMapDB extends ghidra.program.database.mem.MemoryMapDBBase imp
 		return ghidra.program.database.mem.MemoryMapDBWire.isExternalBlockAddress(handle, arg0);
 	}
 
+	public boolean isNativeMemoryRuntimeActive() {
+		return ghidra.program.database.mem.MemoryMapDBWire.isNativeMemoryRuntimeActive(handle);
+	}
+
 	public java.util.Iterator<ghidra.program.model.address.AddressRange> iterator() {
 		return ghidra.program.database.mem.MemoryMapDBWire.iterator(handle);
 	}
@@ -365,6 +413,10 @@ public class MemoryMapDB extends ghidra.program.database.mem.MemoryMapDBBase imp
 	@Override
 	public void removeBlock(ghidra.program.model.mem.MemoryBlock arg0, ghidra.util.task.TaskMonitor arg1) throws ghidra.framework.store.LockException {
 		ghidra.program.database.mem.MemoryMapDBWire.removeBlock(handle, arg0, arg1);
+	}
+
+	public static void resetMemFallbackWarnings() {
+		ghidra.program.database.mem.MemoryMapDBWire.resetMemFallbackWarnings();
 	}
 
 	@Override
