@@ -179,3 +179,80 @@ MemoryMapDB.createBlock(BIT_MAPPED/BYTE_MAPPED)      [M3 壳 wire → MemoryMapD
 - 盘点轮未改任何产品源码/plan/类型表/生成器；
 - 盘点轮未生成 V3 proxy、未建 staging、未跑 `--check`/`--verify`；
 - 未提交、未改内核、未进 M5。
+
+## 13. M4 实施记录（staging → 门禁 → 切产品）
+
+### 13.1 输入与生成物
+
+| 项 | 值 |
+|---|---|
+| manifest | `docs/programdb/proxy/manifest/ls1-memory-v1.json`，sha `f09cedafb0a6a75417bd8d7c3127673a7add830c74afb6876c0f9156e529e5da` |
+| plan | `docs/programdb/proxy/proxy-plan.json`，sha `44b3f901e90eaceb9b2415194c7cd4ec8f65765601f549bb9e843028c5d67657`（V3 翻 `mode=proxy`，3 条 `wire` + 1 条 `delegate`） |
+| type-map | `docs/programdb/proxy/typemap/ls1-memory-v1.json`，sha `62f5965f7119d2f3562197bcab51afeb55221b7de68de276469bee05b10e9d79`（44 项） |
+| emit | `files=3`：`MemoryBlockDB.java`、`MemoryMapDB.java`（仅六元组头随 plan/type-map sha 更新）、`MemoryMapDBAdapterV3.java`（新增） |
+| 手写 staging | `MemoryMapDBAdapterV3Base.java`（abstract，588 行）、`MemoryMapAdapterHandle.java`、`MemoryMapDBAdapterV3Wire.java` |
+
+### 13.2 门禁
+
+| 门禁 | 命令 | 结果 |
+|---|---|---|
+| 同轮编译（B4） | `javac -Xlint:all`：产品 `MemoryMapDBAdapter.java` + 壳 + Base + Wire + Handle | 退出 0、无告警；`Adapter` 的 `<clinit>` 经父类解析到 `Base.V3_BLOCK_SCHEMA`/`V3_SUB_BLOCK_SCHEMA` |
+| 确定性/产物一致 | `--check --manifest --plan --type-map --out --classes …` ×2 | 两次均 `check: files=3 … determinism=identical drift=0` |
+| 声明面（M3 口径） | `--verify-classes --delta --plan --type-map --include 'ghidra.program.database.mem.**,ghidra.program.model.mem.**'` | `entries=26 members=524 drift=0`；`approvedClasses=2 approvedMembers=13 outOfScope=114` |
+| 声明面（无 delta，精确定界 26 类型 + 3 个 plan base） | `--verify-classes --plan --type-map --include <清单 fqn 列表>` | `entries=26 members=524 drift=0` |
+| Base 可见性 | `javap -p MemoryMapDBAdapterV3Base`（staging 与产品各一次） | `abstract class … extends MemoryMapDBAdapter`；public/protected 声明数 **0** |
+| Base 危险成员重叠（C1） | `--verify-classes --plan` 内置 | 通过（3 个面方法在壳上，Base 为 `*Body`） |
+
+说明：无 delta 且用整包 glob 时会多出 2 条 `class only in bytecode: MemSliceOracle(.Result)`。该类由 M3 之后的提交 `82e9273a` 新增，不在 `ls1-memory` 清单覆盖范围内，与 M4 无关；按清单 fqn 精确定界后为 `drift=0`。
+
+### 13.3 结构等价（原 V3 vs Base）
+
+`diff -u`（原 `27f3b582:…/MemoryMapDBAdapterV3.java` vs 新 Base）共 **9 个 hunk**，全部是计划内的机械迁移，无逻辑改动：
+
+1. 类名 → `MemoryMapDBAdapterV3Base`、加 `abstract`、插入 `final MemoryMapAdapterHandle handle;`；
+2. 私有字段 `DBHandle handle` → `dbHandle`（6 处使用同步改名：`createTable`×2、`getTable`×3、`getBuffer`×1、`createBuffer`×2 —— 均在同一 hunk 组内）；
+3. 构造器改名/包可见，首行 `this.handle = new MemoryMapAdapterHandle(this);`，随后 `this.dbHandle = dbHandle;`；
+4. `createBlock`/`createFileBytesBlock`/`updateSubBlockRecord` → `*Body`，去掉 `@Override`；
+5. 其余 30 个方法与 32 个字段原样保留（含 C8 mapped 路径 `createBlock`→`createFileBytesBlock` 调用链）。
+
+### 13.4 产品切替与字节码核对
+
+- 产品源码：`MemoryMapDBAdapterV3.java` 换为生成壳；新增 `MemoryMapDBAdapterV3Base.java`、`MemoryMapDBAdapterV3Wire.java`、`MemoryMapAdapterHandle.java`（均在 `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/`）。
+- 产品类目录：同轮 `javac` 写入 `Ghidra/Framework/SoftwareModeling/build/classes/java/main`。
+- `javap` 产品字节码：壳 `public class … extends MemoryMapDBAdapterV3Base`，4 个面成员（1 public 构造器 + 3 protected）；Base 零 public/protected。
+- 测试二进制零改动：`MemoryMapDBAdapterV3.V3_BLOCK_SCHEMA` 等 14 个包静态字段按 JVM 字段解析规则沿父类命中 Base；5 处 `new MemoryMapDBAdapterV3(...)` 继续走 public 构造器。
+
+### 13.5 全量 mem 套件（21 类，每类独立 JVM，对应 Gradle `forkEvery=1`）
+
+| 测试类 | tests | failures | errors | skipped |
+|---|---:|---:|---:|---:|
+| CrossBlockWriteNativeTest | 8 | 0 | 0 | 0 |
+| FileBytesTest | 10 | 0 | 0 | 0 |
+| FileBytesWritePathTest | 7 | 0 | 0 | 0 |
+| MappedBlockExplicitFailureTest | 9 | 0 | 0 | 0 |
+| MemBlockDBTest | 37 | 0 | 0 | 0 |
+| MemoryBlockNativeDifferentialTest | 3 | 0 | 0 | 0 |
+| MemoryBlockNativeOutcomeTest | 5 | 0 | 0 | 0 |
+| MemoryBlockNativeReadTest | 14 | 0 | 0 | 0 |
+| MemoryBlockRecordDiffTest | 7 | 0 | 0 | 0 |
+| MemoryBlockSerializationTest | 1 | 0 | 0 | 0 |
+| MemoryBlockWriteEquivalenceTest | 5 | 0 | 0 | 0 |
+| MemoryEventDispatchNativeTest | 7 | 0 | 0 | 0 |
+| MemoryMapAddressIndexNativeTest | 5 | 0 | 0 | 0 |
+| MemoryMapAddressSetViewNativeTest | 1 | 0 | 0 | 0 |
+| MemoryMapStructureNativeTest | 6 | 0 | 0 | 0 |
+| MemoryOracleVisibilityTest | 3 | 0 | 0 | 0 |
+| MemSliceOracleTest | 5 | 0 | 0 | 0 |
+| NativeCodeEventDifferentialTest | 1 | 0 | 0 | 0 |
+| NativeCodeEventInstructionGateTest | 4 | 0 | 0 | 0 |
+| NativeCodeEventWiringTest | 5 | 0 | 0 | 0 |
+| NativeEventDispatcherTest | 4 | 0 | 0 | 0 |
+| **合计** | **147** | **0** | **0** | **0** |
+
+失败清单：无。运行环境：JDK 25，native DLL `Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll`，`forkEvery=1` 等价的分类 JVM。
+
+### 13.6 边界
+
+- 未提交（工作区改动保持未暂存）；
+- 未改内核（`db.*` / native C++ 未动）、未改生成器与清单、未进 M5；
+- 唯一非 M4 相关的已知偏差：整包 glob 下 `MemSliceOracle` 不在清单内（见 §13.2 说明）。
