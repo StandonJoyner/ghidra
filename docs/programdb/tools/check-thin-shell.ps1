@@ -14,6 +14,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 `
 #       -ReportPath docs/programdb/evidence/rust-core/c2/logs/thin-shell-scan.log
 #   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 -ListRules
+#   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 `
+#       -Mode Ratchet -RefreshBaseline -BaselineOwner <owner> -BaselineReason <why the baseline moves>
 #
 # Exit codes: 0 = PASS (no unexempted hits);
 #             1 = FAIL (unexempted thin-shell hit, i.e. baseline still open);
@@ -35,10 +37,23 @@ param(
     [string]$Mode = 'Full',
     [string]$Baseline = 'docs/programdb/tools/thin-shell-baseline.json',
     [string]$JsonOut = '',
+    # C9/M5: regenerate the ratchet baseline from the current unexempted hits. Only valid with
+    # -Mode Ratchet; refuses to run while Scope-A hits, unclassified files or R8 hooks exist, so a
+    # bad state can never be baked into the baseline. Owner/Reason are recorded in the file.
+    [switch]$RefreshBaseline,
+    [string]$BaselineOwner = '',
+    [string]$BaselineReason = '',
     [switch]$ListRules
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($RefreshBaseline -and $Mode -ne 'Ratchet') {
+    throw " -RefreshBaseline requires -Mode Ratchet (it rewrites the ratchet baseline)"
+}
+if ($RefreshBaseline -and (-not $BaselineOwner -or -not $BaselineReason)) {
+    throw " -RefreshBaseline requires -BaselineOwner and -BaselineReason so the baseline records why it moved"
+}
 
 if (-not $Root) {
     $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -90,6 +105,17 @@ $RoleByFile = @{
     'ByteMappedSubMemoryBlock.java' = 'proxy'
     'FileBytesSubMemoryBlock.java'  = 'proxy'
     'UninitializedSubMemoryBlock.java' = 'proxy'
+    # Mode B 迁移（M2/M3/M4）新增的 Base/Wire/Handle：M5 登记时补齐，扫描集合不再有未分类文件。
+    # Base 承接原壳的 l0-guard 语义体，Wire/Handle 只做转交与句柄记账。
+    'MemoryBlockDBBase.java'        = 'l0-guard'
+    'MemoryBlockDBWire.java'        = 'marshalling'
+    'MemoryBlockHandle.java'        = 'marshalling'
+    'MemoryMapDBBase.java'          = 'l0-guard'
+    'MemoryMapDBWire.java'          = 'marshalling'
+    'MemoryMapHandle.java'          = 'marshalling'
+    'MemoryMapDBAdapterV3Base.java' = 'l0-guard'
+    'MemoryMapDBAdapterV3Wire.java' = 'marshalling'
+    'MemoryMapAdapterHandle.java'   = 'marshalling'
 }
 
 # C9 Scope-A symbol whitelist: these symbols must not exist in product source at all.
@@ -597,16 +623,6 @@ try {
     $baselineCount = 0
     if ($Mode -eq 'Ratchet') {
         $baselinePath = Resolve-RepoPath $Baseline
-        if (-not (Test-Path -LiteralPath $baselinePath -PathType Leaf)) {
-            throw " baseline not found: $Baseline (-Mode Ratchet needs the checked-in baseline)"
-        }
-        $baselineObj = Get-Content -LiteralPath $baselinePath -Raw -Encoding UTF8 | ConvertFrom-Json
-        $baselineMap = @{}
-        foreach ($b in @($baselineObj.entries)) {
-            $key = '{0}|{1}|{2}' -f $b.file, $b.owner, $b.rule
-            $baselineMap[$key] = [int]$b.count
-        }
-        $baselineCount = $baselineMap.Count
         $currentMap = @{}
         # R8 is a hard fail of its own; keeping it out of the ratchet map avoids a phantom
         # "new key" and keeps the baseline keyed on the thin-shell rules only.
@@ -615,21 +631,76 @@ try {
             if (-not $currentMap.ContainsKey($key)) { $currentMap[$key] = 0 }
             $currentMap[$key] = [int]$currentMap[$key] + 1
         }
-        foreach ($key in $currentMap.Keys) {
-            if (-not $baselineMap.ContainsKey($key)) {
-                $ratchetNew += [pscustomobject]@{ Key = $key; Count = $currentMap[$key] }
+        if ($RefreshBaseline) {
+            # Never bake a broken state: the refresh is only allowed once the hard fails are gone.
+            if ($scopeACount -gt 0 -or $roleHits.Count -gt 0 -or $r8Hits.Count -gt 0) {
+                throw (" refusing to refresh the baseline: scopeA={0} unclassified={1} r8={2}; fix them first" -f `
+                    $scopeACount, $roleHits.Count, $r8Hits.Count)
             }
-            elseif ($currentMap[$key] -gt $baselineMap[$key]) {
-                $ratchetGrown += [pscustomobject]@{ Key = $key; Count = $currentMap[$key]; Baseline = $baselineMap[$key] }
+            $priorByKey = @{}
+            if (Test-Path -LiteralPath $baselinePath -PathType Leaf) {
+                $priorObj = Get-Content -LiteralPath $baselinePath -Raw -Encoding UTF8 | ConvertFrom-Json
+                foreach ($b in @($priorObj.entries)) {
+                    $priorByKey[('{0}|{1}|{2}' -f $b.file, $b.owner, $b.rule)] = $b
+                }
             }
+            $entries = @()
+            foreach ($key in @($currentMap.Keys | Sort-Object)) {
+                $parts = $key -split '\|', 3
+                $prior = $priorByKey[$key]
+                $terminal = ''
+                $release = ''
+                if ($prior) {
+                    $terminal = $prior.terminal
+                    $release = $prior.releaseCondition
+                }
+                $entries += [pscustomobject]@{
+                    file = $parts[0]; owner = $parts[1]; rule = $parts[2]
+                    count = [int]$currentMap[$key]
+                    terminal = $terminal; releaseCondition = $release
+                }
+            }
+            $payload = [pscustomobject]@{
+                schema = 't1-thin-shell-baseline/1'
+                unit = 'LS-1 C9/M5'
+                generatedAt = (Get-Date -Format 'yyyy-MM-dd')
+                sourceCommand = 'pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -RefreshBaseline'
+                note = ('M5 基线重生成：owner={0}；reason={1}；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数。' -f $BaselineOwner, $BaselineReason)
+                entryCount = $entries.Count
+                entries = $entries
+            }
+            $enc = New-Object System.Text.UTF8Encoding -ArgumentList $false
+            [System.IO.File]::WriteAllText($baselinePath, ($payload | ConvertTo-Json -Depth 8), $enc)
+            $baselineCount = $entries.Count
+            Add-Report ("BASELINE REFRESHED: {0} ({1} entries) owner={2}" -f $baselinePath, $entries.Count, $BaselineOwner)
         }
-        foreach ($key in $baselineMap.Keys) {
-            if (-not $currentMap.ContainsKey($key)) {
-                $ratchetStale += [pscustomobject]@{ Key = $key; Baseline = $baselineMap[$key] }
+        else {
+            if (-not (Test-Path -LiteralPath $baselinePath -PathType Leaf)) {
+                throw " baseline not found: $Baseline (-Mode Ratchet needs the checked-in baseline)"
             }
-        }
-        if ($ratchetNew.Count -gt 0 -or $ratchetGrown.Count -gt 0 -or $ratchetStale.Count -gt 0) {
-            $exitCode = 1
+            $baselineObj = Get-Content -LiteralPath $baselinePath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $baselineMap = @{}
+            foreach ($b in @($baselineObj.entries)) {
+                $key = '{0}|{1}|{2}' -f $b.file, $b.owner, $b.rule
+                $baselineMap[$key] = [int]$b.count
+            }
+            $baselineCount = $baselineMap.Count
+            foreach ($key in $currentMap.Keys) {
+                if (-not $baselineMap.ContainsKey($key)) {
+                    $ratchetNew += [pscustomobject]@{ Key = $key; Count = $currentMap[$key] }
+                }
+                elseif ($currentMap[$key] -gt $baselineMap[$key]) {
+                    $ratchetGrown += [pscustomobject]@{ Key = $key; Count = $currentMap[$key]; Baseline = $baselineMap[$key] }
+                }
+            }
+            foreach ($key in $baselineMap.Keys) {
+                if (-not $currentMap.ContainsKey($key)) {
+                    $ratchetStale += [pscustomobject]@{ Key = $key; Baseline = $baselineMap[$key] }
+                }
+            }
+            if ($ratchetNew.Count -gt 0 -or $ratchetGrown.Count -gt 0 -or $ratchetStale.Count -gt 0) {
+                $exitCode = 1
+            }
         }
     }
     elseif ($Mode -eq 'Full' -and $unexempted.Count -gt 0) {

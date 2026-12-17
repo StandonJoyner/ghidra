@@ -665,3 +665,38 @@ owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.
 ### 三、不动的东西
 
 - 不改 R1–R7 的判定规则与 `t1-target-spec.md` §4.5 口径；不改业务代码；基线只能收缩（棘轮）。
+
+## DA-待定-m5 M5 登记：C9 门禁收口（2026-12-17）
+
+> 分支内编号（按「新增条目规则」：master 发号，分支用 `DA-待定-<片>`；合入时统一发号）。本条登记 `M5` 这个编号本身，不新造其他编号。
+
+### 一、背景
+
+C9 双层门禁在 DA197 已落地脚本与 CI 文件，但三件事未收口：① 角色表只认 M2/M3/M4 之前的文件，`mem/**` 新增的 9 个 Base/Wire/Handle 会判 `unclassified` 硬失败；② 棘轮基线生成于 Mode B 切换之前，`new=257 / stale=213`；③ CI 不跑生成物重跑 diff，也不跑 Java mem 回归。owner 裁定 `M5 = C9 门禁收口`，并按现有编号规则登记。
+
+### 二、决定
+
+- **定义**：`M5` = C9 门禁收口（Mode B 迁移里程碑，见 `STAGE-INDEX.md` §2；**不与 `LS-1-M1/M2/M3` 片内阶段互替**）。范围＝角色表与棘轮基线、proxygen `--check`（`t1-target-spec.md` §4.6 第 3 条「重跑生成器 diff 为空」）、`thin-shell-gate.yml` 的 required 与 Java mem 回归。
+- **入口**：C1–C10 已落地（DA194–DA197）；`check-thin-shell.ps1` / `thin-shell-baseline.json` / `thin-shell-gate.yml` 在库；M2–M4 的 Mode B 产品切换完成。
+- **出口**：Scope-A=0；Scope-B `new=0 grown=0 stale=0`（`-RefreshBaseline` 重生成后）；`unclassified=0`；合成红绿各一组 exit 1 → 0；proxygen `--check` 两次一致且 `--verify-classes` `drift=0`；Java mem 21 类 147/0；`thin-shell-gate` 与 `mem-regression` 设为 required。
+- **与 C11 的关系**：M5 只收口门禁，**不替代 C11**；A02 建块行写（终态 `gn_mem_struct_add_block`，§9.2.1 登记）仍归 C11，本里程碑不改其登记、范围与终态。
+
+### 三、实施
+
+1. `check-thin-shell.ps1` 角色表补 9 个文件：三个 `*Base`＝`l0-guard`（承接原壳语义体），三个 `*Wire`/三个 `*Handle`＝`marshalling`（只转交/句柄记账）。
+2. 新增 `-RefreshBaseline`（含 `-BaselineOwner`/`-BaselineReason`）：仅 `-Mode Ratchet` 可用；存在 Scope-A 命中、未分类文件或 R8 时拒绝重生成；旧条目按 `file|owner|rule` 保留 `terminal`/`releaseCondition`。
+3. 用 `-RefreshBaseline` 重生成基线：517 → **561** 键，`note` 记录 owner 与增量原因。
+4. `.github/workflows/thin-shell-gate.yml`：`thin-shell-gate` 增加 JDK 25 + 编译 + proxygen `--check`；新增 `mem-regression` job（构建 Rust 内核 → LS-1 harness 路径 → `:SoftwareModeling:test` → 断言 147/0/0/0）。
+
+### 四、证据（实跑）
+
+- 改动前：ScopeA exit 1（`unclassified=9`）；Ratchet exit 1（`new=257 grown=0 stale=213`，baseline 517）。
+- 改动后：ScopeA exit 0；Ratchet exit 0（`new=0 grown=0 stale=0`，baseline 561，`unclassified=0`，`r8=0`，`files=36`）。
+- 合成：未分类文件 exit 1 → 删除 exit 0；语义分支 exit 1（`[new] MemoryMapDBAdapterV3Base.java|syntheticProbe|R1`）→ 还原 exit 0。
+- proxygen：`--check` ×2 均 `determinism=identical drift=0`；`--verify-classes` `entries=26 members=524 drift=0`。
+- 详细命令与输出：`docs/programdb/evidence/rust-core/m5/CONTRACT.md`。
+
+### 五、未决
+
+- GitHub 分支保护的 required 勾选与 CI 实跑：仓内无法设置，需在 Settings → Branches → protection rules 勾选 `thin-shell-gate` 与 `mem-regression`。
+- `mem-regression` 首次上线需观察网络依赖（`fetchDependencies`）与耗时；`cargo build --release` 失败即红，不用 assume 跳过兜底。

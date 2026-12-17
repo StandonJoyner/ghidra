@@ -179,6 +179,7 @@
 | DA195 | LS-1 C8 实施：mapped 子块创建恢复产品路径（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 删两处 `isMappedOracleForTests()` 守卫、恢复 `updateAddressMapForAllAddresses` 与上游委托；建块行写登记 §9.2.1 A02（后续 C11）；mapped 闸门正向 PASS |
 | DA196 | LS-1 C7 实施：产品默认原生、删除 switch-on Java 回退（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | `runStructure` 显式失败、`getBlockDBNative` 删除、Java 结构/读写语义迁测试树、开关退休（显式 false 构造期抛）；Scope-A=0、fallback/skipped 恒 0 |
 | DA197 | LS-1 C9 实施：双层门禁 + CI（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 目录级扫描 + 角色 + 未分类 FAIL；Scope-A 恒 0；Scope-B 棘轮 baseline 517 键/842 命中；`thin-shell-gate.yml` 五步并设 required check |
+| DA-待定-m5 | M5 登记：C9 门禁收口（角色表/棘轮基线/生成物零容忍/CI + Java mem 回归）（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 分支内编号，master 按规则发号；`M5` 为 Mode B 迁移里程碑（非 `LS-1-M1/M2/M3`）；不替代 C11；证据 `evidence/rust-core/m5/CONTRACT.md` |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
