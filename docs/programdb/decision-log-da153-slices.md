@@ -1120,3 +1120,53 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - C 未立项；持有者/引用计数/保存重开证据均未取证。
 - 保存后是否持久保留未实测；不得据此宣称「关闭即回收」。
 - 本条目只落 W3b 裁定，不改变 DA207/DA208/DA209/DA210 的既有事实。
+
+---
+
+## DA212 C11 `gn_mem_struct_add_block` 改 request/result 结构体：旧 12 参删除、容量不足 `-9` 零副作用（2026-12-18）
+
+### 一、决策
+
+- **签名**：`gn_mem_struct_add_block` 由 12 个位置参数改为 `(gn_handle bm, const gn_mem_add_block_req *req, gn_mem_add_block_res *res)`（`native/ghidra-native/include/ghidra_native_db.h:2867-2869`）。
+- **形状**：req `gn_mem_add_block_req` **88 字节 / align 8**，res `gn_mem_add_block_res` **16 字节 / align 8**，各以 `uint32_t size` 作首字段（offset 0，`ghidra_native_db.h:2800-2821`）。
+- **三方同值断言**：Rust `const`/`offset_of!`（`src/db/mem_struct.rs:379-395`）、C `_Static_assert`/`static_assert`（`ghidra_native_db.h:2824-2865`）、Java `NativeMemoryView` 静态初始化（`:309-311` → `checkAddBlockRequestLayout()`/`checkAddBlockResultLayout()`，`:314`/`:334`，不匹配抛 `ExceptionInInitializerError`）。
+- **旧 12 参导出直接删除**：不留兼容薄壳、不留双版本；Rust 侧 `#[allow(clippy::too_many_arguments)]` 同时删除。业务逻辑仍在 `add_block_impl`，新 3 参导出只做解包/校验/结果回填。
+- **容量语义**：`sub_count > sub_keys_capacity` 返回 `GN_E_BUFFER_TOO_SMALL (-9)`，且**在任何编码、`scan_table`、写行、投影、事件之前**拒绝，**零副作用**；`res.block_id=-1`、`res.sub_count` 回填所需数量。
+- **size 语义**：`req.size < 88` / `res.size < 16` → `-4`（`res.size < 16` 时结果字段完全不写）；`req.size > 88` / `res.size > 16` 只读/只写已知前缀，尾部忽略/不动；`req.reserved != 0` → `-4`。
+- **形态不变**：Java `addBlockNative` 的 `AddBlock` 返回形态与全部调用点不变（`Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java:3084`/`:3126`），只改组包/解包与 FFM 描述符。
+
+### 二、版本策略
+
+- `GN_ABI_VERSION` **保持 `0x0001_0006`**（`native/ghidra-native/src/lib.rs:64`），本次不 bump。
+- **T2 冻结点再升 `0x0001_0007`**（`EXPECTED_MINOR=7`，`minor >=` 改精确匹配），与 DA209 §二/§四结论一致；冻结点前 build-id 仍是兼容主守卫。
+- 依据沿用 DA209：T2 前 ABI 可变，仓库内调用点已全部迁移，故删旧签名、不保留 wrapper；今后加字段只追加尾部并抬 `size`，不再开 `_v2` 导出或继续加参数。
+
+### 三、门禁与证据
+
+- PR #5（分支 `ls4/c11-struct`）以 **merge commit `694483cc`** 合入 master；父提交 `24efd3ac`（master）+ `9f46136e`（分支 tip）。
+- 合并前门禁全绿：`thin-shell-gate`、`mem-regression`（**151/0/0/0**，22 类；workflow 内为硬断言 `.github/workflows/thin-shell-gate.yml:162-181`）、`Build Ghidra`。
+- 证据：`docs/programdb/evidence/c11-struct/report.md`（布局三方同值 §2、语义与错误码 §3、测试矩阵 §4、本地执行读数 §5、规格冲突 §6、`mem-regression` 回归根因与修复 §8）。
+- 测试矩阵（`native/ghidra-native/tests/c11_add_block_no_jvm.rs`）：容量恰好、容量差 1（`-9`+所需数量+零副作用）、`req.size=87`/`res.size=15`、空指针、坏句柄、表句柄不匹配、非法 sub kind 回滚、未来 size（req 96 / res 24）各一例；原 C11 的事件/投影/缺 base/占用或重复键用例保持。
+- 未做（如实登记）：本沙箱缺链接器/JDK/pwsh，`cargo test`、Java 编译、`check-header-exports`、proxygen `--check` 与 Ratchet 均未本地跑，以 PR #5 CI 为唯一证据。
+
+### 四、踩坑（工具契约类，换项目也会再踩）
+
+- **现象**：PR #5 的 `mem-regression` 151 例中 17 例失败，全部 `java.lang.invoke.WrongMethodTypeException`；基线 `24efd3ac` 为 151/0/0/0。
+- **根因**：**JDK 24+** 起，由 `MemoryLayout` 派生的 `VarHandle` 访问模式类型**多一个前导 `long` 偏移坐标**——`SET` 为 `(MemorySegment, long, carrier)void`，`GET` 为 `(MemorySegment, long)carrier`。`NativeMemoryView.addBlockNative` 的 **15 处** req/res 访问只传 `(segment, value)`，运行期方法类型不匹配。
+- **正确写法**：`set(segment, 0L, value)` / `get(segment, 0L)`（结构体基址 0），已改于 `NativeMemoryView.java:3160-3181`；仓库内既有可参照写法：`Ghidra/Framework/Pty/src/main/java/ghidra/pty/unix/UnixErr.java:51`、`.../pty/windows/Win32Err.java:69` 均为 `get(cs, 0)`。
+- **为什么难发现**：`WrongMethodTypeException` 不是 `IllegalStateException`，**不被** `addBlockNative` 的兜底 catch 捕获，直接冒泡到测试的建块步骤；只有真正建块的用例（17/151）踩到，其余 134 例不建块故仍绿。
+- **最小探针**：复刻 88/16 布局 + 全部 15 个 `VarHandle`，旧调用形式复现 `cannot convert MethodHandle(VarHandle,MemorySegment,long,int)void to (VarHandle,MemorySegment,int)void`；加 `0L` 后全部通过（report §8）。
+- **教训**：`MemoryLayout` + `VarHandle` 必须以 `accessModeType` 为准写访问，不能凭 `(segment, value)` 的直觉；size/offset 断言全绿**不等于**访问形态正确。
+
+### 五、规格偏差（如实记录，不改设计）
+
+- **坏句柄错误码**：规格写「`bm=0`/关闭句柄 → `-100`」；实际共享 `with_bm` 区分三态——`bm=0` 与 `gn_bmgr_dispose` 后的 tombstone 为 `-100`，而 `gn_bmgr_close` 后尚未 dispose 的句柄为 **`-3`**。本导出**不 remap `-3`**（remap 会改既有 ABI 语义、超出 C11 范围），测试用前两者覆盖 `-100`，`-3` 路径记在测试注释与本条。
+- **三张表互换**：现有 `put_body` 语义下互换两张行表可能各写进正确的表而成功，故只覆盖**可在写前稳定观察**的 `addr_map_table` 错绑（空表缺 base → `-4`，零写入），与改造前一致。
+- 两条偏差**只登记、不改设计、不改产品行为**；若要求 `gn_bmgr_close` 也报 `-100`、或要求行表互换可判，需另立规格/裁定。
+
+### 六、影响与残余
+
+- 对外接口：导出名不变、参数形态改变；新库中不存在旧 12 参签名（T2 前不保留兼容壳）。
+- `GN_ABI_VERSION` 不变 ⇒ 装载层不以此拒配，破坏性由 build-id 守卫兜底；T2 冻结点按 DA209 升 `0x0001_0007`。
+- C11 接口此后按 size-versioned struct 演进（追加尾部 + 抬 `size`），不开 `_v2`、不继续加参数。
+- 本条只落 C11 结构体改造的决策与证据；不改 DA203（A02 登记）、DA208/DA209（T2 ABI）与 DA211（W3b）的既有结论，不动代码、不改证据报告。
