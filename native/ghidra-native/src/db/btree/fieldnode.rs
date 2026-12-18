@@ -2901,4 +2901,37 @@ mod tests {
             Ok(Some(7))
         );
     }
+
+    /// LS-5c M1c: the exact `Calling Conventions` shape -- one signed byte key
+    /// plus a `DBRecord` String body (`[len:i32][utf8]`) -- writes and reads
+    /// back through the type-6 leaf. This is the thin-shell-gate guard for the
+    /// kernel writer; the M1c CI failure is an open-time field-type mismatch,
+    /// not this path.
+    #[test]
+    fn fixed_var_byte_key_accepts_db_record_string_body() {
+        fn string_body(value: &str) -> Vec<u8> {
+            let mut body = (value.len() as i32).to_be_bytes().to_vec();
+            body.extend_from_slice(value.as_bytes());
+            body
+        }
+        let order = crate::db::table::KeyOrder::for_key_type(0x00);
+        let mut leaf = empty_fixed_var_leaf(1024);
+        insert_fixed_var_key(&mut leaf, 1, order, &[0xff], &string_body("cdecl")).unwrap();
+        insert_fixed_var_key(&mut leaf, 1, order, &[0x02], &string_body("stdcall")).unwrap();
+        insert_fixed_var_key(&mut leaf, 1, order, &[0x03], &string_body("fastcall")).unwrap();
+
+        let read = FieldLeaf::new(&leaf, KeyShape::Fixed(1), 0).unwrap();
+        assert_eq!(read.key_count(), 3);
+        // Java signed byte order: ff < 02 < 03.
+        for (index, (key, name)) in [(0xff, "cdecl"), (0x02, "stdcall"), (0x03, "fastcall")]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(read.key(index).unwrap(), &[key]);
+            assert_eq!(
+                read.inline_body(index).unwrap().unwrap(),
+                &string_body(name)[..]
+            );
+        }
+    }
 }

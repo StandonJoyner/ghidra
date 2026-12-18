@@ -2297,6 +2297,21 @@ mod tests {
             .into_owned()
     }
 
+    /// LS-5c M1c diagnosis: an empty field-type list means "no record fields",
+    /// i.e. a fixed zero-length body (`Some(0)`), not a variable body. A
+    /// variable field type (`4` = String) returns `None`. This is the rule that
+    /// turns the `Calling Conventions` fixture's empty list into
+    /// `FkMode::Fixed { record_length: 0 }` and rejects its non-empty body as
+    /// corrupt; the schema parser is key-agnostic (long key `3` used here so the
+    /// memory test engine accepts the call).
+    #[test]
+    fn empty_field_types_select_fixed_zero_length_schema() {
+        assert_eq!(parse_schema(3, &[]), Ok(Some(0)));
+        assert_eq!(parse_schema(3, &[4]), Ok(None));
+        assert_eq!(parse_schema(3, &[3]), Ok(Some(8)));
+        assert_eq!(parse_schema(3, &[4, 4]), Ok(None));
+    }
+
     fn open_bmgr() -> u64 {
         let mut handle = 0u64;
         let rc = gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut handle);

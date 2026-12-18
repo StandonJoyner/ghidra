@@ -1,0 +1,72 @@
+{
+  "slice": "LS-5c",
+  "stage": "M1c",
+  "status": "pending CI (see summary.txt)",
+  "store": "none (in-memory DBHandle; no .gbf committed)",
+  "switch": "ghidra.db.nativeDataTypeSignatureRowCodec.enabled",
+  "tables": [
+    {
+      "name": "Function Definitions",
+      "schemaVersion": 2,
+      "keyType": "0x03",
+      "fieldTypes": ["0x04", "0x04", "0x03", "0x03", "0x00", "0x00", "0x03", "0x03", "0x03", "0x03"],
+      "rows": [
+        {"key": "1", "name": "f1", "comment": "first", "callConvId": "0xff", "flags": "0x00"},
+        {"key": "2", "name": "f2", "comment": null, "callConvId": "0x02", "flags": "0x01"},
+        {"key": "3", "name": "f3", "comment": "third", "callConvId": "0x03", "flags": "0x03"}
+      ]
+    },
+    {
+      "name": "Function Parameters",
+      "schemaVersion": 1,
+      "keyType": "0x03",
+      "fieldTypes": ["0x03", "0x03", "0x04", "0x04", "0x02", "0x02"],
+      "rows": [
+        {"key": "1", "parentId": "1", "dataTypeId": "100", "name": "p1", "comment": null, "ordinal": "0", "dataTypeLength": "-1"},
+        {"key": "2", "parentId": "1", "dataTypeId": "101", "name": "p2", "comment": "second", "ordinal": "1", "dataTypeLength": "4"},
+        {"key": "3", "parentId": "2", "dataTypeId": "102", "name": "p3", "comment": null, "ordinal": "0", "dataTypeLength": "8"}
+      ]
+    },
+    {
+      "name": "Calling Conventions",
+      "schemaVersion": 0,
+      "keyType": "0x00",
+      "fieldTypes": ["0x04"],
+      "rows": [
+        {"key": "ff", "name": "cdecl"},
+        {"key": "02", "name": "stdcall"},
+        {"key": "03", "name": "fastcall"}
+      ]
+    }
+  ],
+  "rowCounts": {
+    "Function Definitions": 3,
+    "Function Parameters": 3,
+    "Calling Conventions": 3
+  },
+  "legs": {
+    "java": {
+      "store": "none (in-memory DBHandle)",
+      "byteSize": null,
+      "fnv1a64": null,
+      "sha256": null,
+      "note": "rows/digest are in rows-java.txt and digest-java.txt"
+    },
+    "native": {
+      "store": "none (in-memory DBHandle)",
+      "byteSize": null,
+      "fnv1a64": null,
+      "sha256": null,
+      "note": "rows/digest are in rows-native.txt and digest-native.txt"
+    }
+  },
+  "ccKeyOrder": ["ff", "02", "03"],
+  "references": {
+    "Function Definitions.Call Conv ID": "Calling Conventions.ID",
+    "Function Parameters.Parent ID": "Function Definitions.Data Type ID"
+  },
+  "boundaries": {
+    "type6FullLeafSplit": "not exercised (3 short rows fit one leaf)",
+    "variableRecordInlineLimit": "not exercised (each body < 1000 bytes)"
+  }
+}
