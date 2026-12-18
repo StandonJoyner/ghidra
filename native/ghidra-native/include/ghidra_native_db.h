@@ -2748,6 +2748,72 @@ GN_API int32_t gn_mem_struct_add_block(gn_handle bm,
                                        const int64_t *sub_keys,
                                        int32_t *out_block_id,
                                        int64_t *out_sub_keys);
+
+/* ---------------- T1 LS-4 A13 (DA179): row writes ------------------------ *
+ * Append-only (DA192 precedent): no existing struct, export or error code
+ * changes and `GN_ABI_VERSION` is not bumped. The kernel owns the row body
+ * codec, the key rule and the rollback; Java keeps the address-space/segment
+ * semantics, the `Address` construction, the `DBBuffer` chains, `refresh` and
+ * table ownership. A key is never derived from `gn_table_get_shape`: its
+ * record count is a committed-state view that may lag inside a transaction. */
+
+/* One `ADDRESS MAP` V1 row: `Space Name` (String), `Segment` (Int),
+ * `Deleted` (Boolean) in `AddressMapDBAdapterV1.SCHEMA` order. The name is
+ * UTF-8, not NUL-terminated; `space_name_len` must be 1..65535 (an empty name
+ * is refused with GN_E_ILLEGAL_ARG) and `deleted` must be 0 or 1. */
+typedef struct gn_addr_map_row_v1 {
+    const char *space_name_utf8;
+    int32_t     space_name_len;
+    int32_t     segment;
+    uint8_t     deleted;
+} gn_addr_map_row_v1;
+
+/* `setEntries`: the table must be empty and the rows become keys 0..count-1.
+ * Every row is validated and encoded before the first write. A failed write
+ * deletes the rows this call wrote in reverse, so no half table remains;
+ * `*out_written` is 0 on any failure. A non-empty table (or a key already
+ * present) is GN_E_ILLEGAL_STATE (-7). */
+GN_API int32_t gn_addr_map_put_entries(gn_handle table,
+                                       const gn_addr_map_row_v1 *rows,
+                                       int32_t count,
+                                       int32_t *out_written);
+
+/* `addBaseAddress`: the key is supplied by Java (`addresses.length`). The
+ * kernel validates `key >= 0` and that the key is absent (GN_E_ILLEGAL_STATE
+ * when present); it does not derive the key from the table shape. On success
+ * `*out_key` is the stored key and `*out_inserted` is 1. */
+GN_API int32_t gn_addr_map_append_entry(gn_handle table,
+                                        const gn_addr_map_row_v1 *row,
+                                        int64_t key,
+                                        int64_t *out_key,
+                                        uint8_t *out_inserted);
+
+/* One `File Bytes` V0 row: `Filename` (String), `Offset` (Long), `Size`
+ * (Long), `Chain Buffer IDs` (Binary int[]), `Layered Chain Buffer IDs`
+ * (Binary int[]). `filename_len` is 0..65535, `size >= 0`, ids are > 0 and
+ * `chain_count == layered_count`; violations are GN_E_ILLEGAL_ARG. */
+typedef struct gn_file_bytes_row_v0 {
+    const char *filename_utf8;
+    int32_t     filename_len;
+    int64_t     offset;
+    int64_t     size;
+    const int32_t *chain_ids;
+    int32_t     chain_count;
+    const int32_t *layered_ids;
+    int32_t     layered_count;
+} gn_file_bytes_row_v0;
+
+/* `createFileBytes`: key = `gn_table_alloc_key` peek taken under the same
+ * kernel critical section as the row put, so two concurrent creates cannot
+ * collide. The five columns are encoded from the row; the original/layered
+ * chain buffers stay Java (`createBuffers` / `createLayeredBuffers`). On
+ * success `*out_key` is the new key and `*out_inserted` is 1; a collision
+ * reports GN_E_ILLEGAL_STATE (-7) with `*out_inserted = 0` and writes no row. */
+GN_API int32_t gn_fb_append_row(gn_handle table,
+                                const gn_file_bytes_row_v0 *row,
+                                int64_t *out_key,
+                                uint8_t *out_inserted);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif
