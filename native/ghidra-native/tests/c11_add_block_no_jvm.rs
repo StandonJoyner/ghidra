@@ -18,7 +18,7 @@ use ghidra_native::db::events::{
 use ghidra_native::db::ffi_address_map::{
     gn_addr_map_close, gn_addr_map_encode, gn_addr_map_key_range, gn_addr_map_open, STATUS_OK,
 };
-use ghidra_native::db::ffi_bmgr::{gn_bmgr_close, gn_bmgr_open};
+use ghidra_native::db::ffi_bmgr::{gn_bmgr_close, gn_bmgr_dispose, gn_bmgr_open};
 use ghidra_native::db::ffi_events::{
     gn_event_clear, gn_event_count, gn_event_poll, gn_event_suppressed_count,
     gn_events_set_enabled, gn_mem_event_detail,
@@ -32,7 +32,7 @@ use ghidra_native::db::mem_addr_index::{
     gn_mem_addr_set_ranges, gn_mem_find_block as gn_mem_find_block_real, GnMemAddrBlock,
     GnMemAddrRange,
 };
-use ghidra_native::db::mem_struct::gn_mem_struct_add_block;
+use ghidra_native::db::mem_struct::{gn_mem_struct_add_block, GnMemAddBlockReq, GnMemAddBlockRes};
 use ghidra_native::db::row_codec_memory::{
     gn_mem_encode_block_row_v3, gn_mem_encode_sub_row_v3, GnMemBlockRowV3, GnMemSubRowV3,
 };
@@ -40,7 +40,9 @@ use std::ffi::CStr;
 
 const GN_OK: i32 = 0;
 const GN_E_ILLEGAL_ARG: i32 = -4;
+const GN_E_BUFFER_TOO_SMALL: i32 = -9;
 const GN_MEM_BAD_ROW: i32 = -14;
+const GN_E_BAD_HANDLE: i32 = -100;
 
 /// Table schemas (`MemoryMapDBAdapterV3.java:60-70`): the master table's
 /// `TableRecord` list, the block schema `{String,String,String,Byte,Long,Long,Int}`,
@@ -496,7 +498,84 @@ fn encode_sub(row: &GnMemSubRowV3) -> Vec<u8> {
     out
 }
 
-#[allow(clippy::too_many_arguments)]
+/// One `gn_mem_add_block_req` with the fixture's tables and the caller's row
+/// pointers; `sub_keys_out` and its capacity are explicit so the capacity tests
+/// can under-size it.
+fn request(
+    f: &Fixture,
+    row: *const GnMemBlockRowV3,
+    subs: &[GnMemSubRowV3],
+    block_key: i64,
+    sub_keys: &[i64],
+    sub_keys_out: *mut i64,
+    sub_keys_capacity: u32,
+) -> GnMemAddBlockReq {
+    GnMemAddBlockReq {
+        size: 88,
+        sub_count: subs.len() as i32,
+        blocks_table: f.blocks,
+        subs_table: f.subs,
+        addr_map_table: f.addr_map_table,
+        addr_map: f.addr_map,
+        row,
+        subs: if subs.is_empty() {
+            std::ptr::null()
+        } else {
+            subs.as_ptr()
+        },
+        block_key,
+        sub_keys: if sub_keys.is_empty() {
+            std::ptr::null()
+        } else {
+            sub_keys.as_ptr()
+        },
+        sub_keys_out,
+        sub_keys_capacity,
+        reserved: 0,
+    }
+}
+
+/// The call plus its result and the raw `sub_keys_out` buffer.
+struct AddBlockOutcome {
+    rc: i32,
+    res: GnMemAddBlockRes,
+    keys: Vec<i64>,
+}
+
+/// One add with an explicit output capacity.
+fn add_block_sized(
+    f: &Fixture,
+    row: *const GnMemBlockRowV3,
+    subs: &[GnMemSubRowV3],
+    block_key: i64,
+    sub_keys: &[i64],
+    capacity: u32,
+) -> AddBlockOutcome {
+    let mut keys = vec![0i64; capacity as usize];
+    let req = request(
+        f,
+        row,
+        subs,
+        block_key,
+        sub_keys,
+        if capacity == 0 {
+            std::ptr::null_mut()
+        } else {
+            keys.as_mut_ptr()
+        },
+        capacity,
+    );
+    let mut res = GnMemAddBlockRes {
+        size: 16,
+        block_id: 12345,
+        sub_count: 12345,
+        reserved: 0,
+    };
+    let rc = unsafe { gn_mem_struct_add_block(f.bm, &req, &mut res) };
+    AddBlockOutcome { rc, res, keys }
+}
+
+/// One add with the production capacity (`subs.len()`).
 fn add_block(
     f: &Fixture,
     row: *const GnMemBlockRowV3,
@@ -504,30 +583,20 @@ fn add_block(
     block_key: i64,
     sub_keys: &[i64],
 ) -> (i32, i32, Vec<i64>) {
-    let mut out_block = -1i32;
-    let mut out_subs = vec![0i64; subs.len()];
-    let key_ptr = if sub_keys.is_empty() {
-        std::ptr::null()
-    } else {
-        sub_keys.as_ptr()
+    let outcome = add_block_sized(f, row, subs, block_key, sub_keys, subs.len() as u32);
+    (outcome.rc, outcome.res.block_id, outcome.keys)
+}
+
+/// Invoke the kernel with an already built request and a fresh result.
+fn call_req(bm: u64, req: &GnMemAddBlockReq) -> (i32, GnMemAddBlockRes) {
+    let mut res = GnMemAddBlockRes {
+        size: 16,
+        block_id: 12345,
+        sub_count: 12345,
+        reserved: 0,
     };
-    let rc = unsafe {
-        gn_mem_struct_add_block(
-            f.bm,
-            f.blocks,
-            f.subs,
-            f.addr_map_table,
-            f.addr_map,
-            row,
-            subs.len() as i32,
-            subs.as_ptr(),
-            block_key,
-            key_ptr,
-            &mut out_block,
-            out_subs.as_mut_ptr(),
-        )
-    };
-    (rc, out_block, out_subs)
+    let rc = unsafe { gn_mem_struct_add_block(bm, req, &mut res) };
+    (rc, res)
 }
 
 // ---- 1. byte-identical double-table row body + parent rewrite -------------
@@ -852,49 +921,67 @@ fn c11_add_block_rejects_bad_arguments_without_side_effects() {
     let block = Block::new("C11_BAD", f.start_key(0xa000), 0x20);
     let subs = [sub_row(0, UNINITIALIZED, 0x20, 0, 0, 0)];
 
+    // req == NULL / res == NULL.
+    let mut res = GnMemAddBlockRes {
+        size: 16,
+        block_id: 12345,
+        sub_count: 12345,
+        reserved: 0,
+    };
+    let rc = unsafe { gn_mem_struct_add_block(f.bm, std::ptr::null(), &mut res) };
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "null request: {}", last_error());
+    assert_eq!(
+        (res.block_id, res.sub_count),
+        (12345, 12345),
+        "a null request writes nothing"
+    );
+    let mut keys = [0i64; 1];
+    let req = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    let rc = unsafe { gn_mem_struct_add_block(f.bm, &req, std::ptr::null_mut()) };
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "null result: {}", last_error());
+
     // row == NULL
-    let (rc, out_block, _) = add_block(&f, std::ptr::null(), &subs, 0, &[]);
+    let mut bad = request(&f, std::ptr::null(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    let (rc, res) = call_req(f.bm, &bad);
     assert_eq!(rc, GN_E_ILLEGAL_ARG, "null row: {}", last_error());
-    assert_eq!(out_block, 0);
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
 
     // sub_count < 0
-    let mut out_block = -1i32;
-    let rc = unsafe {
-        gn_mem_struct_add_block(
-            f.bm,
-            f.blocks,
-            f.subs,
-            f.addr_map_table,
-            f.addr_map,
-            &block.row(),
-            -1,
-            subs.as_ptr(),
-            0,
-            std::ptr::null(),
-            &mut out_block,
-            std::ptr::null_mut(),
-        )
-    };
+    bad = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    bad.sub_count = -1;
+    let (rc, res) = call_req(f.bm, &bad);
     assert_eq!(rc, GN_E_ILLEGAL_ARG, "negative sub count: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
 
-    // out_block_id == NULL
-    let rc = unsafe {
-        gn_mem_struct_add_block(
-            f.bm,
-            f.blocks,
-            f.subs,
-            f.addr_map_table,
-            f.addr_map,
-            &block.row(),
-            1,
-            subs.as_ptr(),
-            0,
-            std::ptr::null(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        )
-    };
-    assert_eq!(rc, GN_E_ILLEGAL_ARG, "null out_block_id: {}", last_error());
+    // subs == NULL with sub_count > 0
+    bad = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    bad.subs = std::ptr::null();
+    let (rc, res) = call_req(f.bm, &bad);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "null subs: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
+
+    // sub_keys_out == NULL with sub_count > 0
+    bad = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    bad.sub_keys_out = std::ptr::null_mut();
+    let (rc, res) = call_req(f.bm, &bad);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "null sub_keys_out: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
+
+    // reserved != 0
+    bad = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    bad.reserved = 1;
+    let (rc, res) = call_req(f.bm, &bad);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "nonzero reserved: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
+
+    // block_key < 0
+    bad = request(&f, &block.row(), &subs, -1, &[], keys.as_mut_ptr(), 1);
+    let (rc, res) = call_req(f.bm, &bad);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "negative block key: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
+
+    // sub_keys == NULL is legal and allocates every sub key (the success tests
+    // above already take that path); an empty sub_keys array is the same NULL.
 
     // A zero-length block.
     let mut empty = block.row();
@@ -922,8 +1009,13 @@ fn c11_add_block_rolls_back_a_partial_write() {
     // Kind 9 is not a persisted V3 sub type: `encode_sub` refuses it after the
     // block row was already written, so the rollback path runs.
     let subs = [sub_row(0, 9, 0x20, 0, 0, 0)];
-    let (rc, _, _) = add_block(&f, &block.row(), &subs, 0, &[]);
-    assert_eq!(rc, GN_MEM_BAD_ROW, "bad sub kind: {}", last_error());
+    let outcome = add_block_sized(&f, &block.row(), &subs, 0, &[], 1);
+    assert_eq!(outcome.rc, GN_MEM_BAD_ROW, "bad sub kind: {}", last_error());
+    assert_eq!(
+        (outcome.res.block_id, outcome.res.sub_count),
+        (-1, 0),
+        "a rolled-back add fails closed"
+    );
     assert_eq!(record_count(f.blocks), 0, "the block row is rolled back");
     assert_eq!(record_count(f.subs), 0);
     assert!(
@@ -984,5 +1076,232 @@ fn c11_add_block_refuses_an_occupied_or_duplicate_key() {
     let (rc, _, _) = add_block(&f, &block.row(), &subs, 77, &[]);
     assert_eq!(rc, GN_E_ILLEGAL_ARG, "occupied key: {}", last_error());
     assert_eq!(record_count(f.blocks), 1, "the refused add wrote no row");
+    assert_eq!(record_count(f.subs), 1);
+}
+
+// ---- 7. request / result struct contract -------------------------------
+
+#[test]
+fn c11_add_block_accepts_an_exact_output_capacity() {
+    let f = Fixture::new();
+    let start = 0xd000;
+    let block = Block::new("C11_CAP_EXACT", f.start_key(start), 0x20);
+    let subs = [
+        sub_row(0, UNINITIALIZED, 0x10, 0, 0, 0),
+        sub_row(0, UNINITIALIZED, 0x10, 0x10, 0, 0),
+    ];
+    let outcome = add_block_sized(&f, &block.row(), &subs, 0, &[], 2);
+    assert_eq!(outcome.rc, GN_OK, "exact capacity: {}", last_error());
+    assert_eq!(outcome.res.block_id, 4097);
+    assert_eq!(outcome.res.sub_count, 2);
+    assert_eq!(outcome.keys.len(), 2);
+    assert_eq!(record_count(f.blocks), 1);
+    assert_eq!(record_count(f.subs), 2);
+    assert_eq!(f.find(start).found, 1);
+}
+
+#[test]
+fn c11_add_block_rejects_a_short_output_capacity_before_writing() {
+    let f = Fixture::new();
+    let start = 0xd100;
+    let before_addr = record_count(f.addr_map_table);
+    let block = Block::new("C11_CAP_SHORT", f.start_key(start), 0x20);
+    let subs = [
+        sub_row(0, UNINITIALIZED, 0x10, 0, 0, 0),
+        sub_row(0, UNINITIALIZED, 0x10, 0x10, 0, 0),
+    ];
+    let outcome = add_block_sized(&f, &block.row(), &subs, 0, &[], 1);
+    assert_eq!(
+        outcome.rc,
+        GN_E_BUFFER_TOO_SMALL,
+        "short capacity: {}",
+        last_error()
+    );
+    assert_eq!(outcome.res.block_id, -1);
+    assert_eq!(
+        outcome.res.sub_count, 2,
+        "the result reports the required capacity"
+    );
+    assert_eq!(record_count(f.blocks), 0, "no block row");
+    assert_eq!(record_count(f.subs), 0, "no sub row");
+    assert_eq!(
+        record_count(f.addr_map_table),
+        before_addr,
+        "no Address Map row"
+    );
+    assert!(
+        f.block_added_events().is_empty(),
+        "a capacity refusal emits no event"
+    );
+    assert_eq!(f.find(start).found, 0, "no projection entry");
+}
+
+#[test]
+fn c11_add_block_rejects_undersized_structures_without_writing() {
+    let f = Fixture::new();
+    let start = 0xd200;
+    let block = Block::new("C11_SIZE", f.start_key(start), 0x20);
+    let subs = [sub_row(0, UNINITIALIZED, 0x20, 0, 0, 0)];
+    let mut keys = [0i64; 1];
+
+    // req.size = 87 is below the 88-byte minimum.
+    let mut req = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    req.size = 87;
+    let (rc, res) = call_req(f.bm, &req);
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "req.size 87: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
+    assert_eq!(record_count(f.blocks), 0);
+    assert_eq!(record_count(f.subs), 0);
+    assert!(f.block_added_events().is_empty());
+    assert_eq!(f.find(start).found, 0);
+
+    // res.size = 15: not even the fail-closed -1/0 may be written.
+    let req = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+    let mut res = GnMemAddBlockRes {
+        size: 15,
+        block_id: 12345,
+        sub_count: 12345,
+        reserved: 0,
+    };
+    let rc = unsafe { gn_mem_struct_add_block(f.bm, &req, &mut res) };
+    assert_eq!(rc, GN_E_ILLEGAL_ARG, "res.size 15: {}", last_error());
+    assert_eq!(
+        (res.block_id, res.sub_count),
+        (12345, 12345),
+        "an undersized result is untouched"
+    );
+    assert_eq!(record_count(f.blocks), 0);
+    assert_eq!(record_count(f.subs), 0);
+    assert_eq!(f.find(start).found, 0);
+}
+
+#[test]
+fn c11_add_block_rejects_a_bad_handle_without_writing() {
+    let f = Fixture::new();
+    let start = 0xd300;
+    let block = Block::new("C11_BAD_BM", f.start_key(start), 0x20);
+    let subs = [sub_row(0, UNINITIALIZED, 0x20, 0, 0, 0)];
+    let mut keys = [0i64; 1];
+    let req = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+
+    let (rc, res) = call_req(0, &req);
+    assert_eq!(rc, GN_E_BAD_HANDLE, "bm=0: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
+
+    // A disposed handle is a tombstone (-100). `gn_bmgr_close` alone keeps the
+    // shared `with_bm` contract's GN_E_CLOSED (-3); this export does not remap
+    // it (see the evidence report's spec-conflict note).
+    let mut temp = 0u64;
+    assert_eq!(
+        gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut temp),
+        GN_OK,
+        "temp manager: {}",
+        last_error()
+    );
+    assert_eq!(gn_bmgr_dispose(temp), GN_OK);
+    let (rc, res) = call_req(temp, &req);
+    assert_eq!(rc, GN_E_BAD_HANDLE, "disposed handle: {}", last_error());
+    assert_eq!((res.block_id, res.sub_count), (-1, 0));
+
+    assert_eq!(record_count(f.blocks), 0, "no block row");
+    assert_eq!(record_count(f.subs), 0, "no sub row");
+    assert!(
+        f.block_added_events().is_empty(),
+        "a bad handle emits no event"
+    );
+    assert_eq!(f.find(start).found, 0, "no projection entry");
+}
+
+#[test]
+fn c11_add_block_rejects_mismatched_table_handles_before_writing() {
+    let f = Fixture::new();
+    let start = 0xd400;
+    let before_addr = record_count(f.addr_map_table);
+    let block = Block::new("C11_TABLE", f.start_key(start), 0x20);
+    let subs = [sub_row(0, UNINITIALIZED, 0x20, 0, 0, 0)];
+    let mut keys = [0i64; 1];
+    let mut req = request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1);
+
+    // The `Address Map` handle is the one the kernel reads before its first
+    // write. Binding either row table in its place keeps the pre-change
+    // `scan_table` golden: an empty table has no base row, so the call is -4
+    // with zero writes.
+    for wrong in [f.blocks, f.subs] {
+        req.addr_map_table = wrong;
+        let (rc, res) = call_req(f.bm, &req);
+        assert_eq!(
+            rc,
+            GN_E_ILLEGAL_ARG,
+            "addr_map_table={wrong:#x}: {}",
+            last_error()
+        );
+        assert_eq!((res.block_id, res.sub_count), (-1, 0));
+        assert!(
+            last_error().contains("base"),
+            "the refusal names the missing base"
+        );
+        assert_eq!(record_count(f.blocks), 0, "no block row");
+        assert_eq!(record_count(f.subs), 0, "no sub row");
+        assert_eq!(record_count(f.addr_map_table), before_addr);
+        assert!(f.block_added_events().is_empty());
+        assert_eq!(f.find(start).found, 0);
+    }
+}
+
+#[repr(C)]
+struct FutureReq {
+    req: GnMemAddBlockReq,
+    tail: u64,
+}
+
+#[repr(C)]
+struct FutureRes {
+    res: GnMemAddBlockRes,
+    tail: u64,
+}
+
+#[test]
+fn c11_add_block_ignores_fields_beyond_the_known_sizes() {
+    let f = Fixture::new();
+    let start = 0xd500;
+    let block = Block::new("C11_FUTURE", f.start_key(start), 0x20);
+    let subs = [sub_row(0, UNINITIALIZED, 0x20, 0, 0, 0)];
+    let mut keys = [0i64; 1];
+    let mut future = FutureReq {
+        req: request(&f, &block.row(), &subs, 0, &[], keys.as_mut_ptr(), 1),
+        tail: 0xa5a5_5a5a_dead_beef,
+    };
+    future.req.size = 96; // a future version appended 8 bytes
+    let mut res = FutureRes {
+        res: GnMemAddBlockRes {
+            size: 24, // a future version appended 8 bytes
+            block_id: 12345,
+            sub_count: 12345,
+            reserved: 0,
+        },
+        tail: 0x5a5a_a5a5_beef_dead,
+    };
+    let rc = unsafe {
+        gn_mem_struct_add_block(
+            f.bm,
+            &future.req as *const GnMemAddBlockReq,
+            &mut res.res as *mut GnMemAddBlockRes,
+        )
+    };
+    assert_eq!(rc, GN_OK, "future size: {}", last_error());
+    assert_eq!(
+        (res.res.block_id, res.res.sub_count),
+        (4097, 1),
+        "only the first 88/16 bytes are read or written"
+    );
+    assert_eq!(
+        res.tail, 0x5a5a_a5a5_beef_dead,
+        "the result tail is untouched"
+    );
+    assert_eq!(
+        future.tail, 0xa5a5_5a5a_dead_beef,
+        "the request tail is only read as far as size 88"
+    );
+    assert_eq!(record_count(f.blocks), 1);
     assert_eq!(record_count(f.subs), 1);
 }
