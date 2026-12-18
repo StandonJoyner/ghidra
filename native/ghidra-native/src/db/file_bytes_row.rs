@@ -185,13 +185,20 @@ fn append_impl(
     out_key: *mut i64,
     out_inserted: *mut u8,
 ) -> i32 {
-    if row.is_null() || out_key.is_null() || out_inserted.is_null() {
-        return illegal("null row/out pointer");
+    // Fail-closed outputs first: a bad *row* still reports 0/0, so Java never
+    // sees a stale key on an error path. This is the order W1's sibling export
+    // uses (`gn_addr_map_append_entry`), and the contract behind
+    // "out_inserted = 0 is GN_E_ILLEGAL_STATE" in the W0 sheet.
+    if out_key.is_null() || out_inserted.is_null() {
+        return illegal("null out pointer");
     }
-    // Safety: all three pointers were null-checked above.
+    // Safety: both out pointers were null-checked above.
     unsafe {
         *out_key = 0;
         *out_inserted = 0;
+    }
+    if row.is_null() {
+        return illegal("null file bytes row");
     }
     // Safety: `row` is non-NULL and points at one caller-owned struct.
     let row = unsafe { &*row };
@@ -384,7 +391,18 @@ mod tests {
         assert_eq!(rc, GN_OK, "empty name failed: {}", last_error());
         assert_eq!(key, 1);
         let body = fixture.get(1);
-        assert_eq!(body, 0i32.to_be_bytes().to_vec());
+        // An empty name only zeroes the name prefix; the row still carries the
+        // Offset/Size columns and two empty BinaryCodedField prefixes.
+        let mut expected = Vec::new();
+        expected.extend_from_slice(&0i32.to_be_bytes());
+        expected.extend_from_slice(&0i64.to_be_bytes());
+        expected.extend_from_slice(&0i64.to_be_bytes());
+        expected.extend_from_slice(&2i32.to_be_bytes());
+        expected.extend_from_slice(&[4, 0]);
+        expected.extend_from_slice(&2i32.to_be_bytes());
+        expected.extend_from_slice(&[4, 0]);
+        assert_eq!(body, expected);
+        assert_eq!(body.len(), 4 + 8 + 8 + 6 + 6);
     }
 
     /// The second create gets the next key: the mark rises with the first put.
