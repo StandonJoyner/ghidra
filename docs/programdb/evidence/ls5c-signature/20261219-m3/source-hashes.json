@@ -11,7 +11,7 @@
     "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/DataTypeSignatureNativeRowSwitch.java": "a00c63ac9918544d30806bc5485aeca7bd24c58d79310273bdc560f903796a0f",
     "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/FunctionDefinitionDBAdapterV2.java": "0ff203f5b0a801d9bffdff6aee6a3b4de7d3065547a4beb9ba714b80d7e667d3",
     "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/FunctionParameterAdapterV1.java": "858b01af8836965d46a8ffbdfb08ad5bb16458e1e242fde22bfead24024416d6",
-    "Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/data/SignatureClusterProductWiringDiffTest.java": "0db99362b96272eebb8b9b7b7ffa7c5be25a65dd3bc82690b962327d99f826b5",
+    "Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/data/SignatureClusterProductWiringDiffTest.java": "7985af6aebdc4c032b48bc610209b475fa505163ae9d16f791fa6db590d83ab7",
     "Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/data/SignatureClusterRecordDiffTest.java": "d1f0c42aaabf34779e296bf90c3f8244e410938cf06df6639c1634bb1e11c97e",
     "docs/programdb/tools/native-mem.init.gradle": "1646bb6cc72cc9c5d3a2d13ca3b92fe2a3428812c4d6ee925353533c12dcb581",
     "docs/programdb/tools/native-table-module.init.gradle": "4f98b5fe81d38fc0831c491d9b2c2c8c610ad65f414f6121cdb395c2b0fdaddf",
