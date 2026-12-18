@@ -15,7 +15,7 @@
 | A06 | 索引字段流（`indexFieldIterator`）与主键流（`indexKeyIterator`）的行集/顺序/起点语义（含 `before`/`after` 与跨 range），双语料逐条差分 | `J+R` | `map/AddressIndexKeyIterator.java:113-122/:185-186`；`map/AddressIndexPrimaryKeyIterator.java:114-121/:168-183/:232-245`；STAGE-INDEX.md:228（65,371/327,515 行 fallback=0 mismatch=0）；DA101/DA104 | O2（结果集与顺序）、O5 | 带 `startField` 重载全仓无调用点（片设计 §4.1），留 Java | 不阻塞（Rust 真相，双语料对拍 PASS） | 编排→调度（流服务归 Rust） | A04、A08、A10 |
 | A07 | 主表长键记录流：`AddressKeyRecordIterator` 用 `table.iterator`/`firstKeyInRange`/`lastKeyInRange`（受 `supportsKeyRangeProbe` 门控）、空段判空不开游标 | `J+R` | `map/AddressKeyRecordIterator.java:225/:240-277/:311-326/:345/:369`；契约 §10.1 第 1 条 | O2（范围结果集）、O5 | 空段探针与延迟打开缩进已核 | 不阻塞（探针/区间游标有契约与差分证据） | 编排→调度（范围流归 Rust） | A04、A08 |
 | A08 | 主表长键主键流：`AddressKeyIterator` 用 `longKeyIterator`+`first/lastKeyInRange`，`defer`/`resolvePending` 延迟打开与空段判空 | `J+R` | `map/AddressKeyIterator.java:146/:167-204/:223/:237-251/:270/:300`；契约 §10.1 第 1 条 | O2、O5 | 同 A07；方向与起点语义由 A10 承接 | 不阻塞（同 A07） | 编排→调度 | A04、A07 |
-| A09 | 定长键有界区间与符号序：`KeyOrder::Signed` 对 `0x03`/`0x33` 翻首字节符号位（二补码数值序），端点行逐条 PASS | `J+R` | 契约 §10.1 第 5 条追加（:317-320）；STAGE-INDEX.md:229-230（端点 51,854/251,284 行 PASS）；DA104（D8 兑现） | O2（键序/边界）、O3 | 复合键主键分量仍无符号（`compare_keys` 只翻首字节），见 §3 | 不阻塞（Rust 真相，双语料端点 PASS） | 行编解码→语义判断（比较器归 Rust） | A04、A06 |
+| A09 | 定长键有界区间与符号序：`KeyOrder::Signed` 对 `0x03`/`0x33` 翻首字节符号位（二补码数值序），端点行逐条 PASS | `J+R` | 契约 §10.1 第 5 条追加（:317-320）；STAGE-INDEX.md:229-230（端点 51,854/251,284 行 PASS）；DA104（D8 兑现） | O2（键序/边界）、O3 | 复合键主键分量仍无符号（`compare_keys` 只翻首字节），见 §3（**2026-12-18 订正：已闭环，见 §3 第 3 项**） | 不阻塞（Rust 真相，双语料端点 PASS） | 行编解码→语义判断（比较器归 Rust） | A04、A06 |
 | A10 | 反向起点与 `before=false` 起点语义：`NativeIndexFieldIterator` 复刻 DBFieldIterator 起始端，反向只单向消费 | `J+R` | 契约 §10.1 第 7/8 条（:328-339）；DA104（before=false 归内核，换取方向重发中间行） | O2（起始位置/顺序）、O5 | startField 留 Java（A06）；换方向需重建迭代器 | 不阻塞（Rust 真相，DA104 落地有据） | 编排→调度（起点定位归 Rust） | A06、A09 |
 | A11 | 46 张索引 backing table 的 `reader=ok`：npp 100 张表在 `fieldkey::key_shape` 判定后全可开（含 `0x00`/`0x04` 非长键表） | `R` | 契约 §10.1 第 5 条（:289-293）；STAGE-INDEX.md:220-221；E `evidence/ls4-m1/20261211-m3-nojvm/`（dbdump 无 JVM） | O1、O5（可读） | `0x04` 等「能读≠读对」，逐字节对拍另见 A12 | 不阻塞（Rust 真相 + 无 JVM 证据） | 行编解码→语义判断（open 判定归 Rust） | `LS-1`、契约 §10.1 |
 | A12 | 非空索引表逐字节对拍：npp 34 张表、90,007 个索引键（主要 `0x33`、含 `0x34`）键/体摘要与 Java 一致，oracle 绑定库指纹 | `R` | E `evidence/ls4-m1/20261210-rawkey-oracle-provenance/report.md:21/:27`；契约 §10.1 第 5 条；DA112 | O1（逐字节） | shell32 未对拍（本机无基线库）；索引表由 Java 写，只证读等价 | 不阻塞（Rust 真相 + 逐字节对拍） | 行编解码→语义判断（读等价已归 Rust） | A11 |
@@ -35,7 +35,7 @@
 ## 3 待裁决问题（本域）
 1. A18：**已解（2026-12-15）**——4 张 `0x04` 表已补逐字节对拍（`Properties` 0 行除外）；证据见 §1 A18 行。
 2. A16：**已解（2026-12-15 回填）**——`ghidra.db.nativeL2IndexRow.enabled` 已由 DA158（2026-12-13）翻为默认 true（`NativeIndexFieldIterator.java:74`），不再是 owner 待裁决项；本条原文（「默认关、需另立单裁定」）为 DA158 前快照。
-3. A09：复合键主键分量的符号翻转（`compare_keys` 仅翻首字节，DA104 残留 M2）是否在 T1 首版收口，还是随 T2 债务登记。
+3. A09：**已闭环（2026-12-18 订正）**——原文「复合键主键分量的符号翻转（`compare_keys` 仅翻首字节，DA104 残留 M2）是否在 T1 首版收口，还是随 T2 债务登记」为过期描述。现实现：`native/ghidra-native/src/db/table.rs:44-51` 注释明确“只翻首字节会让后续分量全错（DA103 D8）”；`KeyOrder` 对 `0x33` 声明 `(8,true)+(8,true)`（`:90-155`）；`compare_keys` 按 `components` 逐分量比较（`:156-177`）；单测 `index_key_orders_both_components_signed`（`:1206`）覆盖。
 4. A13：写侧（地址段增删 / FileBytes 行创建删除）属产品路径但按 DA110 停在 Java 初始化期；产品无 JVM（DA172）时这部分写语义由谁承担、是否另立下沉单或明确出片，需 owner 裁决。**已裁（2026-12-15 DA179）：另立下沉单，排在 LS-2 之后；下沉单规格/排期待立，A13 不改判为已解。**
 
 ## 4 文档不一致登记（本域）
