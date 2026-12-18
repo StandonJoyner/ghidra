@@ -700,3 +700,204 @@ C9 双层门禁在 DA197 已落地脚本与 CI 文件，但三件事未收口：
 
 - GitHub 分支保护的 required 勾选与 CI 实跑：仓内无法设置，需在 Settings → Branches → protection rules 勾选 `thin-shell-gate` 与 `mem-regression`。
 - `mem-regression` 首次上线需观察网络依赖（`fetchDependencies`）与耗时；`cargo build --release` 失败即红，不用 assume 跳过兜底。
+
+---
+
+## DA198 `DA194` 重号处置：保留 C10=DA194，T3 路线改号 DA198（2026-12-17）
+
+### 一、决定
+
+- `DA194` 已被 LS-1 C10 实施占用并在 `decision-log.md:178`、本条分片 DA194 条、契约 §10.6 不变量 7 登记；T3 路线（现在 D、解冻 C、否决 A）改用 **DA198**。
+- T3 设计文档（`design/t1-s1-generative-proxy-design.md`、`design/t1-s1-proxy-predev-ruling.md`）中的 `DA194` 全部改为 `DA198`，并在首次出现处注「原 DA194 因与 C10 重号改号，引用不变」。
+- `rust-core-boundary-contract.md` 的 T3 注记若仍有 `DA194` 同步改 `DA198`；master 该注已不在，无需改。
+- `tools/proxygen/verify/AbiVerifier.java:9/28` 的注释仍写 `DA194`；该文件是工具源码，本轮只改 docs，**不改**，登记为注释口径残余（解除条件=下次 proxygen 变更同步）。
+
+### 二、证据
+
+- 重号事实：master `decision-log.md:178`（C10）与工作区分支 `decision-log-da153-slices.md:587`、T3 设计文档多行（T3）。
+- 保留 C10 的理由：权威索引、契约 §10.6、target-spec §9.2.3、STAGE-INDEX 均已按 `DA194=C10` 落字；改 C10 会牵动四处已生效引用。
+
+### 三、未决
+
+- `AbiVerifier.java` 注释与门禁脚本无关，但属工具源码；本轮不动，列入残余表。
+
+---
+
+## DA199 LS-1 多字节读/搜索迁 Rust：复用 `gn_mem_get_bytes_at` + 新增 append-only 搜索游标/多字节导出（2026-12-17）
+
+### 一、决定
+
+- `MemoryMapDBBase` 的 `findBytes`（两个重载）、`match`、`getShorts/getInts/getLongs`（含显式端序重载）**迁 Rust**，不登记「终态留 Java」。C2 A 桶 33 条（`findBytes` 12、`match` 9、多字节 12）。
+- 复用 `gn_mem_get_bytes_at` 取字节；新增 append-only 导出 `gn_mem_search_open/step/close`（预算步进、`out_skipped` 供 `TaskMonitor` 进度、游标绑定线程）与 `gn_mem_get_multibyte`（宽度 2/4/8、`big_endian` 由壳传入、内核组装、短读不补零）。按 DA192 先例只追加、不改既有结构/签名、不 bump `GN_ABI_VERSION`。
+- 端序语义：内核不持有语言状态；壳按重载传 `big_endian`（默认 `defaultEndian`，显式重载传 `isBigEndian`）；小端低字节在前、大端高字节在前；符号扩展仍由 Java 拆箱。
+- **硬阻断 H1**：`t1-target-spec.md` §4.5 禁止 proxy 体循环，而搜索取消需在步进边界检查 `TaskMonitor`。裁定：C9 角色表新增 `cursor-driver`（仅允许 `step`+`monitor` 的单层预算循环，禁语义分支/`db.*`/常量）。因本轮不改门禁脚本，该角色修订列为 DA199 落地前置；不解决则新代码被 R2 判红。
+- 本轮**只裁不做**：未实现、未改产品代码；登记修复单元 `MEM-SEARCH-1`（owner=LS-1 C2 A 桶 + native mem FFI，终态=Rust，解除=导出落地 + Java 体=0 + 对拍/门禁通过）。
+
+### 二、证据
+
+- `mem/MemoryMapDBBase.java:1731/1778/1864/2122/2189`；`mem/MemoryMapDBWire.java:83/167/195/239`；`include/ghidra_native_db.h:2200` `gn_mem_get_bytes_at`。
+- 债务计数：`evidence/rust-core/c2/C2-debt/CONTRACT.md` §3.1。
+- 完整方案、测试与残余风险：`design/t1-ls1-closeout-spec.md` §9.1；契约 §10.6 第 10 条。
+
+### 三、未决
+
+- `cursor-driver` 角色需 C9 脚本/基线修订（owner 签字），本轮未改。
+- `pattern_len` 上限、大语料搜索性能、取消粒度未测。
+
+---
+
+## DA200 LS-1 线程模型写死：同步调用方 Java 线程、无 Rust worker、FFM 无 JNI（2026-12-17）
+
+### 一、决定
+
+1. 所有 `gn_*` 同步运行在**调用方 Java 线程**，downcall 返回即完成；**T1 不引入 Rust worker/线程池/异步队列**。
+2. **无 JNI attach/detach**：本工程用 FFM downcall（`NativeBufferMgrBackend.java` 的 `Linker`/`SymbolLookup`），全仓无 `AttachCurrentThread`；`gn_last_error` 为 Rust `thread_local!`，返回值与错误须同线程读取。
+3. native handle 非线程安全；同一 `DBHandle`/manager/view 同一时刻只允许一个线程使用，跨线程共享由 Java 锁串行化（`DBHandle` synchronized）；L0 per-handle `Arc<Mutex<_>>` 只保证排队不损坏（DA35）。
+4. 锁序 Java→native 单向；T1 无 Rust→Java 回调；事件由 `dispatchNativeEvents` 轮询；`TaskMonitor` 只在壳驱动批/步边界检查。
+5. 事务单活、同线程重入；搜索游标与 `close/free` 绑定线程，不得在 cleaner/finalizer 线程调用 native。
+6. native panic 必须在 FFI 边界 catch 成错误码，不跨语言 unwind。
+
+### 二、证据
+
+- `db/buffers/NativeBufferMgrBackend.java:26-35/59/183-197`；`native/ghidra-native/src/lib.rs:75`；`db/DBHandle.java:480/507`；`btree/cursor.rs:6-7`；DA35。
+- 原 `t1-target-spec.md` §9.2 第 7 项（JNI 表述）与实现（FFM）不符，本条据实写死。
+
+### 三、未决
+
+- T2 若引入 Rust 线程/内嵌 JVM，须另立线程模型；本条只覆盖 T1。
+- 虚拟线程用于 DB 事务会因 FFM pinning 退化，调用点需禁用（登记，不在本轮改代码）。
+
+---
+
+## DA201 `DBIndexedTableTest` 22/24 定性：Binary indexed key `0x35` 不支持，登记 DBK-1（2026-12-17）
+
+### 一、决定
+
+- 22/24 失败统一为 `gn_table_open failed: error -4: unsupported key type`；`-4=GN_E_ILLEGAL_ARG`，抛出点 `native/ghidra-native/src/db/btree/fieldkey.rs:93-121` `key_shape`。
+- **具体键类型**：`IndexField` 键字节 = `(primary<<4)|indexed`；测试主键 `LongField=3`，`ALL_TYPES`/`SINGLE_BINARY` 索引 `BinaryField=5` ⇒ **`0x35`（53）**。`key_shape` 接受 `STRING(4)` 与 `{0,1,2,3,6,7}`，不接受 `BINARY_OBJ(5)`。
+- **失败面**：使用 `DBTestUtils.ALL_TYPES` 与 `SINGLE_BINARY` 的 22 例（迭代器、findRecords、update/delete、consistency）；D8 前后失败集合逐例一致，D8 零新增失败。
+- **裁定**：登记修复单元 **DBK-1**（owner=native field-key；终态=`key_shape` 返回 `Var{pk_len:Some(8)}` 且 Var-key family 支持二进制键；解除=`DBIndexedTableTest` 24/24 绿 + 新红绿用例）。**不声称已修、不阻断 LS-1**（LS-1 内存三表为长键）。
+
+### 二、证据
+
+- `evidence/rust-core/ls1/d8/CONTRACT.md` §3/§5；`post-d8-dbindexedtable-failing-cases.txt`（22 例名单）；`baseline-dbindexedtabletest-quadruple.txt`（tests=24 failures=22）。
+- `db/Field.java:93/559-567`；`db/IndexField.java:270-280`；`fieldkey.rs:75-121`。
+
+### 三、未决
+
+- 两例通过原因（`testEmptyLongKeyIterator`/`testRecordIteratorExtents`）未逐例核对，标「无法确认」。
+- BinaryField 的 null/空值/长度前缀与 Var-key 二进制比较边界需在 DBK-1 内先红后绿。
+
+---
+
+## DA202 LS-1 C2 剩余 577 与 owner 6 项处置：接受为登记债务（2026-12-17）
+
+### 一、决定
+
+- **读数**：C2h 后 `total=797 exempted=220 unexempted=577`（DA193）。**无法确认**：未重新分桶，577 的 A/B/C 构成未复核；604 的 A280/B299/C25 仅作历史对照。
+- **owner 6 项处置**（详见收口单 §9.4）：①NativeMemoryView 214→工具规则修订（`marshalling-tool` 允许集）；②壳内 B 85→随宿主消减；③开关/测试注入 25→C7 后重基线，阻断「零债务」声明；④`findBytes/match/多字节`新导出→批准（DA199）；⑤AdapterV3 schema 常量 21+字段 7→归 C11/A02；⑥stale 清理→流程项，owner 签字。
+- **真正的阻断项**：#4 的 ABI 授权（已由 DA199 解除）；#1/#3 门禁口径未校准（阻断「零债务」可信度）；A 桶剩余语义必须登记到 C2i–C2m（结构/建块、查询与字节序、读路由、写侧余项、开关终态）或 C11/A3，**无登记项才是阻断**。
+- **收口判定**：`LS-1` 可作为**片收口**关闭；不得宣称「T1 内存域语义已全部在 Rust」。若 owner 要求语义一次性到位，则 LS-1 保持开放至 DA199、DBK-1、C2i–C2m 完成。
+
+### 二、证据
+
+- `evidence/rust-core/c2/C2-debt/CONTRACT.md` §2/§7；`evidence/rust-core/ls1/CONTRACT.md` §4.3（DA193）；`design/t1-ls1-closeout-spec.md` §9.4/§10。
+- master 静态核验：C7 开关退休、C8 守卫删除、C9 资产/基线在库、D2/C4 与 A11/C5 导出在库（收口单 §3.1）。
+
+### 三、未决
+
+- C7 后 C2 重分桶、M5 GitHub required 勾选、门禁实跑（本沙箱无 `pwsh`/JDK25/Gradle）均未执行/无法确认。
+
+---
+
+## DA203 C11/A02 建块行写：行/子块归内核，`Address Map` base 行创建留壳（2026-12-18，重建版）
+
+> **重建说明**：本条目在沙箱回滚后按对话记录重建（见 DA205 §四）。语义与 2026-12-18 首版一致。
+
+### 一、决定
+
+- **不改** `gn_mem_struct_add_block` 的签名，**不新增** `space_name` 参数；ABI 头 append-only、`GN_ABI_VERSION` 不 bump。
+- **归内核**：`Memory Blocks` 行与 `Sub Memory Blocks` 行由 `gn_mem_struct_add_block` 创建（sub 的 `parent_id` 重写为最终块键、键分配、事件 11、地址集投影、失败回滚）。
+- **留壳**：`Address Map` 的 **base 行创建**仍由壳侧 `updateAddressMapForAllAddresses`（`MemoryMapDBAdapterV3Base`）在调用内核**之前**完成；内核只校验 base 已存在，缺 base 显式 `-4`，**不新写 base 行**。
+- **理由**：base 行体需要 `Space Name`（`AddressMapAdapterV1.SCHEMA`），内核 `addr_map` 快照只给 rank/type/offset；且地址键→记录键算术按 DA123 / 清单第 9 项仍归 Java。
+- **性质**：登记残项，不阻塞 LS-2；解除条件＝地址键创建/持久化整体下沉（A3）。
+
+### 二、追加残项：`createBlockBody` 的 adopt-existing-sub-row 语义留 Java
+
+- 决定：`createBlockBody` 中「把**已存在**的 sub 行改 `parent_id`/`start_offset`、键不变」的 adopt 语义继续留 Java，不切内核。
+- 理由：冻结导出只写**全新** sub 行（遇已存在 sub key 直接拒绝），无法表达同键原地改父；为它扩参会把拆块时的 sub 行迁移决策倒灌进 ABI，且该路径不产生新块。
+- 影响：被拆分块的原有 sub 行仍由 Java `table.putRecord` 更新；内核路径只覆盖新建块；拆块不发 `BLOCK_ADDED`，事件面不受影响。
+- 性质：登记残项，不阻塞 LS-2；解除条件＝内核提供 sub 行同键改父/改偏移的更新导出（或拆块路径整体下沉）。
+
+### 三、证据
+
+- 内核实现：`native/ghidra-native/src/db/mem_struct.rs`；头声明 `include/ghidra_native_db.h` 尾部。
+- 拒绝路径用例：`tests/c11_add_block_no_jvm.rs::c11_add_block_refuses_a_range_that_needs_a_new_base`。
+- 契约/清单：`inventory/2026-12-14-ls2-listing.md` 第 9 项；`design/t1-target-spec.md` §9.2.1 A02。
+
+### 四、未决
+
+- 壳侧 base 行创建与内核行写不在同一事务边界，仅由调用顺序约束（先 base、后内核）。
+- base 行体逐字节对拍未做，仅有形状与键范围断言。
+
+---
+
+## DA204 LS-2b 三缺陷登记：文本差分起点、历史删除键型、历史全量键型存疑（2026-12-18，重建版）
+
+### 一、决定
+
+W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS-2b`（`Comment History`），**不阻塞 LS-2**。
+
+| # | 位置 | 缺陷 | 影响 | 解除条件 |
+|---|---|---|---|---|
+| 1 | `code/StringDiffUtils.java:174-179` | `createDelete` 循环里 `start = line.start;` 每轮覆盖，多行删除用**末行**起点而非首行 | 删除组首行文本被保留/重复；CRLF→LF 归一同样多一行 | 起点取首个被删行；`StringDiffTest#testRoundTrip_MultiLineReorder`/`#testRoundTrip_CrlfToLf` 由 `@Ignore` 转绿 |
+| 2 | `code/CommentHistoryAdapterV0.java:95-97` | `deleteRecords` 走 `AddressRecordDeleter` 的**主键**区间删除，而本表主键是行号、地址在 0 列（+索引） | 清代码单元删不掉历史，可能误删范围外行 | 改按地址索引列删除；`CommentHistoryAdapterTest#testDeleteRecordsByAddressRange` 转绿 |
+| 3 | `code/CommentHistoryAdapterV0.java:86` | `getAllRecords` 用 `AddressKeyRecordIterator` 遍历行号主键表，键型不匹配；升级路径依赖它 | 行为取决于 `AddressMapDB.getKeyRanges` 首段是否从 0 开始，未能实测 | native 运行时下取证后改键型；`CommentHistoryAdapterTest#testGetAllRecordsReturnsRows` 转绿 |
+
+- **测试口径**：W3 单测 `70/0/0/18`，18 skip 全部为 `Assume` 跳过（沙箱无 native runtime），非失败、非覆盖通过。
+
+### 二、证据
+
+- `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/code/StringDiffTest.java`（2 个 `@Ignore`）、`CommentHistoryAdapterTest.java`（2 个 `@Ignore` + 7 个 `Assume`）。
+
+### 三、未决
+
+- 缺陷 2/3 的真实影响面无证据（需 native 运行时或真库 oracle）。
+
+---
+
+## DA205 LS-2 code 表范围收口 + 沙箱回滚与重建（2026-12-18）
+
+### 一、决定
+
+- **LS-2 的 code 表范围判定完成**：`Comments` / `Comment History` / `Instructions` / `Protos` / `Data` 五表 + 历史表的行编解码、迭代/归并导出、事件事实面均已落地并有证据；本片不再扩表。
+- 全量 `:DB:test` 仍有 **46 条既有失败**，**登记为残项，不阻塞 LS-2，本轮不修**：
+
+| 失败类 | 条数 | 归属 |
+|---|---|---|
+| `DBFixedKeyIndexedTableTest` | 22 | 表引擎（固定键索引） |
+| `DBIndexedTableTest` | 22 | 表引擎（索引键，含 DBK 后续 lane） |
+| `DBFixedKeySparseIndexedTableTest` | 1 | 表引擎（稀疏索引） |
+| `NativeCodeRowCodecTest` | 1 | code 行编解码与 oracle 口径 |
+
+- **口径**：与重建起点快照 `827c7dcc` 逐行名单一致（0 added / 0 removed）；基线 619/46/0/19 → 收口分支 626/46/0/19，新增 7 例全部通过。
+- **名单落盘**：`evidence/rust-core/m5/db-full/failures-baseline-827c7dcc.txt`、`failures-r2-final.txt`、`comparison.txt`。
+- **归属**：表引擎 / DBK 后续 lane；不属 `LS-2` 交付面，故不阻塞。
+
+### 二、证据
+
+- 全量 `:DB:test`（真 native `.so`）：基线 619/46/0/19（50 suites），收口分支 626/46/0/19（51 suites），失败名单逐行 diff 为空。
+- 同批门禁：`cargo test` 971/0/0/0；mem 22 suites 151/0/0/0；DB 定向 78/0/0/0；header 308=308 PASS；proxygen `drift=0`；棘轮刷新后 `new=0 grown=0 stale=0 unexempted=927 baseline=572` PASS。
+
+### 三、未决
+
+- 46 条失败**未逐条归类到具体缺口**（仅按测试类归组）；DBK 后续 lane 需先做「失败形态 → 缺口」映射再开修。
+- `NativeCodeRowCodecTest` 的 1 条可能压在 code 表口径上；若最终判为 LS-2 范围，需回滚本收口结论。
+
+### 四、沙箱回滚与重建事实（必须留痕）
+
+- **事实**：2026-12-18 收口过程中，任务沙箱被重置并重新 clone 仓库；回滚点＝`refs/heads/trae/agent-e7ccc44e5f97a0b8` 的 squash 快照 `827c7dcc`。此前本地产生的 `f07b9a52` 及其之前 12 个提交、8 个 worktree、`/tmp` 证据链、以及已安装工具链（GCC/JDK/Gradle/pwsh/native `.so`）全部丢失。
+- **残留搜索**：`/trae/shared`、`/workspace`、`/tmp`、`git stash`、`refs`、worktree 目录均无 `f07b9a52` 或丢失提交的 patch/bundle；`.git` 仅 2 个 root commit、无 dangling 对象。故只能按对话记录重建。
+- **重建分支**：`ls2/closeout-r2`（从 `827c7dcc` 建，不覆盖远端 `trae/…`，未 force）。重建提交：DA203/DA204 台账、`recordCount` 采纳 + 镜像夹 0 + 7 例、C11 建块行写切内核、E0 drain 空 poll 修复 + 生产形状 5/5 回归 + drain 上限、门禁与证据。
+- **历史形状损失**：快照 `827c7dcc` 本身是 squash root，且**已包含** W2 的 `FieldkeyTxn::abort` 修复与 0x35 键序代码（`engine.rs:1168-1193`、`tests/binary_indexed_key_ffi.rs`）。因此“把 W2 拆成 abort 独立提交 + 键序提交”在不制造回退-重放假提交、或不重写已发布 ref 的前提下**无法重建**；按“不硬凑”原则不做人工回退提交。语义与用例在快照中保留，此处登记为**历史形状损失**。
+- **影响**：重建版本与原版本不保证逐字节一致；语义、断言与门禁口径保持一致（重建后四元组见 §二）。
