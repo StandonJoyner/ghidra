@@ -269,7 +269,10 @@ mod memory {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
-    use super::{AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED};
+    use super::{
+        AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED,
+        GN_E_ILLEGAL_STATE,
+    };
     use crate::{set_err, GN_E_ILLEGAL_ARG};
 
     /// The flat engine has no node families: only long keys exist, so the ABI
@@ -623,6 +626,36 @@ mod memory {
     /// read, so it reserves nothing.
     pub(crate) fn alloc_key(table: u64) -> Result<i64, i32> {
         with_table(table, |data| Ok(next_key_after(data.max_key)))
+    }
+
+    /// Flat-engine copy of the persistent engine's atomic
+    /// peek-and-put (LS-4 A13 W2): the same per-table lock covers the key
+    /// choice, the absence check and the insert.
+    pub(crate) fn put_body_with_allocated_key(
+        table: u64,
+        body: &[u8],
+    ) -> Result<(i64, i32, bool), i32> {
+        bump_kernel_mod_count(table)?;
+        with_table(table, |data| {
+            if let Some(fixed) = data.fixed_length {
+                if body.len() != fixed as usize {
+                    return Err(illegal(
+                        "body length does not match the fixed-length schema",
+                    ));
+                }
+            }
+            let key = next_key_after(data.max_key);
+            if data.rows.contains_key(&key) {
+                set_err("record key already exists", GN_E_ILLEGAL_STATE);
+                return Err(GN_E_ILLEGAL_STATE);
+            }
+            let inserted = data.rows.insert(key, body.to_vec()).is_none();
+            if key > data.max_key {
+                data.max_key = key;
+            }
+            refresh_root_snapshot(data);
+            Ok((key, root_of(data), inserted))
+        })
     }
 
     /// Reset the mark to `i64::MIN` (LS-2 #10): the flat engine never binds a
