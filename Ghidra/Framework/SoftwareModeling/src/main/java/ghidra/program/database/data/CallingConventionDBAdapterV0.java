@@ -159,7 +159,18 @@ class CallingConventionDBAdapterV0 extends CallingConventionDBAdapter {
 
 		DBRecord record = V0_CALLING_CONVENTION_SCHEMA.createRecord(new ByteField(newId));
 		record.setString(V0_CALLING_CONVENTION_NAME_COL, name);
-		callingConventionTable.putRecord(record);
+		// LS-5c M2: the signature-cluster switch selects the kernel field-key
+		// writer for this byte-key table. A false result means the native writer
+		// is unavailable (switch off, no DLL or no native buffer manager), so the
+		// stock Java B+ tree takes the write; a failed kernel write throws and
+		// leaves the table untouched (Table.putRecordNativeFieldKey).
+		boolean writtenNatively =
+			DataTypeSignatureNativeRowSwitch.forSchema(callingConventionTable.getSchema()) ==
+				DataTypeSignatureNativeRowSwitch.Table.CALLING_CONVENTIONS &&
+				callingConventionTable.putRecordNativeFieldKey(record);
+		if (!writtenNatively) {
+			callingConventionTable.putRecord(record);
+		}
 
 		callingConventionIDToNameMap.put(newId, name);
 		callingConventionNameToIDMap.put(name, newId);

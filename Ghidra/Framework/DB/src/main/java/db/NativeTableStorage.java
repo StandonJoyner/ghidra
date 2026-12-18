@@ -442,6 +442,11 @@ final class NativeTableStorage implements TableStorage {
 	private long sessionHandle;
 	/** Data-path downcalls issued by this instance. */
 	private long calls;
+	/**
+	 * Successful kernel row writes issued by this instance (LS-5c M2 D1 activity
+	 * proof for the long-key signature-cluster tables).
+	 */
+	private long rowWrites;
 	private boolean closed;
 	/** Successful {@code gn_table_dispose} downcalls; test observation hook. */
 	private int disposeCount;
@@ -1478,8 +1483,20 @@ final class NativeTableStorage implements TableStorage {
 		check(lib, rc, "gn_table_put");
 		PutResult result = new PutResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 			scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0);
+		++rowWrites;
 		noteRecordCountDelta(result.inserted ? 1 : 0);
 		return result;
+	}
+
+	/**
+	 * Activity counter (LS-5c M2 D1): successful kernel row writes issued through
+	 * this storage. It proves the kernel row write is live for the long-key
+	 * signature-cluster tables, whose body codec stays Java (A2 ruling); it is not
+	 * a product API.
+	 * @return number of accepted puts
+	 */
+	long rowWrites() {
+		return rowWrites;
 	}
 
 	@Override

@@ -57,6 +57,15 @@ public class Table {
 	private TableStorage nativeStorage;
 
 	/**
+	 * LS-5c M2: kernel field-key writer of a fixed-key table (e.g.
+	 * {@code Calling Conventions}), or null when the last open attempt was
+	 * refused. Reopened whenever the table root moves, exactly like
+	 * {@link FieldIndexTable}'s writer. Closed with the native backend so no
+	 * handle outlives the buffer manager.
+	 */
+	private NativeFieldKeyTable nativeFieldKeyWriter;
+
+	/**
 	 * True once a backend selection was performed for the current table
 	 * generation. Prevents a re-selection on every routed operation when the Java
 	 * backend is in use.
@@ -211,6 +220,7 @@ public class Table {
 		TableStorage storage = nativeStorage;
 		nativeStorage = null;
 		storageSelected = false;
+		closeNativeFieldKeyWriter();
 		if (storage != null) {
 			storage.close();
 		}
@@ -230,6 +240,7 @@ public class Table {
 		storageSelected = true;
 		TableStorage storage = nativeStorage;
 		nativeStorage = null;
+		closeNativeFieldKeyWriter();
 		if (storage != null) {
 			storage.close();
 		}
@@ -391,6 +402,7 @@ public class Table {
 		TableStorage storage = nativeStorage;
 		nativeStorage = null;
 		storageSelected = true; // an invalid table must not select a backend again
+		closeNativeFieldKeyWriter();
 		if (storage != null) {
 			storage.close();
 		}
@@ -1465,6 +1477,103 @@ public class Table {
 				}
 
 			}
+	}
+
+	/**
+	 * LS-5c M2 (B1): store one record of a fixed-key table through the kernel
+	 * field-key writer. This is the only write seam of the signature-cluster
+	 * byte-key table ({@code Calling Conventions}); the caller decides when to
+	 * take it (the signature-cluster switch), so the default product path is
+	 * still {@link #putRecord(DBRecord)}.
+	 * <p>
+	 * The body is encoded before any state changes, so a refused encode or a
+	 * refused kernel write leaves the root id, the record count and the Java
+	 * mirror untouched (zero side effects). The kernel write is not a second
+	 * writer: it is the only write of this call, and the published root is
+	 * mirrored back into the master record so Java reads and a reopen see the
+	 * same tree.
+	 * <p>
+	 * Record-count bookkeeping matches the Java field-key path: an insert bumps
+	 * the count, a replacement does not. The maximum key is not tracked, exactly
+	 * like {@code putFieldKeyRecord} (C1: Java never tracked it for field-key
+	 * tables).
+	 * @param record record to store; schema must match this table
+	 * @return true when the kernel accepted the write; false when the native
+	 *         writer is unavailable (no DLL, no native buffer manager or a kernel
+	 *         refusal to open) and the caller must use {@link #putRecord(DBRecord)}
+	 * @throws IOException if the body can not be encoded or the kernel refuses the
+	 *             write
+	 */
+	public boolean putRecordNativeFieldKey(DBRecord record) throws IOException {
+		synchronized (db) {
+			db.checkTransaction();
+			if (schema.useLongKeyNodes()) {
+				throw new IllegalArgumentException(
+					"native field-key put requires a non-long-key table");
+			}
+			if (!schema.useFixedKeyNodes()) {
+				throw new IllegalArgumentException(
+					"native field-key put requires a fixed-size key");
+			}
+			if (isIndexed) {
+				throw new IllegalArgumentException(
+					"native field-key put does not maintain secondary indexes");
+			}
+			if (TraceSink.isEnabled()) {
+				trace("put", record);
+			}
+			// Validation and encoding happen before any write: a rejection here
+			// must leave the table exactly as it was.
+			byte[] body = DBRecordCodec.encode(schema, record);
+			byte[] keyBytes = record.getKeyField().getBinaryData();
+			NativeFieldKeyTable writer = nativeFieldKeyWriter();
+			if (writer == null) {
+				return false;
+			}
+			int newRoot = writer.put(keyBytes, body);
+			++modCount;
+			if (rootBufferId != newRoot) {
+				rootBufferId = newRoot;
+				tableRecord.setRootBufferId(rootBufferId);
+			}
+			if (writer.lastPutInserted()) {
+				++recordCount;
+				tableRecord.setRecordCount(recordCount);
+			}
+			return true;
+		}
+	}
+
+	/**
+	 * Kernel field-key writer for this table, reopened when the root moved (a
+	 * split publishes a new root, an undo or a Java write can move it back).
+	 * @return the writer, or null when the native path is unavailable
+	 */
+	private NativeFieldKeyTable nativeFieldKeyWriter() {
+		if (nativeFieldKeyWriter != null && nativeFieldKeyWriter.rootBufferId() == rootBufferId) {
+			return nativeFieldKeyWriter;
+		}
+		closeNativeFieldKeyWriter();
+		nativeFieldKeyWriter = NativeFieldKeyTable.open(db.getBufferMgr(), rootBufferId,
+			schema.getKeyFieldType().getFieldType(), schema.getVersion(),
+			schema.getEncodedFieldTypes());
+		return nativeFieldKeyWriter;
+	}
+
+	private void closeNativeFieldKeyWriter() {
+		if (nativeFieldKeyWriter != null) {
+			nativeFieldKeyWriter.close();
+			nativeFieldKeyWriter = null;
+		}
+	}
+
+	/**
+	 * Test hook (D1 activity proof): successful kernel field-key puts issued for
+	 * this table, or 0 when no writer was opened.
+	 * @return kernel row writes of the field-key table
+	 */
+	long nativeFieldKeyWriterPutsForTest() {
+		return nativeFieldKeyWriter == null ? 0 : nativeFieldKeyWriter.puts();
 	}
 
 	/**
