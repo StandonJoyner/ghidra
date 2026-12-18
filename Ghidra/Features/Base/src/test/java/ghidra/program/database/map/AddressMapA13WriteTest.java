@@ -44,7 +44,8 @@ import ghidra.util.exception.VersionException;
  * instead of calling the Java fallback a kernel result.
  * <p>
  * Covered here: dense {@code setEntries}, explicit-key {@code addBaseAddress},
- * non-empty-table refusal, duplicate-key refusal, over-long name and null name.
+ * non-empty-table refusal, duplicate-key refusal, over-long name, null name,
+ * and A12 undo/redo plus a fresh native open at the persisted master root.
  * The kernel-only {@code deleted = 2} refusal and the batch rollback are pinned
  * by the Rust tests ({@code ls4_a13_addr_*}); a Java {@code boolean} cannot
  * express {@code 2}, and the Java precheck rejects a non-empty table before the
@@ -122,6 +123,66 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 			"2|Deleted_ov_2|0|true"), nativeRows);
 	}
 
+	/**
+	 * A12 undo/redo: rows the kernel writes through {@code setEntries} must
+	 * disappear on undo, come back on redo, and still be there after the native
+	 * storage re-opens at the root the master record now names. The last step is
+	 * the root-persistence check: a write that ignores its {@code out_root} would
+	 * leave the master pointing at the pre-write root, so redo/reopen reads empty.
+	 */
+	@Test
+	public void setEntriesUndoRedoSurvivesReload() throws Exception {
+		try (Fixture fixture = new Fixture(true)) {
+			assumeNativeTable(fixture);
+			fixture.adapter.setEntries(entries());
+			assertEquals("the rows must be written", 3, fixture.table.getRecordCount());
+			fixture.commit();
+
+			assertTrue("undo must remove the kernel-written rows", fixture.handle.undo());
+			assertEquals("the record count must return to the pre-write value", 0,
+				fixture.table.getRecordCount());
+			assertTrue(rowsOf(fixture).isEmpty());
+
+			assertTrue("redo must restore the kernel-written rows", fixture.handle.redo());
+			assertEquals(3, fixture.table.getRecordCount());
+			assertEquals(setEntriesRows(), rowsOf(fixture));
+
+			fixture.reloadNativeStorage();
+			assertEquals("a fresh open at the persisted root must still see the rows", 3,
+				fixture.table.getRecordCount());
+			assertEquals(setEntriesRows(), rowsOf(fixture));
+		}
+	}
+
+	/**
+	 * A12 undo/redo for the {@code addBaseAddress} path: the appended rows are
+	 * undone and redone as one checkpoint, and a fresh native open still finds
+	 * them at the persisted root.
+	 */
+	@Test
+	public void addBaseAddressUndoRedoSurvivesReload() throws Exception {
+		try (Fixture fixture = new Fixture(true)) {
+			assumeNativeTable(fixture);
+			appendThree(fixture);
+			assertEquals("the rows must be written", 3, fixture.table.getRecordCount());
+			fixture.commit();
+
+			assertTrue("undo must remove the kernel-appended rows", fixture.handle.undo());
+			assertEquals("the record count must return to the pre-write value", 0,
+				fixture.table.getRecordCount());
+			assertTrue(rowsOf(fixture).isEmpty());
+
+			assertTrue("redo must restore the kernel-appended rows", fixture.handle.redo());
+			assertEquals(3, fixture.table.getRecordCount());
+			assertEquals(appendRows(), rowsOf(fixture));
+
+			fixture.reloadNativeStorage();
+			assertEquals("a fresh open at the persisted root must still see the rows", 3,
+				fixture.table.getRecordCount());
+			assertEquals(appendRows(), rowsOf(fixture));
+		}
+	}
+
 	@Test
 	public void kernelRefusalsMapToTheJavaExceptions() throws Exception {
 		try (Fixture fixture = new Fixture(true)) {
@@ -169,6 +230,14 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 			new AddressMapDBAdapter.AddressMapEntry(2, "Deleted_ov_2", 0, true));
 	}
 
+	private static List<String> setEntriesRows() {
+		return List.of("0|ram|0|false", "1|ov_1|2|false", "2|Deleted_ov_2|0|true");
+	}
+
+	private static List<String> appendRows() {
+		return List.of("0|ram|0|false", "1|ram|1|false", "2|ov_1|32|false");
+	}
+
 	private static List<String> rowsOf(Fixture fixture) throws IOException {
 		List<String> rows = new ArrayList<>();
 		RecordIterator it = fixture.table.iterator();
@@ -207,12 +276,33 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 				throws IOException, VersionException {
 			System.setProperty(A13_SWITCH, Boolean.toString(nativeWriteOn));
 			handle = new DBHandle(BUFFER_SIZE, CACHE_SIZE);
-			transaction = handle.startTransaction();
+			// Create the table in its own checkpoint: undo must revert the rows,
+			// not the table itself.
+			long setup = handle.startTransaction();
 			AddressSpace ram = new GenericAddressSpace(DEVICE_NAME, 64, AddressSpace.TYPE_RAM, 0);
 			AddressFactory factory = new DefaultAddressFactory(new AddressSpace[] { ram });
 			space = factory.getDefaultAddressSpace();
 			adapter = new AddressMapDBAdapterV1(handle, factory, true);
 			table = handle.getTable(AddressMapDBAdapter.TABLE_NAME);
+			handle.endTransaction(setup, true);
+			transaction = handle.startTransaction();
+		}
+
+		/** Commit the write checkpoint so the test can undo it. */
+		void commit() throws IOException {
+			if (handle.isTransactionActive()) {
+				handle.endTransaction(transaction, true);
+			}
+		}
+
+		/**
+		 * Close the native storage so the next read re-opens at
+		 * {@code rootBufferId}, the root the master record persisted.
+		 */
+		void reloadNativeStorage() throws Exception {
+			Method method = Table.class.getDeclaredMethod("resetNativeStorage");
+			method.setAccessible(true);
+			method.invoke(table);
 		}
 
 		long nativeProjectionHandle() throws Exception {
@@ -223,7 +313,7 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 
 		@Override
 		public void close() throws IOException {
-			handle.endTransaction(transaction, true);
+			commit();
 			handle.close();
 		}
 	}

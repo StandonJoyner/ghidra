@@ -67,12 +67,13 @@ jobs:
         run: >-
           ./gradlew :Base:test
           --tests '*AddressMapBaseAddressCacheTest'
+          --tests '*AddressMapA13WriteTest'
           --tests '*FileBytesA13CreateTest'
           -I docs/programdb/tools/native-mem.init.gradle
           -I docs/programdb/tools/native-table-module.init.gradle
           --console=plain
 
-      - name: Assert 13 tests with zero failures, errors and skips
+      - name: Assert 18 tests with zero failures, errors and skips
         shell: bash
         run: |
           set -euo pipefail
@@ -81,7 +82,8 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          expected = 13  # 6 @Test in AddressMapBaseAddressCacheTest + 7 @Test in FileBytesA13CreateTest
+          expected = 18  # 6 in AddressMapBaseAddressCacheTest + 7 in FileBytesA13CreateTest
+          # + 5 in AddressMapA13WriteTest (3 row/differential + 2 undo/redo)
           totals = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
           files = glob.glob('Ghidra/Features/Base/build/test-results/test/*.xml')
           if not files:
