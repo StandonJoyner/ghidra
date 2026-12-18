@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 
 import db.*;
+import db.buffers.BufferMgr;
 import db.buffers.LocalBufferFile;
 import generic.test.AbstractGenericTest;
 import ghidra.util.task.TaskMonitor;
@@ -315,8 +316,12 @@ public class SignatureClusterProductWiringDiffTest extends AbstractGenericTest {
 		try (Switches ignored = new Switches(true)) {
 			DBHandle db = new DBHandle(256, 4 * 1024 * 1024);
 			try {
+				// DBHandle.getBufferMgr is package-private in db, so this package reaches it
+				// the way M1c does (SignatureClusterRecordDiffTest:261-262).
+				Method getBufferMgr = findMethod(DBHandle.class, "getBufferMgr");
+				BufferMgr bmgr = (BufferMgr) invokeMethod(getBufferMgr, db);
 				assumeTrue("native BufferMgr unavailable (switch off, DLL or build-id missing)",
-					db.getBufferMgr() != null && db.getBufferMgr().getNativeHandle() != 0);
+					bmgr != null && bmgr.getNativeHandle() != 0);
 			}
 			finally {
 				db.close();
