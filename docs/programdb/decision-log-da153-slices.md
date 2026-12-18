@@ -1048,3 +1048,37 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - **Java 侧未本地编译**：以 CI 为证据。
 - C11 12 参改造仍暂缓（同 DA208）。
 - `gn_mem_sources` 未来字段只能追加；旧内核按 `size` 忽略尾部。
+
+## DA210 遗留登记：模板治理/脏分支/W3b/A12/CI 现状（2026-12-18）
+
+### 一、事实
+
+- **模板治理**：`proxygen` 生成的 3 个 proxy 壳（`MemoryBlockDB`、`MemoryMapDBAdapterV3`、`MemoryMapDB`）头部无许可头。本次以 `Ghidra/Framework/SoftwareModeling/certification.manifest` 的回退通道解决 `:SoftwareModeling:ip`（任务口径 9 行；当前 manifest 相关入口见 `:32-39`），**不在本批改生成物**。
+- **生成物自带许可头的代价**：需另开单改模板并重生成；注意产品副本的 `plan`/`typemap` 与入库输入不一致，直接按产品副本重生成会产生额外漂移。
+- **脏分支**：远端 `fix/db-ip-headers` 的 `e177df38` 误把 `t2-dbip/t2-dbip.patch` 与 bundle 提交进仓库；master `ea445c2b` 未包含（`git ls-tree -r ea445c2b | grep t2-dbip` 无命中）。清理该分支需要 force，未执行，等明确授权。
+- **W3b**：A13 删除下沉未启动。W3a 已判 `FileBytesAdapterV0.deleteFileBytes` 只 `invalidate`，不调用 `DBBuffer.delete()`/`BufferMgr.releaseBuffer()`，original/layered 两条链的 `DataBuffer` 不回收（`FileBytesAdapterV0.java:148-157`）。
+- **A12**：`shell32` 逐字节对拍未就绪，缺按 L2 pair 重生成的基线库与语料；未开始。
+- **CI 现状**：master `ea445c2b` 的 `Build Ghidra` 首次全绿（run `50269313732`，`BUILD SUCCESSFUL in 7m 27s`）；`thin-shell-gate` `cargo test 662 passed / 0 failed`、Ratchet `new=0 grown=0 stale=0 unexempted=928 baseline=573`；`mem-regression` `151/0/0/0`。
+
+### 二、裁定
+
+- **模板**：本批接受 manifest 回退，不改生成物；生成物自带许可头另开单，先解决 plan/typemap 输入一致性再重生成。
+- **脏分支**：不清洗、不 force；master 不受影响，等待用户明确授权后再处理。
+- **W3b**：暂不启动；“删除不释放”是否可接受、是否在该前提下下沉，待拍板。
+- **A12**：暂不排期，等基线库与语料就绪。
+- **CI**：以上读数作为 master 健康基线，后续 ABI/文档改动以此为对照。
+
+### 三、证据
+
+- 模板/许可：`Ghidra/Framework/SoftwareModeling/certification.manifest:32-39`；生成物无许可头为本次 `:SoftwareModeling:ip` 的直接原因。
+- 脏分支：`git ls-remote origin refs/heads/fix/db-ip-headers` → `e177df38a7eb391b3fe9764c6b1e9d731e659eb4`；master 无 `t2-dbip/`。
+- W3a：`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesAdapterV0.java:148-157`。
+- CI：`Build Ghidra` run `50269313732`；`thin-shell-gate` 与 `mem-regression` 读数为同一 master `ea445c2b`。
+
+### 四、残余
+
+- 模板改造单未开；生成物仍无许可头，依赖 manifest 回退。
+- `fix/db-ip-headers` 仍含误提交的 patch/bundle；未 force 清理。
+- W3b 未启动；删除路径仍走 Java，buffer 不释放。
+- A12 未开始；缺基线库/语料。
+- 本条目只登记现状，不改变 DA207/DA208/DA209 的既有裁定。
