@@ -201,12 +201,13 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 			assertEquals("one original layer for this size", 1, buffers);
 			assertEquals("layered slots are per buffer, not per byte", buffers, layered);
 
-			int dataBuffers = (int) (buffers + layered);
+			int dataNodes = allocatedDataNodes(nativeProgram, 0);
+			int chains = (int) (buffers + layered);
 			int allocated = allocatedAfter - allocatedBefore;
 			int freed = freeAfter - freeBefore;
 			Msg.info(this, "A03 buffer delta (size=" + FILE_SIZE + "): allocated=" + allocated +
-				" free=" + freed + " dataBuffers=" + dataBuffers);
-			assertAllocationDelta("single create", dataBuffers, allocated, freed);
+				" free=" + freed + " dataNodes=" + dataNodes + " chains=" + chains);
+			assertAllocationDelta("single create", dataNodes, chains, allocated, freed);
 		}
 		finally {
 			nativeProgram.endTransaction(tx, true);
@@ -214,9 +215,11 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A03: a 256x byte increase must not multiply the allocation delta. The
-	 * layer count is what drives it, and with the default max buffer size both
-	 * files are a single layer.
+	 * A03: a 256x byte increase must not multiply the allocation delta. What
+	 * drives it is the physical DataBuffer count: one layer is a single
+	 * {@code DBBuffer} chained across several 16 KiB data nodes, so the
+	 * expectation comes from {@link DBBuffer#countAllocatedDataNodes()}, never
+	 * from the layer count.
 	 */
 	@Test
 	public void bufferAllocationScalesWithBuffersNotFileSize() throws Exception {
@@ -233,11 +236,12 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 			String afterSmall = NativeWriteCounters.summary();
 			int allocatedAfterSmall = mgr.getAllocatedBufferCount();
 			int freeAfterSmall = mgr.getFreeBufferCount();
+			int smallNodes = allocatedDataNodes(nativeProgram, 0);
 
 			int smallBuffers = (int) delta(beforeSmall, afterSmall, "fileBytesBuffers");
 			int smallLayered = (int) delta(beforeSmall, afterSmall, "fileBytesLayered");
 			assertEquals("small: one layered buffer per original", smallBuffers, smallLayered);
-			int smallData = smallBuffers + smallLayered;
+			int smallChains = smallBuffers + smallLayered;
 			int smallAllocated = allocatedAfterSmall - allocatedBeforeSmall;
 			int smallFreed = freeAfterSmall - freeBeforeSmall;
 
@@ -248,24 +252,27 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 			String afterLarge = NativeWriteCounters.summary();
 			int allocatedAfterLarge = mgr.getAllocatedBufferCount();
 			int freeAfterLarge = mgr.getFreeBufferCount();
+			int largeNodes = allocatedDataNodes(nativeProgram, 1);
 
 			int largeBuffers = (int) delta(beforeLarge, afterLarge, "fileBytesBuffers");
 			int largeLayered = (int) delta(beforeLarge, afterLarge, "fileBytesLayered");
 			assertEquals("large: one layered buffer per original", largeBuffers, largeLayered);
-			int largeData = largeBuffers + largeLayered;
+			int largeChains = largeBuffers + largeLayered;
 			int largeAllocated = allocatedAfterLarge - allocatedBeforeLarge;
 			int largeFreed = freeAfterLarge - freeBeforeLarge;
 
 			Msg.info(this, "A03 allocation scaling: small(" + smallSize + "B) allocated=" +
-				smallAllocated + " free=" + smallFreed + " data=" + smallData + "; large(" +
-				largeSize + "B) allocated=" + largeAllocated + " free=" + largeFreed +
-				" data=" + largeData + "; byteRatio=" + (largeSize / smallSize) + "x");
-			assertAllocationDelta("small", smallData, smallAllocated, smallFreed);
-			assertAllocationDelta("large", largeData, largeAllocated, largeFreed);
-			assertTrue("allocation must follow buffers, not bytes: small=" + smallAllocated +
-				" (data " + smallData + "), large=" + largeAllocated + " (data " + largeData +
-				")", largeAllocated - smallAllocated <= (largeData - smallData) +
-					TABLE_BUFFER_SLACK);
+				smallAllocated + " free=" + smallFreed + " dataNodes=" + smallNodes +
+				" chains=" + smallChains + "; large(" + largeSize + "B) allocated=" +
+				largeAllocated + " free=" + largeFreed + " dataNodes=" + largeNodes +
+				" chains=" + largeChains + "; byteRatio=" + (largeSize / smallSize) + "x");
+			assertAllocationDelta("small", smallNodes, smallChains, smallAllocated, smallFreed);
+			assertAllocationDelta("large", largeNodes, largeChains, largeAllocated, largeFreed);
+			assertTrue("allocation must follow data nodes, not bytes: small=" + smallAllocated +
+				" (nodes " + smallNodes + ", chains " + smallChains + "), large=" +
+				largeAllocated + " (nodes " + largeNodes + ", chains " + largeChains + ")",
+				largeAllocated - smallAllocated <= (largeNodes - smallNodes) +
+					(largeChains - smallChains) + TABLE_BUFFER_SLACK);
 		}
 		finally {
 			nativeProgram.endTransaction(tx, true);
@@ -386,21 +393,44 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * A create may add the data buffers plus a constant number of row-storage
-	 * buffers, no more. Free indexes only shrink - each allocation either pops a
-	 * free index or grows the index count - so the free delta is in
+	 * A create allocates at least the physical data nodes of its chains. On top
+	 * of them it may add one index node per chain (an index page holds thousands
+	 * of ids, so at most one at these sizes) plus the constant row-storage
+	 * buffers. Free indexes only shrink - each allocation either pops a free
+	 * index or grows the index count - so the free delta is in
 	 * {@code [-allocated, 0]}.
 	 */
-	private static void assertAllocationDelta(String label, int dataBuffers, int allocated,
-			int freed) {
-		assertTrue(label + ": must allocate at least its data buffers, got " + allocated +
-			" for " + dataBuffers, allocated >= dataBuffers);
+	private static void assertAllocationDelta(String label, int dataNodes, int chains,
+			int allocated, int freed) {
+		assertTrue(label + ": must allocate at least its data nodes, got " + allocated +
+			" for " + dataNodes, allocated >= dataNodes);
 		assertTrue(label + ": allocation must stay O(buffers), got " + allocated + " for " +
-			dataBuffers, allocated <= dataBuffers + TABLE_BUFFER_SLACK);
+			dataNodes + " data nodes and " + chains + " chains",
+			allocated <= dataNodes + chains + TABLE_BUFFER_SLACK);
 		assertTrue(label + ": allocating can not grow the free list, got " + freed,
 			freed <= 0);
 		assertTrue(label + ": free delta can not exceed the allocations, got " + freed +
 			" for " + allocated, freed >= -allocated);
+	}
+
+	/**
+	 * Physical data nodes actually allocated for the row's original and layered
+	 * chains. {@code FileBytesAdapterV0} stores one {@code DBBuffer} per layer,
+	 * but a {@code DBBuffer} chains several data nodes, so a 64 KiB layer spans
+	 * several nodes, not one.
+	 */
+	private static int allocatedDataNodes(ProgramDB program, long key) throws Exception {
+		DBRecord record = row(program, key);
+		DBHandle handle = (DBHandle) getInstanceField("dbHandle", program.getMemory());
+		int nodes = 0;
+		for (int column : new int[] { FileBytesAdapter.BUF_IDS_COL,
+			FileBytesAdapter.LAYERED_BUF_IDS_COL }) {
+			BinaryField field = (BinaryField) record.getFieldValue(column);
+			for (int id : new BinaryCodedField(field).getIntArray()) {
+				nodes += handle.getBuffer(id).countAllocatedDataNodes();
+			}
+		}
+		return nodes;
 	}
 
 	private static DBRecord row(ProgramDB program, long key) throws Exception {
