@@ -3122,8 +3122,18 @@ pub(crate) fn put_body_with_allocated_key(
             key,
             body.len() as i32,
         );
+        let old_root = engine.root;
         let (root, inserted) = put_body_observed_in(engine, key, body, &mut |_| Ok(()))?;
         note_key_used(engine, key)?;
+        // A13 creates have no out_root (unlike `gn_table_put`, whose caller
+        // writes it into the Java master mirror, `db/Table.java:1502-1505`).
+        // Persist the root the write produced, or undo resets the engine root
+        // to -1 and redo has nothing to restore it from.
+        if root != old_root {
+            if let Some((master_root, table_num)) = engine.master {
+                persist_master_root(engine, master_root, table_num, root)?;
+            }
+        }
         Ok((key, root, inserted))
     })
 }
@@ -3291,6 +3301,34 @@ fn persist_max_key(
     Ok(())
 }
 
+/// Rewrite the master record's root column in place, the column Java writes
+/// from `gn_table_put`'s `out_root` (`db/Table.java:1502-1505`). A13's
+/// kernel-side create has no out_root, so without this the master keeps naming
+/// the old root: undo resets the engine root to -1 (the leaf was freed) and
+/// redo cannot recover it, and a reopen would start from the stale root.
+fn persist_master_root(
+    engine: &Engine,
+    master_root: i32,
+    table_num: i64,
+    root: i32,
+) -> Result<(), i32> {
+    let mut master = master_engine(engine, master_root);
+    let mut body = lookup_body(&mut master, table_num)?
+        .ok_or_else(|| illegal("no master record for this table number"))?;
+    if !patch_root(&mut body, root) {
+        return Err(illegal(
+            "master record body is not a v1 table record (no root column)",
+        ));
+    }
+    let (new_root, _inserted) =
+        put_body_observed_in(&mut master, table_num, &body, &mut |_| Ok(()))?;
+    if new_root != master_root {
+        // Same rule as the max-key rewrite: a replace never moves the root.
+        return Err(internal("master record rewrite moved the master root"));
+    }
+    Ok(())
+}
+
 /// Offset of the `MaxKey` column inside an encoded master-record body, or `None`
 /// when the body does not carry the nine columns this engine knows.
 ///
@@ -3340,6 +3378,26 @@ fn patch_max_key(body: &mut [u8], max_key: i64) -> bool {
     match max_key_offset(body) {
         Some(at) => {
             body[at..at + 8].copy_from_slice(&max_key.to_be_bytes());
+            true
+        }
+        None => false,
+    }
+}
+
+/// Offset of the `Root` column (`TableRecord.ROOT_COLUMN=2`) inside an encoded
+/// master-record body: right after the name and the 4-byte schema version, the
+/// same `be32` slot `max_key_offset` skips on its way to the max key.
+fn root_offset(body: &[u8]) -> Option<usize> {
+    let at = sized_end(body, 0)?; // name
+    let at = at.checked_add(4)?; // version
+    (at + 4 <= body.len()).then_some(at)
+}
+
+/// Write `root` into column 2; the body length is unchanged.
+fn patch_root(body: &mut [u8], root: i32) -> bool {
+    match root_offset(body) {
+        Some(at) => {
+            body[at..at + 4].copy_from_slice(&root.to_be_bytes());
             true
         }
         None => false,

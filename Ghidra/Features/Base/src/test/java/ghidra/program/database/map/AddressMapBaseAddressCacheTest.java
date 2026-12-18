@@ -146,6 +146,67 @@ public class AddressMapBaseAddressCacheTest extends AbstractGenericTest {
 	}
 
 	/**
+	 * A14 case 1 + 2: two adapters on the same {@link DBHandle} - the field
+	 * {@code adapter} was built with {@code create=true} by {@link #setUp()}, the
+	 * second one with {@code create=false}. A base appended through the first must
+	 * be visible to the second because its {@code addresses.length} no longer
+	 * matches the table record count, so the next non-forced call re-reads.
+	 */
+	@Test
+	public void aSecondAdapterSeesABaseAddedThroughTheFirst() throws Exception {
+		AddressMapDBAdapter reader = new AddressMapDBAdapterV1(handle, addressFactory(), false);
+		assertEquals("both adapters start from the same empty table", 0,
+			adapter.getBaseAddresses(false).length);
+		assertEquals(0, reader.getBaseAddresses(false).length);
+
+		long base = 4L << AddressMapDB.ADDR_OFFSET_SIZE;
+		adapter.addBaseAddress(space.getAddressInThisSpaceOnly(base), base);
+		assertEquals("the appended row must be in the table at once", 1,
+			table.getRecordCount());
+
+		Address[] seen = reader.getBaseAddresses(false);
+		assertEquals("count moved from 0 to 1, so the second adapter re-read", 1, seen.length);
+		assertEquals("the second adapter must see the base the first appended",
+			space.getAddressInThisSpaceOnly(base), seen[0]);
+
+		long secondBase = 9L << AddressMapDB.ADDR_OFFSET_SIZE;
+		adapter.addBaseAddress(space.getAddressInThisSpaceOnly(secondBase), secondBase);
+		assertEquals(2, reader.getBaseAddresses(false).length);
+		assertEquals(space.getAddressInThisSpaceOnly(secondBase),
+			reader.getBaseAddresses(false)[1]);
+	}
+
+	/**
+	 * A14 case 3: an in-place edit keeps the record count, so a second adapter's
+	 * cache must survive it exactly like the first adapter's cache does in
+	 * {@link #anInPlaceEditIsNotPickedUpWithoutForceRead()}; only {@code forceRead}
+	 * sees the new payload.
+	 */
+	@Test
+	public void anInPlaceEditIsNotSeenByASecondAdapter() throws Exception {
+		putEntry(0, 0);
+		AddressMapDBAdapter reader = new AddressMapDBAdapterV1(handle, addressFactory(), false);
+		Address[] initial = reader.getBaseAddresses(false);
+		assertEquals(1, initial.length);
+		assertEquals(space.getAddressInThisSpaceOnly(0), initial[0]);
+
+		// Same record count, different payload.
+		putEntry(0, 9);
+		assertEquals("an in-place edit must not change the record count", 1,
+			table.getRecordCount());
+
+		Address[] cached = reader.getBaseAddresses(false);
+		assertEquals("same count, so the second adapter keeps its cache", 1, cached.length);
+		assertEquals("the cache must still hold the old base",
+			space.getAddressInThisSpaceOnly(0), cached[0]);
+
+		Address[] forced = reader.getBaseAddresses(true);
+		assertEquals(1, forced.length);
+		assertEquals("forceRead must pick up the edit",
+			space.getAddressInThisSpaceOnly(9L << AddressMapDB.ADDR_OFFSET_SIZE), forced[0]);
+	}
+
+	/**
 	 * Guard against silently testing the Java fallback and calling it a kernel result: both
 	 * the buffer manager and the table backend must be native in a run that claims to cover
 	 * the kernel.
@@ -161,6 +222,11 @@ public class AddressMapBaseAddressCacheTest extends AbstractGenericTest {
 	private long nativeHandle() {
 		BufferMgr mgr = (BufferMgr) getInstanceField("bufferMgr", handle);
 		return mgr.getNativeHandle();
+	}
+
+	/** A factory over the fixture's 64-bit space, for adapters built inside a test. */
+	private AddressFactory addressFactory() {
+		return new DefaultAddressFactory(new AddressSpace[] { space });
 	}
 
 	/** {@code Table.nativeProjectionHandle()} - the kernel table handle, 0 for the Java backend. */

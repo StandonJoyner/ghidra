@@ -1,0 +1,96 @@
+# TEMPORARY diagnostic workflow: run the two W4 Java test classes and assert real JUnit totals.
+# This file is disposable and should be deleted once the W4 A14/A03 verification is complete.
+# It intentionally mirrors the environment steps of the "mem-regression" job in
+# .github/workflows/thin-shell-gate.yml; do not treat it as a product gate.
+name: base-tests
+
+on:
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  base-tests:
+    name: base-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the Rust native kernel
+        working-directory: native/ghidra-native
+        run: CARGO_TARGET_DIR=build/rust-target cargo build --release
+
+      # The LS-1 native-mem init script resolves the module copy at this path (see
+      # docs/programdb/tools/native-mem.init.gradle); stage the freshly built cdylib there.
+      - name: Stage native module copy (LS-1 harness path)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Ghidra/Framework/DB/build/os/win_x86_64
+          ln -sf "$PWD/native/ghidra-native/build/rust-target/release/libghidra_native.so" \
+            Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll
+
+      - name: Fetch dependencies
+        run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      # javacc is a :Base build-configuration dependency used by :Base:buildCPPParser, so it is
+      # resolved only when :Base is actually compiled; fetchDependencies alone does not cache it.
+      # Compile online first to populate the Gradle cache and surface Java errors early.
+      - name: Compile Base test sources online (resolve javacc)
+        run: >-
+          ./gradlew :Base:compileTestJava
+          -I docs/programdb/tools/native-mem.init.gradle
+          -I docs/programdb/tools/native-table-module.init.gradle
+          --console=plain
+
+      # The jacoco agent is resolved only by the :Base:test task's jacocoAgent configuration;
+      # the compile warm-up does not cache it, so this step must run online. Test filters and
+      # both init scripts are unchanged.
+      - name: Run W4 Base tests
+        run: >-
+          ./gradlew :Base:test
+          --tests '*AddressMapBaseAddressCacheTest'
+          --tests '*FileBytesA13CreateTest'
+          -I docs/programdb/tools/native-mem.init.gradle
+          -I docs/programdb/tools/native-table-module.init.gradle
+          --console=plain
+
+      - name: Assert 13 tests with zero failures, errors and skips
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          expected = 13  # 6 @Test in AddressMapBaseAddressCacheTest + 7 @Test in FileBytesA13CreateTest
+          totals = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
+          files = glob.glob('Ghidra/Features/Base/build/test-results/test/*.xml')
+          if not files:
+              sys.exit('no JUnit XML reports found; the Base tests did not run')
+          for path in files:
+              root = ET.parse(path).getroot()
+              for key in totals:
+                  totals[key] += int(root.get(key, 0))
+          print('base-tests totals:', totals, 'classes:', len(files))
+          if totals != {'tests': expected, 'failures': 0, 'errors': 0, 'skipped': 0}:
+              sys.exit('expected %d/0/0/0, got %r' % (expected, totals))
+          PY
