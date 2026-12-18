@@ -26,6 +26,7 @@
 //!   C5a, append-only).
 
 pub mod address_map;
+pub mod addr_map_write;
 pub mod bfile;
 pub mod bmgr;
 pub mod btree;

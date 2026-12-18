@@ -36,6 +36,9 @@ class AddressMapDBAdapterV1 extends AddressMapDBAdapter {
 	final int SEGMENT_COL = 1;
 	final int DELETED_COL = 2;
 
+	/** LS-4 A13 (DA179) W1: write the rows through the native kernel. */
+	private static final String NATIVE_WRITE_PROP = "ghidra.db.nativeA13Write.enabled";
+
 	private Table table;
 	private AddressFactory factory;
 	private Address[] addresses;
@@ -122,6 +125,11 @@ class AddressMapDBAdapterV1 extends AddressMapDBAdapter {
 		if (table.getRecordCount() != 0) {
 			throw new IllegalStateException();
 		}
+		if (Boolean.getBoolean(NATIVE_WRITE_PROP)) {
+			setEntriesThroughKernel(entries);
+			readAddresses();
+			return;
+		}
 		for (AddressMapEntry entry : entries) {
 			if (entry.index != table.getRecordCount()) {
 				throw new IllegalArgumentException("Bad map entry");
@@ -136,15 +144,56 @@ class AddressMapDBAdapterV1 extends AddressMapDBAdapter {
 	}
 
 	/**
+	 * LS-4 A13 W1: the same dense-entry write through
+	 * {@code gn_addr_map_put_entries}. The index rule of the Java loop
+	 * ({@code entry.index == table.getRecordCount()}, i.e. the position) is
+	 * checked here; the kernel owns the row body, the {@code 0..N-1} keys and
+	 * the rollback of a failed batch.
+	 * @param entries the entries in index order
+	 * @throws IOException if the kernel write fails
+	 */
+	private void setEntriesThroughKernel(List<AddressMapEntry> entries) throws IOException {
+		String[] names = new String[entries.size()];
+		int[] segments = new int[entries.size()];
+		boolean[] deleted = new boolean[entries.size()];
+		for (int index = 0; index < entries.size(); index++) {
+			AddressMapEntry entry = entries.get(index);
+			if (entry.index != index) {
+				throw new IllegalArgumentException("Bad map entry");
+			}
+			names[index] = entry.name;
+			segments[index] = entry.segment;
+			deleted[index] = entry.deleted;
+		}
+		NativeA13Write.get().putEntries(table, names, segments, deleted);
+	}
+
+	/**
 	 * @see ghidra.program.database.map.AddressMapDBAdapter#addBaseAddress(ghidra.program.model.address.Address, long)
 	 */
 	@Override
 	Address[] addBaseAddress(Address addr, long normalizedOffset) {
 
-		DBRecord rec = SCHEMA.createRecord(addresses.length);
 		AddressSpace space = addr.getAddressSpace();
-		rec.setString(SPACE_NAME_COL, space.getName());
 		int segment = (int) (normalizedOffset >> AddressMapDB.ADDR_OFFSET_SIZE);
+		if (Boolean.getBoolean(NATIVE_WRITE_PROP)) {
+			try {
+				NativeA13Write.get().appendEntry(table, addresses.length, space.getName(), segment,
+					false);
+			}
+			catch (IOException e) {
+				return addresses;
+			}
+			Address[] newAddrs = new Address[addresses.length + 1];
+			System.arraycopy(addresses, 0, newAddrs, 0, addresses.length);
+			newAddrs[addresses.length] = space.getAddressInThisSpaceOnly(
+				normalizedOffset & ~AddressMapDB.ADDR_OFFSET_MASK);
+			addresses = newAddrs;
+			return addresses;
+		}
+
+		DBRecord rec = SCHEMA.createRecord(addresses.length);
+		rec.setString(SPACE_NAME_COL, space.getName());
 		rec.setIntValue(SEGMENT_COL, segment);
 		rec.setBooleanValue(DELETED_COL, false);
 		try {
