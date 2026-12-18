@@ -211,6 +211,24 @@ public class Table {
 	}
 
 	/**
+	 * Release the kernel handles cached by this table's secondary indexes.
+	 * <p>
+	 * R3 fix (option A): undo/redo reset the native tree root of a table and
+	 * {@code gn_bmgr_redo} never restores it, so an index handle cached on the
+	 * old root id can survive a reload with the same root id and silently return
+	 * zero rows. Secondary indexes are not {@link Table}s, so the reload walk
+	 * cannot reach them; every native-storage reset path releases them here.
+	 */
+	private void releaseNativeIndexHandles() {
+		for (int column : secondaryIndexes.getKeys()) {
+			IndexTable indexTable = secondaryIndexes.get(column);
+			if (indexTable != null) {
+				indexTable.releaseNativeHandles();
+			}
+		}
+	}
+
+	/**
 	 * Close the native storage and force a fresh selection on the next operation.
 	 * Called by {@link DBHandle#reloadTables()} for every surviving table, because
 	 * a reload replaces the root buffer ids and may replace the native buffer
@@ -221,6 +239,7 @@ public class Table {
 		nativeStorage = null;
 		storageSelected = false;
 		closeNativeFieldKeyWriter();
+		releaseNativeIndexHandles();
 		if (storage != null) {
 			storage.close();
 		}
@@ -241,6 +260,7 @@ public class Table {
 		TableStorage storage = nativeStorage;
 		nativeStorage = null;
 		closeNativeFieldKeyWriter();
+		releaseNativeIndexHandles();
 		if (storage != null) {
 			storage.close();
 		}
@@ -403,6 +423,7 @@ public class Table {
 		nativeStorage = null;
 		storageSelected = true; // an invalid table must not select a backend again
 		closeNativeFieldKeyWriter();
+		releaseNativeIndexHandles();
 		if (storage != null) {
 			storage.close();
 		}

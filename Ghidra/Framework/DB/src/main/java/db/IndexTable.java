@@ -170,6 +170,21 @@ abstract class IndexTable {
 	}
 
 	/**
+	 * Release any kernel handles cached over this index's backing table.
+	 * <p>
+	 * Called by {@link Table} whenever the primary table's native storage is
+	 * reset or closed (undo/redo reload, invalidation, DBHandle close), so a
+	 * cached handle can never outlive the root it was opened on. A handle keyed
+	 * on the backing root is not enough by itself: undo/redo may restore the
+	 * same root id while the kernel table handle still points at a root that the
+	 * undo released. Index implementations without kernel handles need do
+	 * nothing.
+	 */
+	void releaseNativeHandles() {
+		// no cached kernel handles in the Java index
+	}
+
+	/**
 	 * Find all primary keys which correspond to the specified indexed field
 	 * value.
 	 * @param indexValue the field value to search for.
