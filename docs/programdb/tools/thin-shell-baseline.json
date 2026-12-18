@@ -3,8 +3,8 @@
   "unit": "LS-1 C9/M5",
   "generatedAt": "2026-12-18",
   "sourceCommand": "pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -RefreshBaseline",
-  "note": "M5 基线重生成：owner=LS-2 收口重建（沙箱回滚后）；reason=重建 C11 建块行写切内核与 E0 drain 修复后新增的壳侧编组面：NativeMemoryView.addBlockNative(R7 x4)；MemoryMapDBAdapterV3Base 的 bindNativeSources/createBlockRowsThroughKernel(R1/R2)/field:lastCreateWentThroughKernel(R5)/field:ADDRESS_MAP_TABLE_NAME(R4)；MemoryMapDBBase.fireBlockAddedAfterCreate(R1)；NativeEventDispatcher 的 kind11 handler(R3 x2)、resolveMaxDrainBatches(R1)、queuedEventCount(R1/R3) 与构造器注册(grown 5→6)；createInitializedBlock R2 由 2 增至 3（内核分支）。均为同包/包内成员，无 public/protected 新增、不进 manifest/ABI。；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数；生成物（docs/programdb/proxy/generated）由 -Mode Generated 零容忍扫描，不入基线。",
-  "entryCount": 572,
+  "note": "M5 基线重生成：owner=LS-2 收口重建（沙箱回滚后）；reason=重建 C11 建块行写切内核与 E0 drain 修复后新增的壳侧编组面：NativeMemoryView.addBlockNative(R7 x4)；MemoryMapDBAdapterV3Base 的 bindNativeSources/createBlockRowsThroughKernel(R1/R2)/field:lastCreateWentThroughKernel(R5)/field:ADDRESS_MAP_TABLE_NAME(R4)；MemoryMapDBBase.fireBlockAddedAfterCreate(R1)；NativeEventDispatcher 的 kind11 handler(R3 x2)、resolveMaxDrainBatches(R1)、queuedEventCount(R1/R3) 与构造器注册(grown 5→6)；createInitializedBlock R2 由 2 增至 3（内核分支）。均为同包/包内成员，无 public/protected 新增、不进 manifest/ABI。；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数；生成物（docs/programdb/proxy/generated）由 -Mode Generated 零容忍扫描，不入基线。；2026-12-18 LS-4 A13 W2 追加 FileBytesAdapterV0.createFileBytes R1×1，entryCount 572→573（owner=LS-4 A13 W2；reason=A13 写路径壳侧开关守卫；理由与复跑见 docs/programdb/evidence/rust-core/m5/CONTRACT.md「LS-4 A13 基线刷新」）。",
+  "entryCount": 573,
   "entries": [
     {
       "file": "AddressSourceInfo.java",
@@ -589,6 +589,14 @@
       "count": 3,
       "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
       "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "createFileBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随写路径下沉，LS-4 A13 W2）",
+      "releaseCondition": "A13 W2 的 createFileBytes 守卫随写路径内核化/开关退役后删除本行（LS-4 A13）"
     },
     {
       "file": "FileBytesAdapterV0.java",
