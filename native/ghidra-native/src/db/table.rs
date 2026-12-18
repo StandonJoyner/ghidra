@@ -93,9 +93,11 @@ impl KeyOrder {
     /// The order of an encoded key type (§7.3).
     pub(crate) const fn for_key_type(key_type: u8) -> Self {
         match key_type {
-            // ByteField: one unsigned byte.
+            // ByteField: one signed byte. Java `ByteField.compareTo` compares
+            // the Java byte (signed), so `0xff` sorts before `0x00`
+            // (`db/ByteField.java:132-153`; LS-5c §7.1.3).
             0x00 => Self {
-                components: &[(1, false)],
+                components: &[(1, true)],
                 var_pk: None,
             },
             // LongField: one signed long.
@@ -1263,6 +1265,19 @@ mod tests {
             compare_keys(&long(i64::MIN), &long(i64::MAX), order),
             Ordering::Less
         );
+    }
+
+    /// A `ByteField` key is one signed byte, matching Java's
+    /// `ByteField.compareTo` (`db/ByteField.java:132-153`): `0xff` sorts before
+    /// `0x00`, which sorts before `0x02`.
+    #[test]
+    fn byte_key_orders_signed() {
+        let order = KeyOrder::for_key_type(0x00);
+        assert_eq!(compare_keys(&[0xff], &[0x00], order), Ordering::Less);
+        assert_eq!(compare_keys(&[0x00], &[0x02], order), Ordering::Less);
+        assert_eq!(compare_keys(&[0xff], &[0x02], order), Ordering::Less);
+        assert_eq!(compare_keys(&[0x80], &[0x7f], order), Ordering::Less);
+        assert_eq!(compare_keys(&[0x02], &[0x02], order), Ordering::Equal);
     }
 
     /// Families without integer components keep plain byte order.

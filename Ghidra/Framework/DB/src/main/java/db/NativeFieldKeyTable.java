@@ -29,9 +29,10 @@ import db.buffers.BufferMgr;
 import ghidra.util.Msg;
 
 /**
- * LS-3 T2 (DA134): a kernel handle over one variable-string field-key
- * (index backing) table, for maintaining its entries from
- * {@link FieldIndexTable} instead of the Java B-tree.
+ * LS-3 T2 (DA134): a kernel handle over one field-key table -- a
+ * variable-string index backing table, or (LS-5c M1) a fixed-key main table
+ * such as {@code Calling Conventions}. For index backing tables the entries
+ * are maintained from {@link FieldIndexTable} instead of the Java B-tree.
  * <p>
  * The caller owns root bookkeeping: every write returns the (possibly
  * new, post-split) root buffer id, and the caller mirrors it into the
@@ -40,8 +41,11 @@ import ghidra.util.Msg;
  * "stay on Java" for any reason (no DLL, no native manager, kernel
  * refusal) and is never an error worth failing the write over.
  * <p>
- * Bodies are always empty here -- index records carry no fields -- so
- * the put path passes a null body pointer with length 0.
+ * Index records carry no fields, so their put path passes a null body pointer
+ * with length 0. LS-5c M1 adds the body-carrying overload for non-long-key
+ * main tables ({@code Calling Conventions}); the field types are forwarded to
+ * {@code gn_table_open} so the kernel can choose the fixed-record or
+ * fixed-key/variable-record leaf layout.
  */
 final class NativeFieldKeyTable implements AutoCloseable {
 
@@ -65,6 +69,8 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	private final Arena scratch;
 	private MemorySegment keySeg;
 	private int keySegCapacity;
+	private MemorySegment bodySeg;
+	private int bodySegCapacity;
 	private final MemorySegment outRoot;
 	private final MemorySegment outResult;
 
@@ -87,6 +93,19 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	 */
 	static NativeFieldKeyTable open(BufferMgr bmgr, int rootBufferId, byte keyType,
 			int schemaVersion) {
+		return open(bmgr, rootBufferId, keyType, schemaVersion, null);
+	}
+
+	/**
+	 * Open a kernel handle over the field-key table rooted at
+	 * {@code rootBufferId} (negative for a new, empty table).
+	 * @param fieldTypes encoded non-key fields (empty/null for an index table);
+	 *            forwarded so the kernel can distinguish fixed records from
+	 *            fixed-key/variable-record leaves
+	 * @return the handle, or null when the native path is unavailable
+	 */
+	static NativeFieldKeyTable open(BufferMgr bmgr, int rootBufferId, byte keyType,
+			int schemaVersion, byte[] fieldTypes) {
 		Loader loader = load();
 		if (loader == null) {
 			return null;
@@ -98,10 +117,16 @@ final class NativeFieldKeyTable implements AutoCloseable {
 		Arena arena = Arena.ofConfined();
 		try {
 			MemorySegment outTable = arena.allocate(ValueLayout.JAVA_LONG);
+			MemorySegment types = MemorySegment.NULL;
+			int typesLength = 0;
+			if (fieldTypes != null && fieldTypes.length > 0) {
+				types = arena.allocateFrom(ValueLayout.JAVA_BYTE, fieldTypes);
+				typesLength = fieldTypes.length;
+			}
 			int rc;
 			try {
 				rc = (int) loader.openH.invokeExact(bmgrHandle, rootBufferId, keyType,
-					schemaVersion, MemorySegment.NULL, 0, outTable);
+					schemaVersion, types, typesLength, outTable);
 			}
 			catch (Throwable t) {
 				Msg.debug(NativeFieldKeyTable.class,
@@ -131,11 +156,25 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	 * @throws IOException if the kernel refuses or the downcall fails
 	 */
 	int put(byte[] keyBytes) throws IOException {
+		return put(keyBytes, null);
+	}
+
+	/**
+	 * Insert or update one entry with a body (LS-5c M1).
+	 * @param keyBytes full stored key encoding ({@code [len][value][pk]} for a
+	 *            variable-string key, the raw key bytes otherwise)
+	 * @param body encoded record body, or null/empty for an index entry
+	 * @return the root id after the put (may differ after a split)
+	 * @throws IOException if the kernel refuses or the downcall fails
+	 */
+	int put(byte[] keyBytes, byte[] body) throws IOException {
 		Loader loader = load();
 		int rc;
+		MemorySegment bodySeg = bodySegment(body);
+		int bodyLen = body == null ? 0 : body.length;
 		try {
 			rc = (int) loader.putFieldkeyH.invokeExact(table, keySegment(keyBytes),
-				keyBytes.length, MemorySegment.NULL, 0, outRoot, outResult);
+				keyBytes.length, bodySeg, bodyLen, outRoot, outResult);
 		}
 		catch (Throwable t) {
 			throw abiFailure(loader, "gn_table_put_fieldkey", t);
@@ -153,6 +192,19 @@ final class NativeFieldKeyTable implements AutoCloseable {
 		}
 		MemorySegment.copy(MemorySegment.ofArray(keyBytes), 0, keySeg, 0, keyBytes.length);
 		return keySeg;
+	}
+
+	/** Body scratch segment; {@code NULL} for an empty body. */
+	private MemorySegment bodySegment(byte[] body) {
+		if (body == null || body.length == 0) {
+			return MemorySegment.NULL;
+		}
+		if (bodySeg == null || body.length > bodySegCapacity) {
+			bodySeg = scratch.allocate(body.length);
+			bodySegCapacity = body.length;
+		}
+		MemorySegment.copy(MemorySegment.ofArray(body), 0, bodySeg, 0, body.length);
+		return bodySeg;
 	}
 
 	/**

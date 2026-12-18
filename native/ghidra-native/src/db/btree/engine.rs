@@ -649,9 +649,12 @@ pub(crate) fn open_table(
 
 /// Open a table whose key type may belong to any node family.
 ///
-/// `key_type` selects the record codec. Only long keys (`3`) are record
-/// oriented; every other family is raw-key and read-only, so `fixed_length`
-/// stays a schema hint there and root validation only checks the node type.
+/// `key_type` selects the record codec. Long keys (`3`) are record oriented;
+/// raw-key families use the field-key seam (`0x34`/`0x84` index tables and,
+/// since LS-5c M1, fixed-key main tables). There `fixed_length` remains a
+/// schema hint: `Some(len)` selects a fixed-record leaf and `None` selects the
+/// fixed-key/variable-record leaf, while root validation only checks the node
+/// family.
 pub(crate) fn open_table_typed(
     bmgr: u64,
     root_buffer_id: i32,
@@ -1337,6 +1340,11 @@ fn fieldkey_write_in(
             key_size: usize,
             record_length: usize,
         },
+        /// Fixed-width key with variable-length records (leaf type 6, LS-5c
+        /// §7.1.1): `[key][RecOff][Ind]` entries, bodies packed at the tail.
+        FixedVar {
+            key_size: usize,
+        },
     }
     let mode = if let Some((pk_len, signed)) = order.var_pk() {
         FkMode::Var { pk_len, signed }
@@ -1344,14 +1352,22 @@ fn fieldkey_write_in(
         let super::fieldkey::KeyShape::Fixed(key_size) = shape else {
             return Err(illegal("field-key order/shape mismatch"));
         };
-        // Index backing tables carry no fields, so the engine schema has no
-        // fixed length; their records are zero-length by definition. A
-        // genuine fixed-schema table reports Some(len) here instead.
-        let record_length = usize::try_from(engine.fixed_length.unwrap_or(0))
-            .map_err(|_| illegal("field-key table has no fixed record length"))?;
-        FkMode::Fixed {
-            key_size,
-            record_length,
+        // A non-long-key table with a variable-length schema is the type-6
+        // fixed-key/variable-record leaf; index backing tables (no fields)
+        // and fixed-body tables stay type 7. A long-key table keeps its
+        // existing zero-length fallback, never the field-key type-6 layout.
+        if engine.key_type != super::fieldkey::LONG_KEY_TYPE && engine.fixed_length.is_none() {
+            FkMode::FixedVar { key_size }
+        } else {
+            // Index backing tables carry no fields, so the engine schema has no
+            // fixed length; their records are zero-length by definition. A
+            // genuine fixed-schema table reports Some(len) here instead.
+            let record_length = usize::try_from(engine.fixed_length.unwrap_or(0))
+                .map_err(|_| illegal("field-key table has no fixed record length"))?;
+            FkMode::Fixed {
+                key_size,
+                record_length,
+            }
         }
     } else {
         return Err(illegal("not a supported field-key table"));
@@ -1359,13 +1375,14 @@ fn fieldkey_write_in(
     let pk_of = |mode: FkMode| -> (usize, bool) {
         match mode {
             FkMode::Var { pk_len, signed } => (pk_len, signed),
-            FkMode::Fixed { key_size, .. } => (key_size, false),
+            FkMode::Fixed { key_size, .. } | FkMode::FixedVar { key_size } => (key_size, false),
         }
     };
     let leaf_type = |mode: FkMode| -> u8 {
         match mode {
             FkMode::Var { .. } => 4,
             FkMode::Fixed { .. } => 7,
+            FkMode::FixedVar { .. } => 6,
         }
     };
     let init_leaf_header = |mode: FkMode, buf: &mut [u8], key_type: u8| match mode {
@@ -1375,8 +1392,8 @@ fn fieldkey_write_in(
             buf[6..10].copy_from_slice(&(-1i32).to_be_bytes());
             buf[10..14].copy_from_slice(&(-1i32).to_be_bytes());
         }
-        FkMode::Fixed { .. } => {
-            buf[0] = 7;
+        FkMode::Fixed { .. } | FkMode::FixedVar { .. } => {
+            buf[0] = leaf_type(mode);
             buf[5..9].copy_from_slice(&(-1i32).to_be_bytes());
             buf[9..13].copy_from_slice(&(-1i32).to_be_bytes());
         }
@@ -1386,22 +1403,26 @@ fn fieldkey_write_in(
             buf[0] = 3;
             buf[1] = key_type;
         }
-        FkMode::Fixed { .. } => {
+        FkMode::Fixed { .. } | FkMode::FixedVar { .. } => {
             buf[0] = 5;
         }
     };
     let set_prev = |mode: FkMode, img: &mut [u8], v: i32| match mode {
         FkMode::Var { .. } => img[6..10].copy_from_slice(&v.to_be_bytes()),
-        FkMode::Fixed { .. } => img[5..9].copy_from_slice(&v.to_be_bytes()),
+        FkMode::Fixed { .. } | FkMode::FixedVar { .. } => {
+            img[5..9].copy_from_slice(&v.to_be_bytes())
+        }
     };
     let set_next = |mode: FkMode, img: &mut [u8], v: i32| match mode {
         FkMode::Var { .. } => img[10..14].copy_from_slice(&v.to_be_bytes()),
-        FkMode::Fixed { .. } => img[9..13].copy_from_slice(&v.to_be_bytes()),
+        FkMode::Fixed { .. } | FkMode::FixedVar { .. } => {
+            img[9..13].copy_from_slice(&v.to_be_bytes())
+        }
     };
     let get_next = |mode: FkMode, img: &[u8]| -> i32 {
         let at = match mode {
             FkMode::Var { .. } => 10,
-            FkMode::Fixed { .. } => 9,
+            FkMode::Fixed { .. } | FkMode::FixedVar { .. } => 9,
         };
         i32::from_be_bytes(img[at..at + 4].try_into().unwrap())
     };
@@ -1463,6 +1484,10 @@ fn fieldkey_write_in(
                 body,
             )
             .map_err(map_write_err),
+            FkMode::FixedVar { key_size } => {
+                super::fieldnode::insert_fixed_var_key(&mut buf, key_size, order, key, body)
+                    .map_err(map_write_err)
+            }
         };
         if let Err(code) = inserted {
             abort_err!(code);
@@ -1552,6 +1577,21 @@ fn fieldkey_write_in(
                 record_length,
             } => update_fixed_key(img, key_size, record_length, order, key, body)
                 .map_err(map_write_err),
+            FkMode::FixedVar { key_size } => {
+                match super::fieldnode::update_fixed_var_key(img, key_size, order, key, body) {
+                    Ok(true) => Ok(()),
+                    // Java `FixedKeyVarRecNode.updateRecord:328-331`: the grown
+                    // record does not fit next to its neighbours, so remove and
+                    // re-insert it.
+                    Ok(false) => {
+                        super::fieldnode::delete_fixed_var_key(img, key_size, order, key)
+                            .map_err(map_write_err)?;
+                        super::fieldnode::insert_fixed_var_key(img, key_size, order, key, body)
+                            .map_err(map_write_err)
+                    }
+                    Err(error) => Err(map_write_err(error)),
+                }
+            }
             FkMode::Var { .. } => {
                 let Some(state) = var_leaf_entry_state(img, order, key).map_err(map_write_err)?
                 else {
@@ -1635,6 +1675,13 @@ fn fieldkey_write_in(
                         key,
                         body,
                     ),
+                    FkMode::FixedVar { key_size } => super::fieldnode::insert_fixed_var_key(
+                        &mut cur_img,
+                        key_size,
+                        order,
+                        key,
+                        body,
+                    ),
                 };
                 match attempt {
                     Ok(()) => {
@@ -1667,7 +1714,8 @@ fn fieldkey_write_in(
                                                     pimg, pk_len, 0, &new_first,
                                                 )
                                             }
-                                            FkMode::Fixed { key_size, .. } => {
+                                            FkMode::Fixed { key_size, .. }
+                                            | FkMode::FixedVar { key_size } => {
                                                 if new_first.len() != key_size {
                                                     Err(W::Corrupt)
                                                 } else {
@@ -1713,6 +1761,12 @@ fn fieldkey_write_in(
                         return Ok((cur_root, false));
                     }
                     Err(W::Full) => {
+                        // LS-5c M1 ports the type-6 insert/update/delete paths
+                        // only; a split would need `FixedKeyVarRecNode.splitData`
+                        // and is deferred.
+                        if matches!(mode, FkMode::FixedVar { .. }) {
+                            abort_err!(illegal("field-key fixed-var split pending (LS-5c M1)"));
+                        }
                         // Split the leaf, link the right sibling, insert its
                         // separator upward, then retry into the correct half.
                         let old_next = get_next(mode, &cur_img);
@@ -1738,6 +1792,8 @@ fn fieldkey_write_in(
                                 key_size,
                                 record_length,
                             ),
+                            // Unreachable: the arm above refuses FixedVar first.
+                            FkMode::FixedVar { .. } => Err(W::Unsupported),
                         };
                         if let Err(error) = split_result {
                             abort_err!(map_write_err(error));
@@ -1780,7 +1836,8 @@ fn fieldkey_write_in(
                                         engine.key_type,
                                         &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
                                     ),
-                                    FkMode::Fixed { key_size, .. } => {
+                                    FkMode::Fixed { key_size, .. }
+                                    | FkMode::FixedVar { key_size } => {
                                         super::fieldnode::build_fixed_interior(
                                             &mut root_img,
                                             key_size,
@@ -1809,7 +1866,7 @@ fn fieldkey_write_in(
                                         pimg, pk_len, signed, &up_key,
                                     )
                                 }
-                                FkMode::Fixed { key_size, .. } => {
+                                FkMode::Fixed { key_size, .. } | FkMode::FixedVar { key_size } => {
                                     super::fieldnode::fixed_interior_lower_bound(
                                         pimg, key_size, order, &up_key,
                                     )
@@ -1825,7 +1882,7 @@ fn fieldkey_write_in(
                                         pimg, pk_len, idx, &up_key, up_id,
                                     )
                                 }
-                                FkMode::Fixed { key_size, .. } => {
+                                FkMode::Fixed { key_size, .. } | FkMode::FixedVar { key_size } => {
                                     super::fieldnode::insert_fixed_interior_entry(
                                         pimg, key_size, idx, &up_key, up_id,
                                     )
@@ -1856,7 +1913,8 @@ fn fieldkey_write_in(
                                                 pk_len,
                                             )
                                         }
-                                        FkMode::Fixed { key_size, .. } => {
+                                        FkMode::Fixed { key_size, .. }
+                                        | FkMode::FixedVar { key_size } => {
                                             super::fieldnode::split_fixed_interior(
                                                 &mut parent_owned,
                                                 &mut sib_img,
@@ -1882,9 +1940,11 @@ fn fieldkey_write_in(
                                         FkMode::Var { .. } => {
                                             compare_var_keys(&up_key, &sib_first, pk_len, pk_signed)
                                         }
-                                        FkMode::Fixed { .. } => crate::db::table::compare_keys(
-                                            &up_key, &sib_first, order,
-                                        ),
+                                        FkMode::Fixed { .. } | FkMode::FixedVar { .. } => {
+                                            crate::db::table::compare_keys(
+                                                &up_key, &sib_first, order,
+                                            )
+                                        }
                                     };
                                     if cmp == core::cmp::Ordering::Equal {
                                         abort_err!(map_write_err(W::Exists));
@@ -1908,7 +1968,8 @@ fn fieldkey_write_in(
                                                 &host_img, pk_len, signed, &up_key,
                                             )
                                         }
-                                        FkMode::Fixed { key_size, .. } => {
+                                        FkMode::Fixed { key_size, .. }
+                                        | FkMode::FixedVar { key_size } => {
                                             super::fieldnode::fixed_interior_lower_bound(
                                                 &host_img, key_size, order, &up_key,
                                             )
@@ -1928,7 +1989,8 @@ fn fieldkey_write_in(
                                                 up_id,
                                             )
                                         }
-                                        FkMode::Fixed { key_size, .. } => {
+                                        FkMode::Fixed { key_size, .. }
+                                        | FkMode::FixedVar { key_size } => {
                                             super::fieldnode::insert_fixed_interior_entry(
                                                 &mut host_img,
                                                 key_size,
@@ -1957,7 +2019,7 @@ fn fieldkey_write_in(
                             FkMode::Var { .. } => {
                                 compare_var_keys(key, &right_first, pk_len, pk_signed)
                             }
-                            FkMode::Fixed { .. } => {
+                            FkMode::Fixed { .. } | FkMode::FixedVar { .. } => {
                                 crate::db::table::compare_keys(key, &right_first, order)
                             }
                         };
@@ -1993,6 +2055,13 @@ fn fieldkey_write_in(
                     }
                 }
                 FkMode::Fixed { .. } => None,
+                FkMode::FixedVar { key_size } => {
+                    match super::fieldnode::fixed_var_leaf_chain_id(&leaf_img, key_size, order, key)
+                    {
+                        Ok(chain) => chain,
+                        Err(error) => abort_err!(map_write_err(error)),
+                    }
+                }
             };
             let deleted = match mode {
                 FkMode::Var { .. } => super::fieldnode::delete_var_key(&mut leaf_img, order, key),
@@ -2006,6 +2075,9 @@ fn fieldkey_write_in(
                     order,
                     key,
                 ),
+                FkMode::FixedVar { key_size } => {
+                    super::fieldnode::delete_fixed_var_key(&mut leaf_img, key_size, order, key)
+                }
             };
             match deleted {
                 Ok(()) => {
@@ -2051,7 +2123,8 @@ fn fieldkey_write_in(
                                             pimg, pk_len, 0, &new_first,
                                         )
                                     }
-                                    FkMode::Fixed { key_size, .. } => {
+                                    FkMode::Fixed { key_size, .. }
+                                    | FkMode::FixedVar { key_size } => {
                                         if new_first.len() != key_size {
                                             Err(W::Corrupt)
                                         } else {

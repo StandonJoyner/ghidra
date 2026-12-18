@@ -107,13 +107,12 @@ pub(crate) fn parse_schema(key_type: u8, field_types: &[u8]) -> Result<Option<i3
     const EXTENSION_INDICATOR: u8 = 0xff;
     const SPARSE_FIELD_LIST_EXTENSION: u8 = 1;
 
-    // Field-key tables carry no record codec here: their bodies are reachable
-    // only through the raw-key iterator, so nothing about them can be
-    // length-checked at open time. An unknown key type still fails here, before
-    // a handle exists.
-    if !table::check_key_type(key_type)? {
-        return Ok(None);
-    }
+    // Every key family validates its key type here, before a handle exists.
+    // Raw-key tables now parse their body schema too: the field-key writer
+    // needs the fixed/variable distinction to choose leaf type 7 (fixed
+    // records) or 6 (fixed-key/variable-record, LS-5c §7.1.1). A variable
+    // schema still returns `None` (no fixed body length to check).
+    table::check_key_type(key_type)?;
 
     let mut fixed_length: i32 = 0;
     let mut variable = false;
@@ -870,11 +869,14 @@ pub extern "C" fn gn_session_delete(
     ffi_body!({ delete_impl(session, true, key, out_root_buffer_id, out_deleted) })
 }
 
-/// Insert into a variable-string field-key table (LS-3 T2 Phase 3 probe,
-/// DA132; splits, same-key updates and chained bodies since G7, DA173): the
-/// table must be a `0x34`/`0x84` index table; a same-key put rewrites the row
-/// and returns `inserted = 0`. `key` is the full stored key encoding
-/// `[len][value][primaryKey]`.
+/// Insert into a field-key table (LS-3 T2 Phase 3 probe, DA132; splits,
+/// same-key updates and chained bodies since G7, DA173): variable-string index
+/// tables (`0x34`/`0x84`, empty bodies) or a fixed-key main table
+/// (LS-5c M1: type-7 fixed records, type-6 fixed-key/variable-record with a
+/// real `field_types` schema at open). A same-key put rewrites the row and
+/// returns `inserted = 0`. `key` is the full stored key encoding
+/// (`[len][value][primaryKey]` for a variable-string key, the raw key bytes
+/// otherwise).
 #[allow(clippy::too_many_arguments)]
 #[no_mangle]
 pub extern "C" fn gn_table_put_fieldkey(
