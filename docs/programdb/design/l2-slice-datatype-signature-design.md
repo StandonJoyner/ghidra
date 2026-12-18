@@ -5,7 +5,7 @@
 > 三子片分开立项）、DA165（LS-5a 关账）、DA169（LS-5b 关账）、DA170（本片发号，2026-12-14）、
 > 用户 2026-12-14 裁定（「发号 LS-5c 签名簇，但先只做内核前置（非长键表打开）」）。
 > 前置实测见摸底底稿 `docs/programdb/design/l2-slice-datatype.md` §1/§4/§5。
-> **状态：已立项（DA170，2026-12-14）；M0 内核前置已完成（本单，证据见 §2.4）；M1/M2/M3 未开工。**
+> **状态：已立项（DA170，2026-12-14）；M0 内核前置已完成（本单，证据见 §2.4）；M1/M2/M3 已关账（DA213，2026-12-19）。**
 > Settings 四表（含两个 `* Names` 伴随表）归属未定，本片不预占。
 
 ## 0 一句话
@@ -96,8 +96,8 @@
 |---|---|---|
 | `M0` | 内核前置：非长键表「打开 + 读对」取证（§2），Java 原始键行 oracle + 构造语料 + 双语料对拍 | **完成（DA170）** |
 | `M1` | c 三表行编解码下沉内核骨架：独立开关（默认关）、`Function Definitions`/`Function Parameters` 长键路径复用 a/b 形态、`Calling Conventions` 单字节键编码/解码 + 键序裁定落地（§2.3） | **完成（2026-12-19，PR #6 合并 `b071a782`；M1c 夹具双腿证据 `evidence/ls5c-signature/20261219-m1c`，PR #7 合并 `405eeb23`）** |
-| `M2` | 接线与回归：Java 壳 + Rust codec + `NativeTableStorage` 缝、`encodes()` 活性自证、`:DB:test`/`:SoftwareModeling:test` 非退化 | **实现已落（2026-12-19，裁定 A2/B1/C1/D1 见 §7.2），待 CI native 跑非退化验证** |
-| `M3` | 出口取证：三表构造负载 digest 差分对（0 行兜底）、跨引擎互读、trace、无 JVM 读、开关双腿 | 未开工 |
+| `M2` | 接线与回归：Java 壳 + Rust codec + `NativeTableStorage` 缝、`encodes()` 活性自证、`:DB:test`/`:SoftwareModeling:test` 非退化 | **完成（2026-12-19，裁定 A2/B1/C1/D1 见 §7.2；PR #8 合并 `ae92e19d`；非退化读数见 DA213）** |
+| `M3` | 出口取证：三表构造负载 digest 差分对（0 行兜底）、跨引擎互读、trace、无 JVM 读、开关双腿 | **完成（2026-12-19，PR #9 合并 `bf5db8a8`；五条出口全绿，DA213）** |
 
 ## 5 出口判据（M3 验收）与停车
 
