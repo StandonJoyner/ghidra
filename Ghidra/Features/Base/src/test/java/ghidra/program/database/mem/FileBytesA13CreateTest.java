@@ -30,7 +30,6 @@ import db.buffers.DataBuffer;
 import generic.test.AbstractGenericTest;
 import ghidra.program.database.ProgramBuilder;
 import ghidra.program.database.ProgramDB;
-import ghidra.program.model.mem.FileBytes;
 import ghidra.util.Msg;
 import ghidra.util.task.TaskMonitor;
 
@@ -330,15 +329,15 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 		try {
 			Table table = table(nativeProgram);
 
-			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+			assertThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
 				table, "bad", 0, 8, new int[] { 1 }, new int[] { 1, 2 }));
-			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+			assertThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
 				table, "bad", 0, -1, new int[] { 1 }, new int[] { 2 }));
-			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+			assertThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
 				table, "bad", 0, 8, new int[] { 0 }, new int[] { 2 }));
-			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+			assertThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
 				table, null, 0, 8, new int[] { 1 }, new int[] { 2 }));
-			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+			assertThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
 				table, "bad", 0, 8, null, new int[] { 2 }));
 
 			assertEquals("a refused descriptor must not leave a row", 0,
