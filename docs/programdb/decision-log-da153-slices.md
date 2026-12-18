@@ -926,3 +926,27 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 
 - 受影响项：DA204 的解除条件、DA205 的证据等级与「不阻塞」适用性、DA201 的 `0x35` 根因表述。
 - 不受影响项：`DA203` 与 `DA205` 除上述条目外的其余裁决、`LS-2` 五表范围收口结论、重建事实（§四）与门禁读数。
+
+---
+
+## DA206 LS-2 收口状态改为带条件：`NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 归 LS-2 范围（2026-12-18）
+
+### 一、事实
+
+- `NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths`（`Ghidra/Framework/DB/src/test/java/db/NativeCodeRowCodecTest.java:166`）在基线快照 `827c7dcc` 的失败名单（`docs/programdb/evidence/rust-core/m5/db-full/failures-baseline-827c7dcc.txt:46`）与收口分支 `abee42cd` 的失败名单（`docs/programdb/evidence/rust-core/m5/db-full/failures-r2-final.txt:46`）中均在列，两份名单逐行 diff 为空 ⇒ 该用例**不是新增失败**。
+- 覆盖范围：用例建 `Instructions` / `Data` / `Comments` / `Prototypes` / `ContextTable` 五张 code 表并写入行，随后在 `endTransaction(false)` 后走 `undo()` / `redo()`，同时校验行本体与投影两侧（`NativeCodeRowCodecTest.java:166-260` 区段）。故其失败面同时落在 **code 表行路径 + 事务回滚/撤销重做**。
+
+### 二、裁定
+
+- 该失败**属 `LS-2` 范围**（code 表 + 事务回滚），**不适用** DA205 的「DBK / 表引擎残项」归类；DA205 中「46 条均不阻塞 `LS-2`」的结论**对该条回滚**（其余 45 条的归属与处置不变）。
+- `LS-2` 收口状态改为**带条件**：存储层交付已合入且成立；**范围内 1 条失败未解除**，不宣称全绿。
+
+### 三、影响
+
+- 不改 `DA203` / `DA204` / `DA205` 其余裁决；DA205 的失败归属表、重建留痕与门禁读数保持原样，仅「46 条均不阻塞」对本条的适用性被回滚。
+- 索引同步：`decision-log.md` 增 `DA206` 索引行；`STAGE-INDEX.md` 的 `LS-2` 状态补注「范围内 1 条 code 表失败未解除（DA206）」。
+
+### 四、解除条件
+
+- 该用例**转绿**；或明确**降级**并给出理由且**经用户确认**。
+- 在上述任一条件达成前，该条目排入 `LS-2b` / 后续 lane 处理，不计入已交付。

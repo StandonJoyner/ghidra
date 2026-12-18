@@ -188,6 +188,7 @@
 | DA203 | C11/A02 建块行写：行/子块归内核，`Address Map` base 行创建留壳（2026-12-18，重建版） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不改签名/不加 `space_name`；base 行需 `Space Name`、地址键归 Java（#9/DA123）；adopt-existing-sub-row 留 Java；登记残项，不阻塞 LS-2 |
 | DA204 | LS-2b 三缺陷登记：`createDelete` 起点、历史删除键型、历史全量键型存疑（2026-12-18，重建版） | [decision-log-da153-slices](decision-log-da153-slices.md) | 只登记不修；W3 `70/0/0/18` 的 18 skip＝沙箱无 native runtime，非失败 |
 | DA205 | LS-2 code 表范围收口；46 条既有 `:DB:test` 失败登记为残项；沙箱回滚与重建留痕（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 与 `827c7dcc` 逐行一致、0 新增；归属表引擎/DBK；W2 拆分属历史形状损失；重建分支 `ls2/closeout-r2` |
+| DA206 | LS-2 收口状态改为带条件：`NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 归 LS-2 范围（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 基线/收口两份名单均在列、0 新增；DA205「46 条均不阻塞」对该条回滚；解除=该用例转绿或经用户确认降级，否则排 `LS-2b`/后续 lane |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
