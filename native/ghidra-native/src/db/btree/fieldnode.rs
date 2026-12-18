@@ -1,4 +1,5 @@
-//! Read-only accessors for Ghidra's non-long-key nodes (`FixedKey*` and `VarKey*`).
+//! Read accessors for Ghidra's non-long-key nodes (`FixedKey*` and `VarKey*`),
+//! plus the in-memory write helpers used by `engine::fieldkey_write_in`.
 //!
 //! Layouts (all big-endian, offsets relative to the node buffer start):
 //!
@@ -18,9 +19,9 @@
 //! packed against the end of the buffer, so their lengths come from neighbouring offsets
 //! (`db/VarKeyRecordNode.java:466-477`, same rule as `leaf_var.rs:98-105`).
 //!
-//! Nothing here mutates the node: this module only reads. Writes for the var-key leaf and
-//! the fixed-key fixed-record leaf live in `engine.rs` (G7, DA173); the fixed-key var-record
-//! family (6) stays read-only until an index table needs it.
+//! Nothing here allocates or persists: the helpers mutate a staged node image that the
+//! engine commits (or aborts) as a whole. Var-key and fixed-record writes landed with G7
+//! (DA173); the fixed-key var-record family (6) write path landed with LS-5c M1.
 
 use super::fieldkey::{
     is_var_key_family, key_count_offset, leaf_header_size, node_family, var_key_len, KeyShape,
@@ -846,6 +847,329 @@ pub(crate) fn update_fixed_key(
     let at = FIXED_LEAF_HEADER + index * stride;
     bytes[at + key_size..at + stride].copy_from_slice(body);
     Ok(())
+}
+
+/* ---- fixed-key variable-record leaf mutation (LS-5c M1) ---- *
+ *
+ * Type-6 leaf (`FixedKeyVarRecNode`): header 13 bytes, entry table
+ * `[key(L)][RecOff:4][Ind:1]`, record bodies packed from the buffer tail in
+ * reverse index order (`db/FixedKeyVarRecNode.java:28-38`). Ports
+ * `insertRecord`/`updateRecord`/`remove` for inline bodies; chained bodies are
+ * detected on read/delete but not created or rewritten in M1.
+ */
+
+const FIXED_VAR_LEAF_HEADER: usize = 13; // type + keyCount + prev + next
+const FIXED_VAR_ENTRY_TRAILER: usize = 5; // [RecOff:4][Ind:1]
+
+fn fixed_var_leaf_count(bytes: &[u8]) -> Result<usize, LeafWriteError> {
+    if bytes.len() < FIXED_VAR_LEAF_HEADER || bytes[0] != 6 {
+        return Err(LeafWriteError::Corrupt);
+    }
+    Ok(u32::from_be_bytes(bytes[1..5].try_into().unwrap()) as usize)
+}
+
+fn fixed_var_entry_offset(key_size: usize, index: usize) -> Result<usize, LeafWriteError> {
+    let stride = key_size
+        .checked_add(FIXED_VAR_ENTRY_TRAILER)
+        .ok_or(LeafWriteError::Corrupt)?;
+    FIXED_VAR_LEAF_HEADER
+        .checked_add(index.checked_mul(stride).ok_or(LeafWriteError::Corrupt)?)
+        .ok_or(LeafWriteError::Corrupt)
+}
+
+fn fixed_var_record_offset(
+    bytes: &[u8],
+    key_size: usize,
+    index: usize,
+) -> Result<usize, LeafWriteError> {
+    let at = fixed_var_entry_offset(key_size, index)?
+        .checked_add(key_size)
+        .ok_or(LeafWriteError::Corrupt)?;
+    let raw = bytes.get(at..at + 4).ok_or(LeafWriteError::Corrupt)?;
+    Ok(u32::from_be_bytes(raw.try_into().unwrap()) as usize)
+}
+
+fn fixed_var_record_length(
+    bytes: &[u8],
+    key_size: usize,
+    index: usize,
+    count: usize,
+) -> Result<usize, LeafWriteError> {
+    let offset = fixed_var_record_offset(bytes, key_size, index)?;
+    if index == 0 {
+        return bytes
+            .len()
+            .checked_sub(offset)
+            .ok_or(LeafWriteError::Corrupt);
+    }
+    if index >= count {
+        return Err(LeafWriteError::Corrupt);
+    }
+    fixed_var_record_offset(bytes, key_size, index - 1)?
+        .checked_sub(offset)
+        .ok_or(LeafWriteError::Corrupt)
+}
+
+/// Java `FixedKeyVarRecNode` inline ceiling
+/// (`insertRecord:346-349`): `((buffer.length - HEADER) >> 2) - entrySize`.
+fn fixed_var_inline_max(bytes_len: usize, key_size: usize) -> usize {
+    (bytes_len.saturating_sub(FIXED_VAR_LEAF_HEADER) >> 2).saturating_sub(
+        key_size
+            .checked_add(FIXED_VAR_ENTRY_TRAILER)
+            .unwrap_or(usize::MAX),
+    )
+}
+
+fn fixed_var_leaf_lower_bound(
+    bytes: &[u8],
+    key_size: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+    count: usize,
+) -> Result<(usize, bool), LeafWriteError> {
+    let (mut lo, mut hi) = (0usize, count);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let at = fixed_var_entry_offset(key_size, mid)?;
+        let existing = bytes
+            .get(at..at + key_size)
+            .ok_or(LeafWriteError::Corrupt)?;
+        match crate::db::table::compare_keys(existing, key, order) {
+            core::cmp::Ordering::Less => lo = mid + 1,
+            core::cmp::Ordering::Equal => return Ok((mid, true)),
+            core::cmp::Ordering::Greater => hi = mid,
+        }
+    }
+    Ok((lo, false))
+}
+
+fn fixed_var_free(bytes: &[u8], key_size: usize, count: usize) -> Result<usize, LeafWriteError> {
+    let data_end = if count == 0 {
+        bytes.len()
+    } else {
+        fixed_var_record_offset(bytes, key_size, count - 1)?
+    };
+    let entries = count
+        .checked_mul(
+            key_size
+                .checked_add(FIXED_VAR_ENTRY_TRAILER)
+                .ok_or(LeafWriteError::Corrupt)?,
+        )
+        .ok_or(LeafWriteError::Corrupt)?;
+    data_end
+        .checked_sub(FIXED_VAR_LEAF_HEADER + entries)
+        .ok_or(LeafWriteError::Corrupt)
+}
+
+/// Move records `from..count` by `delta` bytes and rewrite their entry
+/// offsets (Java `FixedKeyVarRecNode.moveRecords:166-191`). Returns the offset
+/// Java assigns to the (new or updated) record at `from`.
+fn fixed_var_move_records(
+    bytes: &mut [u8],
+    key_size: usize,
+    count: usize,
+    from: usize,
+    delta: isize,
+) -> Result<usize, LeafWriteError> {
+    if from > count {
+        return Err(LeafWriteError::Corrupt);
+    }
+    if from == count {
+        let end = if count == 0 {
+            bytes.len()
+        } else {
+            fixed_var_record_offset(bytes, key_size, count - 1)?
+        };
+        return (end as isize)
+            .checked_add(delta)
+            .map(|offset| offset as usize)
+            .ok_or(LeafWriteError::Corrupt);
+    }
+    let start = fixed_var_record_offset(bytes, key_size, count - 1)?;
+    let end = if from == 0 {
+        bytes.len()
+    } else {
+        fixed_var_record_offset(bytes, key_size, from - 1)?
+    };
+    if delta != 0 {
+        let target = (start as isize)
+            .checked_add(delta)
+            .ok_or(LeafWriteError::Corrupt)? as usize;
+        bytes.copy_within(start..end, target);
+        for i in from..count {
+            let shifted = (fixed_var_record_offset(bytes, key_size, i)? as isize)
+                .checked_add(delta)
+                .ok_or(LeafWriteError::Corrupt)? as usize;
+            let at = fixed_var_entry_offset(key_size, i)?
+                .checked_add(key_size)
+                .ok_or(LeafWriteError::Corrupt)?;
+            bytes[at..at + 4].copy_from_slice(&(shifted as u32).to_be_bytes());
+        }
+    }
+    (end as isize)
+        .checked_add(delta)
+        .map(|offset| offset as usize)
+        .ok_or(LeafWriteError::Corrupt)
+}
+
+/// Insert `(key, body)` into a type-6 fixed-key/variable-record leaf image
+/// (Java `FixedKeyVarRecNode.insertRecord`). Inline bodies only: a body above
+/// Java's inline ceiling is `TooLarge` (chained storage stays out of M1).
+pub(crate) fn insert_fixed_var_key(
+    bytes: &mut [u8],
+    key_size: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+    body: &[u8],
+) -> Result<(), LeafWriteError> {
+    if key.len() != key_size {
+        return Err(LeafWriteError::Corrupt);
+    }
+    if body.len() > fixed_var_inline_max(bytes.len(), key_size) {
+        return Err(LeafWriteError::TooLarge);
+    }
+    let entry_size = key_size
+        .checked_add(FIXED_VAR_ENTRY_TRAILER)
+        .ok_or(LeafWriteError::Corrupt)?;
+    let count = fixed_var_leaf_count(bytes)?;
+    if body
+        .len()
+        .checked_add(entry_size)
+        .ok_or(LeafWriteError::Corrupt)?
+        > fixed_var_free(bytes, key_size, count)?
+    {
+        return Err(LeafWriteError::Full);
+    }
+    let (index, exists) = fixed_var_leaf_lower_bound(bytes, key_size, order, key, count)?;
+    if exists {
+        return Err(LeafWriteError::Exists);
+    }
+    let offset = fixed_var_move_records(bytes, key_size, count, index, -(body.len() as isize))?;
+    // Shift the entry table right by one slot and write the new key/offset.
+    let start = fixed_var_entry_offset(key_size, index)?;
+    let move_len = (count - index)
+        .checked_mul(entry_size)
+        .ok_or(LeafWriteError::Corrupt)?;
+    if move_len > 0 {
+        bytes.copy_within(start..start + move_len, start + entry_size);
+    }
+    bytes[start..start + key_size].copy_from_slice(key);
+    bytes[start + key_size..start + key_size + 4].copy_from_slice(&(offset as u32).to_be_bytes());
+    bytes[start + key_size + 4] = 0;
+    bytes[1..5].copy_from_slice(&((count + 1) as u32).to_be_bytes());
+    let end = offset
+        .checked_add(body.len())
+        .ok_or(LeafWriteError::Corrupt)?;
+    if end > bytes.len() {
+        return Err(LeafWriteError::Full);
+    }
+    bytes[offset..end].copy_from_slice(body);
+    Ok(())
+}
+
+/// Delete `key` from a type-6 leaf (Java `FixedKeyVarRecNode.remove:388-406`).
+pub(crate) fn delete_fixed_var_key(
+    bytes: &mut [u8],
+    key_size: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+) -> Result<(), LeafWriteError> {
+    let count = fixed_var_leaf_count(bytes)?;
+    let (index, exists) = fixed_var_leaf_lower_bound(bytes, key_size, order, key, count)?;
+    if !exists {
+        return Err(LeafWriteError::NotFound);
+    }
+    let len = fixed_var_record_length(bytes, key_size, index, count)?;
+    fixed_var_move_records(bytes, key_size, count, index + 1, len as isize)?;
+    let entry_size = key_size
+        .checked_add(FIXED_VAR_ENTRY_TRAILER)
+        .ok_or(LeafWriteError::Corrupt)?;
+    let start = fixed_var_entry_offset(key_size, index + 1)?;
+    let move_len = (count - index - 1)
+        .checked_mul(entry_size)
+        .ok_or(LeafWriteError::Corrupt)?;
+    if move_len > 0 {
+        bytes.copy_within(start..start + move_len, start - entry_size);
+    }
+    bytes[1..5].copy_from_slice(&((count - 1) as u32).to_be_bytes());
+    Ok(())
+}
+
+/// Overwrite the body of an existing type-6 entry in place, growing or
+/// shrinking its slot (Java `FixedKeyVarRecNode.updateRecord:282-332`).
+/// `Ok(false)` means the grown body does not fit and the caller must
+/// delete+reinsert; an entry in a chained buffer is `Indirect` (M1 does not
+/// rewrite chains).
+pub(crate) fn update_fixed_var_key(
+    bytes: &mut [u8],
+    key_size: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+    body: &[u8],
+) -> Result<bool, LeafWriteError> {
+    if body.len() > fixed_var_inline_max(bytes.len(), key_size) {
+        return Err(LeafWriteError::TooLarge);
+    }
+    let count = fixed_var_leaf_count(bytes)?;
+    let (index, exists) = fixed_var_leaf_lower_bound(bytes, key_size, order, key, count)?;
+    if !exists {
+        return Err(LeafWriteError::NotFound);
+    }
+    let entry_at = fixed_var_entry_offset(key_size, index)?;
+    let flag = bytes
+        .get(entry_at + key_size + 4)
+        .copied()
+        .ok_or(LeafWriteError::Corrupt)?;
+    if flag != 0 {
+        return Err(LeafWriteError::Indirect);
+    }
+    let old_len = fixed_var_record_length(bytes, key_size, index, count)?;
+    let shift = old_len as isize - body.len() as isize;
+    if shift < 0 {
+        let free = fixed_var_free(bytes, key_size, count)?;
+        if body.len() > old_len.saturating_add(free) {
+            return Ok(false);
+        }
+    }
+    let offset = fixed_var_move_records(bytes, key_size, count, index + 1, shift)?;
+    bytes[entry_at + key_size..entry_at + key_size + 4]
+        .copy_from_slice(&(offset as u32).to_be_bytes());
+    let end = offset
+        .checked_add(body.len())
+        .ok_or(LeafWriteError::Corrupt)?;
+    if end > bytes.len() {
+        return Err(LeafWriteError::Corrupt);
+    }
+    bytes[offset..end].copy_from_slice(body);
+    Ok(true)
+}
+
+/// Chain id of an indirect type-6 entry, when it stores its body in a
+/// chained buffer (`IndFlag` byte + id at the record offset).
+pub(crate) fn fixed_var_leaf_chain_id(
+    bytes: &[u8],
+    key_size: usize,
+    order: crate::db::table::KeyOrder,
+    key: &[u8],
+) -> Result<Option<i32>, LeafWriteError> {
+    let count = fixed_var_leaf_count(bytes)?;
+    let (index, exists) = fixed_var_leaf_lower_bound(bytes, key_size, order, key, count)?;
+    if !exists {
+        return Ok(None);
+    }
+    let entry_at = fixed_var_entry_offset(key_size, index)?;
+    let flag = bytes
+        .get(entry_at + key_size + 4)
+        .copied()
+        .ok_or(LeafWriteError::Corrupt)?;
+    if flag == 0 {
+        return Ok(None);
+    }
+    let offset = fixed_var_record_offset(bytes, key_size, index)?;
+    let raw = bytes
+        .get(offset..offset + 4)
+        .ok_or(LeafWriteError::Corrupt)?;
+    Ok(Some(i32::from_be_bytes(raw.try_into().unwrap())))
 }
 
 /* ---- var-key split/interior image manipulation (DA133) ---- *
@@ -2493,6 +2817,88 @@ mod tests {
                 (fixed_idx_key(40, 0), 13),
                 (fixed_idx_key(50, 0), 14),
             ]
+        );
+    }
+
+    fn empty_fixed_var_leaf(total: usize) -> Vec<u8> {
+        let mut bytes = vec![0u8; total];
+        bytes[0] = 6;
+        put_i32(&mut bytes, 5, -1);
+        put_i32(&mut bytes, 9, -1);
+        bytes
+    }
+
+    /// LS-5c M1: type-6 insert follows Java's signed byte order and packs the
+    /// bodies at the tail in reverse index order; update and delete keep the
+    /// offsets consistent.
+    #[test]
+    fn fixed_var_leaf_insert_update_delete_roundtrip() {
+        let order = crate::db::table::KeyOrder::for_key_type(0x00);
+        let shape = KeyShape::Fixed(1);
+        let mut bytes = empty_fixed_var_leaf(256);
+        insert_fixed_var_key(&mut bytes, 1, order, &[0x02], b"beta").unwrap();
+        insert_fixed_var_key(&mut bytes, 1, order, &[0xff], b"high").unwrap();
+        insert_fixed_var_key(&mut bytes, 1, order, &[0x00], b"").unwrap();
+
+        let read = |bytes: &[u8]| -> Vec<(Vec<u8>, Vec<u8>)> {
+            let leaf = FieldLeaf::new(bytes, shape, 0).unwrap();
+            (0..leaf.key_count())
+                .map(|i| {
+                    (
+                        leaf.key(i).unwrap().to_vec(),
+                        leaf.inline_body(i).unwrap().unwrap_or_default().to_vec(),
+                    )
+                })
+                .collect()
+        };
+        // Java's signed ByteField order: 0xff < 0x00 < 0x02.
+        assert_eq!(
+            read(&bytes),
+            vec![
+                (vec![0xff], b"high".to_vec()),
+                (vec![0x00], Vec::new()),
+                (vec![0x02], b"beta".to_vec()),
+            ]
+        );
+        assert_eq!(
+            insert_fixed_var_key(&mut bytes, 1, order, &[0x02], b"dup"),
+            Err(LeafWriteError::Exists)
+        );
+
+        // Grow/shrink the rightmost record in place, then delete the leftmost.
+        assert_eq!(
+            update_fixed_var_key(&mut bytes, 1, order, &[0x02], b"B"),
+            Ok(true)
+        );
+        delete_fixed_var_key(&mut bytes, 1, order, &[0xff]).unwrap();
+        assert_eq!(
+            read(&bytes),
+            vec![(vec![0x00], Vec::new()), (vec![0x02], b"B".to_vec())]
+        );
+        assert_eq!(
+            delete_fixed_var_key(&mut bytes, 1, order, &[0xff]),
+            Err(LeafWriteError::NotFound)
+        );
+
+        // Refusals: wrong key width, a body above Java's inline ceiling, and
+        // an existing indirect row (chained bodies are not rewritten in M1).
+        assert_eq!(
+            insert_fixed_var_key(&mut bytes, 1, order, &[0x40, 0x41], b"x"),
+            Err(LeafWriteError::Corrupt)
+        );
+        assert_eq!(
+            insert_fixed_var_key(&mut bytes, 1, order, &[0x40], &[0u8; 200]),
+            Err(LeafWriteError::TooLarge)
+        );
+        let mut indirect = fixed_varrec_leaf(1, &[(vec![0x05], 200, 1)], 256);
+        put_i32(&mut indirect, 200, 7);
+        assert_eq!(
+            update_fixed_var_key(&mut indirect, 1, order, &[0x05], b"x"),
+            Err(LeafWriteError::Indirect)
+        );
+        assert_eq!(
+            fixed_var_leaf_chain_id(&indirect, 1, order, &[0x05]),
+            Ok(Some(7))
         );
     }
 }

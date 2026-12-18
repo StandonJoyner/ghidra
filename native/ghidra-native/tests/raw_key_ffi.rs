@@ -1441,3 +1441,164 @@ fn fieldkey_tree_grows_across_splits_and_survives_save_reopen() {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&saved);
 }
+
+/// LS-5c M1: a `0x00` byte-key table whose schema has one variable-length
+/// column opens as a type-6 fixed-key/variable-record leaf (`parse_schema`
+/// reports the variable body instead of `None`). Puts keep Java's signed
+/// byte order (`0xff < 0x00 < 0x02`), a same-key put updates in place, and the
+/// rows survive a save/reopen through the raw iterator.
+#[test]
+fn byte_key_fixed_var_rows_roundtrip_in_signed_order() {
+    use std::ffi::CString;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn string_body(value: &str) -> Vec<u8> {
+        let mut body = (value.len() as i32).to_be_bytes().to_vec();
+        body.extend_from_slice(value.as_bytes());
+        body
+    }
+    fn open_file_bmgr(path: &std::path::Path) -> u64 {
+        let path_c = CString::new(path.to_string_lossy().into_owned()).unwrap();
+        let mut bm = 0u64;
+        let rc = gn_bmgr_open(path_c.as_ptr(), 1024, 64 * 1024, 10, &mut bm);
+        assert_eq!(rc, GN_OK, "bmgr open failed: {}", last_error());
+        assert_ne!(bm, 0);
+        bm
+    }
+    fn put(table: u64, key: u8, body: &[u8], root: &mut i32) -> u8 {
+        let mut inserted = 0u8;
+        assert_eq!(
+            gn_table_put_fieldkey(
+                table,
+                &key,
+                1,
+                body.as_ptr(),
+                body.len() as i32,
+                root,
+                &mut inserted
+            ),
+            GN_OK,
+            "put {}: {}",
+            key,
+            last_error()
+        );
+        inserted
+    }
+    fn collect_all(table: u64) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let mut cursor = 0u64;
+        assert_eq!(
+            gn_table_raw_iter_open(table, &mut cursor),
+            GN_OK,
+            "{}",
+            last_error()
+        );
+        let (rc, entries, _, page) = raw_page(cursor, 0, 4096);
+        assert_eq!(rc, GN_OK, "{}", last_error());
+        let rows = decode_page(&page, entries);
+        assert_eq!(gn_table_iter_close(cursor), GN_OK);
+        rows
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "gn_byte_key_rows_{}_{nanos}.gbf",
+        std::process::id()
+    ));
+    ghidra_native::db::bfile::BufferFile::create(&path, 1024)
+        .expect("create temporary .gbf")
+        .close()
+        .expect("close temporary .gbf");
+
+    let bm = open_file_bmgr(&path);
+    let mut table = 0u64;
+    // One STRING column, so the schema is variable length and Java selects
+    // `FixedKeyVarRecNode` (type 6) for the 0x00 byte key.
+    let field_types = [4u8];
+    assert_eq!(
+        gn_table_open(
+            bm,
+            -1,
+            0x00,
+            0,
+            field_types.as_ptr(),
+            field_types.len() as i32,
+            &mut table
+        ),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    let mut root = -1i32;
+    assert_eq!(put(table, 0x02, &string_body("beta"), &mut root), 1);
+    assert_eq!(put(table, 0xff, &string_body("high"), &mut root), 1);
+    assert_eq!(put(table, 0x00, &string_body(""), &mut root), 1);
+    // Same key at a different body length is an in-place update.
+    assert_eq!(put(table, 0x02, &string_body("B"), &mut root), 0);
+
+    let expected = vec![
+        (vec![0xff], string_body("high")),
+        (vec![0x00], string_body("")),
+        (vec![0x02], string_body("B")),
+    ];
+    assert_eq!(collect_all(table), expected);
+
+    // Delete the signed-lowest key; the rest keep their order.
+    let mut deleted = 0u8;
+    assert_eq!(
+        gn_table_delete_fieldkey(table, &0xff, 1, &mut root, &mut deleted),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(deleted, 1);
+    assert_eq!(
+        collect_all(table),
+        vec![
+            (vec![0x00], string_body("")),
+            (vec![0x02], string_body("B")),
+        ]
+    );
+    assert_eq!(gn_table_close(table), GN_OK);
+
+    // The type-6 image is persistent storage, not a side structure.
+    let saved = path.with_extension("saved.gbf");
+    let saved_c = CString::new(saved.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(
+        gn_bmgr_save(bm, saved_c.as_ptr(), std::ptr::null()),
+        GN_OK,
+        "save: {}",
+        last_error()
+    );
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+
+    let bm = open_file_bmgr(&saved);
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(
+            bm,
+            root,
+            0x00,
+            0,
+            field_types.as_ptr(),
+            field_types.len() as i32,
+            &mut table
+        ),
+        GN_OK,
+        "reopen root={root}: {}",
+        last_error()
+    );
+    assert_eq!(
+        collect_all(table),
+        vec![
+            (vec![0x00], string_body("")),
+            (vec![0x02], string_body("B")),
+        ]
+    );
+    assert_eq!(gn_table_close(table), GN_OK);
+    assert_eq!(gn_bmgr_close(bm), GN_OK);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&saved);
+}
