@@ -422,7 +422,7 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 		return buffer.get(0, record.length());
 	}
 
-	private static byte[] originalBytes(FileBytes file) {
+	private static byte[] originalBytes(FileBytes file) throws Exception {
 		byte[] bytes = new byte[(int) file.getSize()];
 		assertEquals("original byte count", bytes.length, file.getOriginalBytes(0, bytes));
 		return bytes;
