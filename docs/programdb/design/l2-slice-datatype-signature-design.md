@@ -106,8 +106,15 @@
 2. **零行兜底**：两语料 0 行只验空表形状，行编解码由 §8 第 1 项构造负载背；
 3. **跨引擎互读**：内核写入的库 Java 可读回同值，反向同；
 4. **无 JVM 读**：`dbdump` 对落盘库三表可出摘要并与 Java oracle 一致（M0 已对 `Calling Conventions` 成立）；
-5. **非退化**：`:DB:test` 与 `:SoftwareModeling:test` 基线不退化（基线数随 M1 动工前复跑钉死）。
-   `baseline pinned: TBD (awaiting CI measurement)`
+5. **非退化**：`:DB:test` 与 `:SoftwareModeling:test` 基线已钉死（native-enabled，run `50337185678`）：
+   `:DB:test` takes 626 / failures 46 / errors 0 / skipped 30；`:SoftwareModeling:test` takes 1176 / failures 1 / errors 0 / skipped 3。
+   口径：`cargo build --release` 后暂存 `ghidra_native.dll`，JVM 侧挂 `native-mem.init.gradle` 与 `native-table-module.init.gradle`；
+   **对比必须同口径**，换构建/init/run 口径须先重钉基线。
+   既有失败集（不计新增）：DB 46 = `DBFixedKeyIndexedTableTest` 22 + `DBIndexedTableTest` 22 +
+   `DBFixedKeySparseIndexedTableTest#testFixedKeySparseIndex` 1 +
+   `NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 1（与 DA205 一致）；
+   SM 1 = `UnionDBTest#testDeleteMany`（仅 native 口径出现、裸口径通过，标 native-only 待复核，不计入既存失败噪声）。
+   裸口径（takes/failures/skipped）547/1/140（DB）与 1116/82/21（SM）合计 83 条失败均为环境缺失，不作基线。
 
 **停车条件**：①非长键 `KeyOrder` 与实际树序在界读上被判为不一致且无法本轮修（§2.3）；②`Calling
 Conventions` 行编解码需要扩 ABI（新增键形状以外的语义）；③任何要求改 `.gbf` 布局或翻已有开关默认的
@@ -133,8 +140,8 @@ Conventions` 行编解码需要扩 ABI（新增键形状以外的语义）；③
 3. `ByteField` 键的 `KeyOrder` 是否改成有符号（§2.3），以及 `0x33` 索引表里 Byte 索引列是否同受其影响。
 4. 构造负载的落盘形态（临时工程 vs 内存 `DBHandle`）与证据留档口径。
 
-> `baseline pinned: TBD (awaiting CI measurement)`
-> 基线数由另一条线复跑 `:DB:test` / `:SoftwareModeling:test` 后回填；回填前 §5 第 5 条与 §7.1.4 的基线结论不得视为已钉死。
+> `baseline pinned: native-enabled / run 50337185678`
+> `:DB:test` 626/46/0/30；`:SoftwareModeling:test` 1176/1/0/3（takes/failures/errors/skipped）；失败集、裸口径排除与「对比必须同口径」见 §5 第 5 条。
 
 ### 7.1 `M1` preflight 四项裁定（2026-12-19，只改文档，基线 `88518975`）
 
@@ -177,7 +184,7 @@ Conventions` 行编解码需要扩 ABI（新增键形状以外的语义）；③
 - 形态：复制 M0 的临时工程链（`run-ls5c-rawtable-pair.ps1:84-95` 复制源工程 → 构造脚本无 `-readOnly` 写入 → 取保存后最新 `.gbf`），双腿各建一次同构负载：java 腿开关关、native 腿开关开；负载须含 `Function Definitions`→`Function Parameters` 父子与 `Call Conv ID` 回指（§5 判据 1）。构造脚本按 `MakeCallingConventionCorpus.java` 的形态新写（如 `MakeSignatureCorpus.java`），其源哈希进 manifest。
 - 落点/命名：`docs/programdb/evidence/ls5c-signature/2026MMDD-<tag>/<leg>/`，`<tag>`=`npp|shell32`，`<leg>`=`java|native`；每腿 `verify.txt`、`rawtable-oracle.txt`、`report.md`；工作副本落 `build/ls5c-signature/<tag>/project/`（build 下，不入库）。沿用 `evidence/ls5c-prereq/20261214-rawtable/{npp,shell32}/` 与 `evidence/ls5b-leaf-digest/20261214-m3/legA-<corpus>/` 的目录形态。
 - 留档要求（按 `evidence/README.md:9-18`）：只提交判据产物与溯源；`.gbf`/`project/`/`corpus/` 是可再生捕获，已被 `.gitignore:97-113` 忽略，不入库。`verify.txt` 必须带 provenance 头（tag/source-project/database/db-sha256/db-bytes/corpus/tables/dbdump/command/oracle kept+dropped/exit），由既有脚本 `run-ls5c-rawtable-pair.ps1:146-171` 生成。另提交 `store-manifest.json`（每腿库文件名、bytes、FNV-1a64、SHA256、三表行数、corpus key/name 映射）与 `source-hashes.json`（脚本/Java/Rust 源哈希）以及 `*.log.cmd`（命令行）；`report.md` 写结论（PASS/FAIL + 差异）。
-- 基线：`:DB:test` 与 `:SoftwareModeling:test` 的基线数另线在跑，占位见 §5 第 5 条与本节前的 `baseline pinned` 行；回填前 §5 第 5 条不得宣称钉死。
+- 基线：已按 native-enabled 口径钉死（run `50337185678`），见 §5 第 5 条；M1 出口的非退化对比必须与该口径一致。
 
 ## 8 侦察（M0 已完成，登记备查）
 
