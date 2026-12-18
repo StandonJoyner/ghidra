@@ -45,6 +45,7 @@ pub mod ffi_mem;
 pub mod ffi_recovery;
 pub mod ffi_table;
 pub mod ffi_version;
+pub mod file_bytes_row;
 pub mod gbf;
 pub mod intint;
 pub mod mem;

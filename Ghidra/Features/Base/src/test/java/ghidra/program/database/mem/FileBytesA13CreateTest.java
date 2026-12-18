@@ -1,0 +1,319 @@
+/* ###
+ * IP: GHIDRA
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package ghidra.program.database.mem;
+
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+import java.io.ByteArrayInputStream;
+import java.util.Arrays;
+import java.util.List;
+
+import org.junit.*;
+
+import db.*;
+import db.buffers.DataBuffer;
+import generic.test.AbstractGenericTest;
+import ghidra.program.database.ProgramBuilder;
+import ghidra.program.database.ProgramDB;
+import ghidra.program.model.mem.FileBytes;
+import ghidra.util.task.TaskMonitor;
+
+/**
+ * LS-4 A13 W2 differential: the same {@code File Bytes} row is created twice,
+ * once with {@code ghidra.db.nativeA13Write.enabled} off (Java oracle) and once
+ * with it on (kernel), and the stored row bodies are compared byte for byte.
+ * <p>
+ * Switch on is an explicit failure when the kernel is unavailable, so every test
+ * is skipped rather than silently falling back when the DLL is missing. The
+ * Java-side write path stays the untouched reference: the switch-off program is
+ * the same code that shipped before this change.
+ */
+public class FileBytesA13CreateTest extends AbstractGenericTest {
+
+	/** The switch the production code reads, kept here so one place changes if it moves. */
+	static final String SWITCH = "ghidra.db.nativeA13Write.enabled";
+
+	private static final String FILENAME = "a13-differential.bin";
+	private static final long FILE_OFFSET = 0x1234L;
+	private static final int FILE_SIZE = 256;
+
+	private static String ambientSwitch;
+
+	private ProgramBuilder javaBuilder;
+	private ProgramBuilder nativeBuilder;
+	private ProgramDB javaProgram;
+	private ProgramDB nativeProgram;
+	private byte[] content;
+
+	@Before
+	public void setUp() throws Exception {
+		ambientSwitch = System.getProperty(SWITCH);
+		content = new byte[FILE_SIZE];
+		for (int i = 0; i < content.length; i++) {
+			content[i] = (byte) i;
+		}
+
+		// The oracle program is built while the switch is off, so its row is
+		// written by the unchanged Java SCHEMA.createRecord + putRecord path.
+		System.setProperty(SWITCH, "false");
+		javaBuilder = new ProgramBuilder("A13Java", ProgramBuilder._TOY64_BE, this);
+		javaProgram = javaBuilder.getProgram();
+
+		System.setProperty(SWITCH, "true");
+		assumeTrue("native A13 write kernel is not available", NativeA13Write.isAvailable());
+		nativeBuilder = new ProgramBuilder("A13Native", ProgramBuilder._TOY64_BE, this);
+		nativeProgram = nativeBuilder.getProgram();
+	}
+
+	@After
+	public void tearDown() {
+		if (ambientSwitch == null) {
+			System.clearProperty(SWITCH);
+		}
+		else {
+			System.setProperty(SWITCH, ambientSwitch);
+		}
+		if (javaBuilder != null) {
+			javaBuilder.dispose();
+		}
+		if (nativeBuilder != null) {
+			nativeBuilder.dispose();
+		}
+	}
+
+	/**
+	 * The kernel row must be the same five column bytes the Java encoder writes,
+	 * and the read-back {@code FileBytes} must expose the same metadata.
+	 */
+	@Test
+	public void createWritesTheSameRowAsTheJavaPath() throws Exception {
+		int javaTx = javaProgram.startTransaction("java create");
+		int nativeTx = nativeProgram.startTransaction("native create");
+		try {
+			FileBytes javaFile = create(javaProgram, FILENAME, FILE_OFFSET, FILE_SIZE);
+			FileBytes nativeFile = create(nativeProgram, FILENAME, FILE_OFFSET, FILE_SIZE);
+
+			assertEquals("the same key must be allocated", javaFile.getId(), nativeFile.getId());
+			assertEquals("filename", javaFile.getFilename(), nativeFile.getFilename());
+			assertEquals("file offset", javaFile.getFileOffset(), nativeFile.getFileOffset());
+			assertEquals("size", javaFile.getSize(), nativeFile.getSize());
+
+			DBRecord javaRow = row(javaProgram, javaFile.getId());
+			DBRecord nativeRow = row(nativeProgram, nativeFile.getId());
+			assertArrayEquals("the kernel row body must match the Java encoder",
+				rowBody(javaRow), rowBody(nativeRow));
+
+			assertArrayEquals("the original bytes must round-trip", content,
+				originalBytes(nativeFile));
+			assertEquals("one row per file", 1, table(nativeProgram).getRecordCount());
+		}
+		finally {
+			nativeProgram.endTransaction(nativeTx, true);
+			javaProgram.endTransaction(javaTx, true);
+		}
+	}
+
+	/**
+	 * Two creates in the same transaction must not collide: the kernel resolves
+	 * {@code maxKey + 1}, then the first put raises the mark.
+	 */
+	@Test
+	public void consecutiveCreatesGetTheNextKeyInOneTransaction() throws Exception {
+		int tx = nativeProgram.startTransaction("two creates");
+		try {
+			FileBytes first = create(nativeProgram, "first.bin", 0, 32);
+			FileBytes second = create(nativeProgram, "second.bin", 32, 64);
+
+			assertEquals(0L, first.getId());
+			assertEquals(1L, second.getId());
+			assertEquals(2, table(nativeProgram).getRecordCount());
+			assertEquals("second.bin", second.getFilename());
+			assertEquals(32L, second.getFileOffset());
+			assertEquals(64L, second.getSize());
+			assertArrayEquals("the second row must remain readable",
+				Arrays.copyOf(content, 64), originalBytes(second));
+		}
+		finally {
+			nativeProgram.endTransaction(tx, true);
+		}
+	}
+
+	/**
+	 * The write counters keep their meaning: one create, one original buffer and
+	 * one layered buffer per layer - never one layered slot per byte.
+	 */
+	@Test
+	public void nativeCreateKeepsTheLayerAccounting() throws Exception {
+		int tx = nativeProgram.startTransaction("counters");
+		try {
+			String before = NativeWriteCounters.summary();
+			create(nativeProgram, FILENAME, 0, FILE_SIZE);
+			String after = NativeWriteCounters.summary();
+
+			assertEquals("one create", 1, counter(after, "fileBytesCreate") -
+				counter(before, "fileBytesCreate"));
+			assertEquals("size accounting", FILE_SIZE, counter(after, "fileBytesBytes") -
+				counter(before, "fileBytesBytes"));
+			long buffers = counter(after, "fileBytesBuffers") -
+				counter(before, "fileBytesBuffers");
+			long layered = counter(after, "fileBytesLayered") -
+				counter(before, "fileBytesLayered");
+			assertEquals("one original layer for this size", 1, buffers);
+			assertEquals("layered slots are per buffer, not per byte", buffers, layered);
+		}
+		finally {
+			nativeProgram.endTransaction(tx, true);
+		}
+	}
+
+	/**
+	 * {@code refresh()} keeps the unchanged row and does not invalidate the
+	 * {@code FileBytes}; its invalidate counter stays put.
+	 */
+	@Test
+	public void refreshKeepsTheNativeRow() throws Exception {
+		int tx = nativeProgram.startTransaction("refresh");
+		try {
+			FileBytes created = create(nativeProgram, FILENAME, 0, FILE_SIZE);
+			long invalidatedBefore =
+				counter(NativeWriteCounters.summary(), "fileBytesInvalidated");
+
+			FileBytesAdapter adapter = adapter(nativeProgram);
+			adapter.refresh();
+
+			List<FileBytes> all = adapter.getAllFileBytes();
+			assertEquals("the row must still be listed", 1, all.size());
+			assertSame("an unchanged row keeps its instance", created, all.get(0));
+			assertEquals("refresh must not invalidate an unchanged row", invalidatedBefore,
+				counter(NativeWriteCounters.summary(), "fileBytesInvalidated"));
+		}
+		finally {
+			nativeProgram.endTransaction(tx, true);
+		}
+	}
+
+	/**
+	 * Undo removes the row the kernel wrote, redo brings it back.
+	 */
+	@Test
+	public void undoAndRedoMoveTheKernelRow() throws Exception {
+		int tx = nativeProgram.startTransaction("native create");
+		try {
+			create(nativeProgram, FILENAME, 0, FILE_SIZE);
+		}
+		finally {
+			nativeProgram.endTransaction(tx, true);
+		}
+		assertEquals("the row must be committed", 1, recordCountInTransaction());
+
+		nativeProgram.undo();
+		assertEquals("undo must remove the kernel row", 0, recordCountInTransaction());
+
+		nativeProgram.redo();
+		assertEquals("redo must restore the kernel row", 1, recordCountInTransaction());
+	}
+
+	/**
+	 * The kernel refuses a mismatched chain pair, a negative size and a
+	 * non-positive id before writing anything.
+	 */
+	@Test
+	public void kernelRejectsMalformedDescriptors() throws Exception {
+		int tx = nativeProgram.startTransaction("rejections");
+		try {
+			Table table = table(nativeProgram);
+
+			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+				table, "bad", 0, 8, new int[] { 1 }, new int[] { 1, 2 }));
+			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+				table, "bad", 0, -1, new int[] { 1 }, new int[] { 2 }));
+			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+				table, "bad", 0, 8, new int[] { 0 }, new int[] { 2 }));
+			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+				table, null, 0, 8, new int[] { 1 }, new int[] { 2 }));
+			expectThrows(IllegalArgumentException.class, () -> NativeA13Write.appendFileBytes(
+				table, "bad", 0, 8, null, new int[] { 2 }));
+
+			assertEquals("a refused descriptor must not leave a row", 0,
+				table.getRecordCount());
+		}
+		finally {
+			nativeProgram.endTransaction(tx, true);
+		}
+	}
+
+	/* ==================== fixtures ==================== */
+
+	/** Create one file; the caller owns the transaction. */
+	private FileBytes create(ProgramDB program, String name, long offset, long size)
+			throws Exception {
+		return program.getMemory()
+				.createFileBytes(name, offset, size,
+					new ByteArrayInputStream(Arrays.copyOf(content, (int) size)),
+					TaskMonitor.DUMMY);
+	}
+
+	private int recordCountInTransaction() throws Exception {
+		int tx = nativeProgram.startTransaction("read");
+		try {
+			return table(nativeProgram).getRecordCount();
+		}
+		finally {
+			nativeProgram.endTransaction(tx, true);
+		}
+	}
+
+	private static Table table(ProgramDB program) throws Exception {
+		DBHandle handle = (DBHandle) getInstanceField("dbHandle", program.getMemory());
+		return handle.getTable(FileBytesAdapterV0.TABLE_NAME);
+	}
+
+	private static DBRecord row(ProgramDB program, long key) throws Exception {
+		DBRecord record = table(program).getRecord(key);
+		assertNotNull("row " + key + " must exist", record);
+		return record;
+	}
+
+	private static FileBytesAdapter adapter(ProgramDB program) throws Exception {
+		return (FileBytesAdapter) getInstanceField("fileBytesAdapter", program.getMemory());
+	}
+
+	/** The exact {@code DBRecord.write} bytes the row stores. */
+	private static byte[] rowBody(DBRecord record) throws Exception {
+		// Anonymous subclass: the sized constructor is protected.
+		DataBuffer buffer = new DataBuffer(record.length()) {
+		};
+		record.write(buffer, 0);
+		return buffer.get(0, record.length());
+	}
+
+	private static byte[] originalBytes(FileBytes file) {
+		byte[] bytes = new byte[(int) file.getSize()];
+		assertEquals("original byte count", bytes.length, file.getOriginalBytes(0, bytes));
+		return bytes;
+	}
+
+	private static long counter(String summary, String key) {
+		for (String part : summary.split(" ")) {
+			int equals = part.indexOf('=');
+			if (equals > 0 && part.substring(0, equals).equals(key)) {
+				return Long.parseLong(part.substring(equals + 1));
+			}
+		}
+		throw new AssertionError("no " + key + " in " + summary);
+	}
+}

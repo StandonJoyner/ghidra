@@ -3084,6 +3084,50 @@ pub(crate) fn alloc_key(table: u64) -> Result<i64, i32> {
     })
 }
 
+/// Peek the next record key and store a row under it in one write-locked step
+/// (LS-4 A13 W2: `File Bytes` create).
+///
+/// Java's `createFileBytes` calls `table.getKey()` and then `table.putRecord`;
+/// between those two calls the mark is only a peek, so two concurrent creates
+/// would receive the same key. This entry point holds the engine lock across
+/// the peek, the absence check and the put, which makes the pair atomic
+/// without reserving anything on the abandon path: the mark still rises only
+/// when the row actually reaches the tree (G1).
+///
+/// Events mirror Java's order exactly: the `getKey` fact, then the `put` fact
+/// (`db/Table.java:862-868` before `:1319-1321`).
+///
+/// A key that already exists is `GN_E_ILLEGAL_STATE` and nothing is written -
+/// that is the only way a peek can collide (`max_key` is a high-water mark, so
+/// a lagging unbound mark can name a live row).
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn put_body_with_allocated_key(
+    table: u64,
+    body: &[u8],
+) -> Result<(i64, i32, bool), i32> {
+    with_engine_mut(table, |engine| {
+        refresh_max_key(engine)?;
+        let key = next_key_after(engine.max_key);
+        let table_num = table_number(engine);
+        let bm = Arc::clone(&engine.bm);
+        crate::db::events::emit(&bm, crate::db::events::GN_EV_GET_KEY, table_num, key, 0);
+        if lookup_body(engine, key)?.is_some() {
+            set_err("record key already exists", GN_E_ILLEGAL_STATE);
+            return Err(GN_E_ILLEGAL_STATE);
+        }
+        crate::db::events::emit(
+            &bm,
+            crate::db::events::GN_EV_PUT,
+            table_num,
+            key,
+            body.len() as i32,
+        );
+        let (root, inserted) = put_body_observed_in(engine, key, body, &mut |_| Ok(()))?;
+        note_key_used(engine, key)?;
+        Ok((key, root, inserted))
+    })
+}
+
 /// G6 (A13): the table a record event is attributed to — the key of the master
 /// record this handle is bound to. An unbound table has no master record, so
 /// its events carry `0`, the value manager-level events use.
