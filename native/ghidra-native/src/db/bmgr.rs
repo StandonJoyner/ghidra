@@ -3332,6 +3332,247 @@ mod tests {
             .expect("release dirty");
     }
 
+    /* ================================================================== *
+     * R3 临时探针（仅测试，判定 H1：undo/redo 后页经 cache file 读回错页/零页）
+     *
+     * 背景：`Bm::get_buffer`/`pin_buffer_view` 在 checkpoint 边界
+     * （`current_checkpoint_head.is_none()`）会把页刷进 cache file，而
+     * `load_cached_node` 只取 `BufInfo.empty`，不校验 `BufInfo.id`。现有
+     * undo/redo 单测只走复制路径且 cache 足够大，从未让重链后的页真正
+     * 从 cache file 读回。下面两个用例补这一格。
+     * ================================================================== */
+
+    /// 2 页 cache 的 manager：`Bm::open` 会把容量钳到 `MINIMUM_CACHE_SIZE`，
+    /// 故在测试内直接收紧上限，制造真实淘汰压力。
+    fn open_small(cache_pages: i32, max_undos: i32) -> Bm {
+        let mut bm = open(max_undos);
+        bm.max_cache_size = cache_pages;
+        bm
+    }
+
+    /// 确定性、非平凡内容：避免"全零恰好看不出丢页"。
+    fn probe_pattern(seed: u8, len: usize) -> Vec<u8> {
+        (0..len)
+            .map(|i| seed.wrapping_add((i % 251) as u8))
+            .collect()
+    }
+
+    /// 在 redo 栈的 checkpoint 链里按 id 找节点（undo 把该 id 摘出 buffer 表，
+    /// 节点仍被 redo 栈持有）。
+    fn probe_node_in_redo_lists(bm: &Bm, id: i32) -> Option<NodeId> {
+        for head in &bm.redo_checkpoint_heads {
+            let mut cur = bm.nodes[*head].next_in_checkpoint;
+            while let Some(n) = cur {
+                if bm.nodes[n].id == id {
+                    return Some(n);
+                }
+                if bm.nodes[n].id == TAIL {
+                    break;
+                }
+                cur = bm.nodes[n].next_in_checkpoint;
+            }
+        }
+        None
+    }
+
+    fn probe_version_chain(bm: &Bm, head: NodeId) -> String {
+        let mut out = String::new();
+        let mut cur = bm.nodes[head].next_version;
+        while let Some(v) = cur {
+            if bm.nodes[v].id == TAIL {
+                break;
+            }
+            out.push_str(&format!(
+                "[node={} cp={} empty={} buf_empty={} has_buf={} dirty={} disk={}] ",
+                v,
+                bm.nodes[v].checkpoint,
+                bm.nodes[v].empty,
+                bm.nodes[v].buf_empty,
+                bm.nodes[v].buffer.is_some(),
+                bm.nodes[v].is_dirty,
+                bm.nodes[v].disk_cache_index
+            ));
+            cur = bm.nodes[v].next_version;
+        }
+        out
+    }
+
+    /// 报告 §8 最小集：views/pinned/lock_count + 目标 id 版本链。
+    /// 用 `cargo test -- --nocapture` 可见。
+    fn probe_dump(bm: &Bm, id: i32, tag: &str) {
+        let table_chain = match bm.table_get(id) {
+            Some(h) => probe_version_chain(bm, h),
+            None => "<not in table>".to_string(),
+        };
+        let redo_node = match probe_node_in_redo_lists(bm, id) {
+            Some(n) => {
+                format!("node={} older_chain={}", n, probe_version_chain(bm, n))
+            }
+            None => "<not in redo list>".to_string(),
+        };
+        eprintln!(
+            "[P3 {tag}] id={id} in_table={} is_free={} allocated={} views={} pinned={} \
+             lock_count={} checkpoint_heads={} redo_heads={}",
+            bm.table_get(id).is_some(),
+            bm.index_provider.is_free(id),
+            bm.allocated_count(),
+            bm.views.len(),
+            bm.pinned.len(),
+            bm.lock_count,
+            bm.checkpoint_heads.len(),
+            bm.redo_checkpoint_heads.len()
+        );
+        eprintln!("[P3 {tag}]   table_chain={table_chain}");
+        eprintln!("[P3 {tag}]   redo={redo_node}");
+    }
+
+    /// 淘汰目标节点：小 cache 满后 `get_cache_buffer` 会 `unload_cached_node`
+    /// + `take_from_cache` 最旧的页；循环到目标真的离开内存缓存为止。
+    ///
+    /// 淘汰得到的平面用一个**零页**换回去（原平面丢弃），既保持 cache 容量
+    /// 账目可继续分配，又不会把旧字节带进下一次读回、掩盖 `load_cached_node`
+    /// 的读失败。
+    fn probe_evict(bm: &mut Bm, node: NodeId) {
+        for _ in 0..16 {
+            if bm.nodes[node].buffer.is_none() {
+                return;
+            }
+            let plane = bm.get_cache_buffer().expect("evict");
+            let clean = vec![0u8; plane.len()];
+            bm.return_free_buffer(clean);
+        }
+        panic!("target page {node} was not evicted");
+    }
+
+    /// H1 判别：cache 槽位里的 id/empty/字节是否仍属于该节点。
+    fn probe_cache_slot(bm: &mut Bm, node: NodeId, expected: &[u8]) {
+        let idx = bm.nodes[node].disk_cache_index;
+        let node_id = bm.nodes[node].id;
+        let node_empty = bm.nodes[node].buf_empty;
+        assert!(
+            idx >= 0,
+            "target node {node} has no cache slot after eviction"
+        );
+        let mut probe = vec![0u8; bm.buffer_size() as usize];
+        let info = bm
+            .cache_file
+            .as_mut()
+            .expect("cache file")
+            .get_buffer(idx, &mut probe)
+            .expect("read cache slot");
+        assert_eq!(
+            info.id, node_id,
+            "cache slot {idx} holds id {} but node {node} is id {node_id}",
+            info.id
+        );
+        assert_eq!(
+            info.empty, node_empty,
+            "cache slot {idx} empty flag differs (slot={} node={node_empty})",
+            info.empty
+        );
+        assert_eq!(
+            probe, expected,
+            "cache slot {idx} bytes differ from the committed page"
+        );
+    }
+
+    /// 复制路径 + 零拷贝 view 路径都必须读回提交时的字节。
+    fn probe_assert_both_read_paths(bm: &mut Bm, id: i32, expected: &[u8]) {
+        let got = bm.get_buffer(id).expect("get_buffer (copy path)");
+        assert_eq!(got.len(), expected.len());
+        assert_eq!(got, expected, "H1: copy path content differs");
+        bm.release_buffer(id, &got, false, false)
+            .expect("clean release");
+
+        let (ptr, len, empty) = bm.pin_buffer_view(id).expect("pin_buffer_view");
+        assert_eq!(len, expected.len());
+        assert!(!empty, "H1: view reports the page as empty");
+        let view = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
+        bm.unpin_buffer_view(id, None, false, false)
+            .expect("unpin_buffer_view");
+        assert_eq!(view, expected, "H1: zero-copy view content differs");
+    }
+
+    /// H1 主用例：checkpoint 内**新建**的缓冲，undo 丢弃、redo 重链；
+    /// 重链前先把该版本页真正淘汰到 cache file，再验两条读路径。
+    #[test]
+    fn redo_after_evicted_created_buffer_keeps_content() {
+        let mut bm = open_small(2, 10);
+        let size = bm.buffer_size() as usize;
+        let committed = probe_pattern(0xA5, size);
+
+        let (id, _initial) = bm.create_buffer().expect("create");
+        bm.release_buffer(id, &committed, true, false)
+            .expect("dirty release");
+        assert!(bm.checkpoint().expect("checkpoint"));
+        probe_dump(&bm, id, "after-commit");
+
+        // undo：该缓冲是 checkpoint 内新建，版本链只剩 TAIL，id 被摘出表。
+        assert!(bm.undo(true).expect("undo"));
+        assert!(bm.get_cached_buffer_node(id).expect("lookup").is_none());
+        probe_dump(&bm, id, "after-undo");
+
+        let node = probe_node_in_redo_lists(&bm, id).expect("redo keeps the dropped version");
+        assert!(
+            bm.nodes[node].buffer.is_some(),
+            "precondition: redo version should still be in the memory cache"
+        );
+
+        probe_evict(&mut bm, node);
+        assert!(
+            bm.nodes[node].buffer.is_none(),
+            "target page was not evicted"
+        );
+        probe_dump(&bm, id, "after-eviction");
+        probe_cache_slot(&mut bm, node, &committed);
+
+        assert!(bm.redo().expect("redo"));
+        probe_dump(&bm, id, "after-redo");
+        probe_assert_both_read_paths(&mut bm, id, &committed);
+        assert_eq!(bm.lock_count, 0);
+    }
+
+    /// H1 变体（UnionDBTest 的实际形态）：缓冲在 checkpoint 内被**修改**，
+    /// undo 回旧版本、redo 回新版本；重链前淘汰 cp2 页并验两条读路径。
+    #[test]
+    fn redo_after_evicted_modified_buffer_keeps_content() {
+        let mut bm = open_small(2, 10);
+        let size = bm.buffer_size() as usize;
+        let first = probe_pattern(0x11, size);
+        let second = probe_pattern(0x7E, size);
+
+        let (id, _initial) = bm.create_buffer().expect("create");
+        bm.release_buffer(id, &first, true, false)
+            .expect("dirty release");
+        assert!(bm.checkpoint().expect("checkpoint 1"));
+
+        let mut cur = bm.get_buffer(id).expect("read before modify");
+        cur.copy_from_slice(&second);
+        bm.release_buffer(id, &cur, true, false)
+            .expect("dirty release 2");
+        assert!(bm.checkpoint().expect("checkpoint 2"));
+        probe_dump(&bm, id, "cp2-commit");
+
+        assert!(bm.undo(true).expect("undo to checkpoint 1"));
+        let back = bm.get_buffer(id).expect("read after undo");
+        assert_eq!(back, first, "undo must restore the pre-checkpoint bytes");
+        bm.release_buffer(id, &back, false, false)
+            .expect("clean release");
+        probe_dump(&bm, id, "after-undo");
+
+        let node = probe_node_in_redo_lists(&bm, id).expect("redo keeps the cp2 version");
+        assert!(bm.nodes[node].buffer.is_some());
+        probe_evict(&mut bm, node);
+        assert!(bm.nodes[node].buffer.is_none(), "cp2 page was not evicted");
+        probe_dump(&bm, id, "after-eviction");
+        probe_cache_slot(&mut bm, node, &second);
+
+        assert!(bm.redo().expect("redo"));
+        probe_dump(&bm, id, "after-redo");
+        probe_assert_both_read_paths(&mut bm, id, &second);
+        assert_eq!(bm.lock_count, 0);
+    }
+
     #[test]
     fn recommended_buffer_size_matches_java() {
         assert_eq!(get_recommended_buffer_size(1024), 1024 - 5);
