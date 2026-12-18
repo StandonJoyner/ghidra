@@ -50,6 +50,16 @@ jobs:
       - name: Fetch dependencies
         run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
 
+      # javacc is a :Base build-configuration dependency used by :Base:buildCPPParser, so it is
+      # resolved only when :Base is actually compiled; fetchDependencies alone does not cache it.
+      # Compile online first to populate the Gradle cache, then keep the test step offline.
+      - name: Compile Base test sources online (resolve javacc)
+        run: >-
+          ./gradlew :Base:compileTestJava
+          -I docs/programdb/tools/native-mem.init.gradle
+          -I docs/programdb/tools/native-table-module.init.gradle
+          --console=plain
+
       - name: Run W4 Base tests
         run: >-
           ./gradlew :Base:test
