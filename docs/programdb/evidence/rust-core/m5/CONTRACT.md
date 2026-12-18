@@ -147,5 +147,17 @@
 - #2 `gn_mem_sources`：48 字节 size-versioned struct（`size` 0、`subs_root` 4、`file_bytes_root` 8、`addr_blob_len` 12、`addr_blob` 16、`space_ids_len` 24、`special_ids_len` 28、`space_ids` 32、`special_ids` 40；`ghidra_native_db.h:2523-2533`）；导出改为 `(gn_handle, const gn_mem_sources*)`（`:2535-2536`）；旧 8 参删除；Java `NativeMemBindings.java:40-51/135-145`。
 - #4 版本：`GN_ABI_VERSION` 仍 `0x0001_0006`（`lib.rs:64`）；`NativeMemoryView`/`NativeA13Write` 使用 `major==1 && minor>=6`（`NativeMemoryView.java:106-110/817`、`NativeA13Write.java:69/513`）；build-id 仍是混合构建硬守卫；T2 冻结点升 `0x0001_0007` 并改精确匹配。
 - 新读数（集成 SHA `6c9887ba`）：base-tests `18/0/0/0`、3 类（run `50259124431`）；thin-shell-gate `cargo test 662 passed / 0 failed`、Ratchet `new=0 grown=0 stale=0 unexempted=928 baseline=573`、ScopeA/Generated/R8 全过（run `50259124362`）；mem-regression `151/0/0/0`、22 类（同 run）。
-- 未跑/未验证：本沙箱无 JDK/Gradle，Java 侧未本地编译；C11 12 参 request/result struct 改造暂缓；A13 W3b 未启动、开关默认 `false`（DA207 不变）。
+- 未跑/未验证：本沙箱无 JDK/Gradle，Java 侧未本地编译；C11 12 参 request/result struct 改造暂缓（**已被文末「2026-12-18 C11 request/result struct」段取代**）；A13 W3b 未启动、开关默认 `false`（DA207 不变）。
 - 证据：`decision-log-da153-slices.md` DA208/DA209；`docs/programdb/evidence/t2-abi/**`（本次未生成独立目录时，以本段 + CI run 为准）。
+
+## 2026-12-18 C11 request/result struct（12 参 → 2 指针）
+
+- 基线：master `24efd3acefbf1b1f07820e830686eba9999d178f`；规格 `c11-struct/spec.md`（sha256 `3e12f7ed4bc2b0bf9a83fc0b001ddfa3c808af29a2b27c0675f3c1741edb323a`）。
+- 导出：`int32_t gn_mem_struct_add_block(gn_handle bm, const gn_mem_add_block_req *req, gn_mem_add_block_res *res)`；旧 12 参直接删除，**无兼容薄壳**；`MemoryMapDBAdapterV3Base` 的生产调用形态不变。
+- 版本：`GN_ABI_VERSION` 仍 `0x0001_0006`；build-id 继续是混合构建硬守卫；T2 冻结点再升 `0x0001_0007`。
+- 布局：req **88/8**（`size` 0、`sub_count` 4、`blocks_table` 8、`subs_table` 16、`addr_map_table` 24、`addr_map` 32、`row` 40、`subs` 48、`block_key` 56、`sub_keys` 64、`sub_keys_out` 72、`sub_keys_capacity` 80、`reserved` 84）；res **16/8**（`size` 0、`block_id` 4、`sub_count` 8、`reserved` 12）。Rust `const`/`offset_of!`、C `_Static_assert`、Java 类初始化断言三侧同值。
+- 语义：`size` 是最小版本前缀（req ≥ 88、res ≥ 16；更大值只读/只写已知前缀，尾部忽略/不动）；`req.reserved` 必须 0；`block_key` / `sub_keys[i]` 为 0 表示内核分配；`sub_keys_out` 按 `subs` 原数组顺序回填，容量（`sub_keys_capacity`）不足时在编码、扫描、写行、投影、事件之前返回 `-9` 并回填所需 `sub_count`。
+- 错误码：`-4` 参数/版本/`reserved`/键占用/缺 Address Map base；`-9` 容量不足；`-14` 行/覆盖/子类型非法；`-100` 坏 `bm`；`-101` 回滚删除失败。不引入 A13 的 `-12..-15`；表句柄不匹配保持改造前 `scan_table`/`read_body` golden。
+- Java：`NativeMemoryView` 的 `FunctionDescriptor` 改为 `(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS)`，req/res 用 `MemoryLayout.structLayout` + `VarHandle`（无裸偏移），静态初始化断言失败抛 `ExceptionInInitializerError`；`callStructAddBlock` 只做 `invokeExact`；`addBlockNative` 与 `AddBlock` record 的对外形态不变。
+- 验证：`cargo fmt --all --check`、`cargo check --all-targets --offline` 通过；`cargo test` 因沙箱无链接器（`cc` not found）**未跑**；Java/JDK/Gradle/pwsh/proxygen **未跑**，以 CI 为准。
+- 证据：`docs/programdb/evidence/c11-struct/report.md`。

@@ -45,6 +45,7 @@
 #![allow(unused_unsafe)]
 
 use std::collections::BTreeSet;
+use std::mem::{offset_of, size_of};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
@@ -341,6 +342,58 @@ pub struct GnMemStructPlanRequest {
     pub sub_keys: *const i64,
     pub gbyte: i64,
 }
+
+/// C11 (A02) add-block request: the 12-argument form as one size-versioned
+/// structure (header `gn_mem_add_block_req`). `size` is the minimum required
+/// 88; a larger value only means appended fields this version ignores.
+#[repr(C)]
+pub struct GnMemAddBlockReq {
+    pub size: u32,
+    pub sub_count: i32,
+    pub blocks_table: u64,
+    pub subs_table: u64,
+    pub addr_map_table: u64,
+    pub addr_map: u64,
+    pub row: *const GnMemBlockRowV3,
+    pub subs: *const GnMemSubRowV3,
+    pub block_key: i64,
+    pub sub_keys: *const i64,
+    pub sub_keys_out: *mut i64,
+    pub sub_keys_capacity: u32,
+    pub reserved: u32,
+}
+
+/// C11 (A02) add-block result (header `gn_mem_add_block_res`): 16 bytes, with
+/// `size` as the caller's version prefix. `block_id` is `-1` on every refusal;
+/// `sub_count` is the number of keys written, or the required capacity on
+/// `GN_E_BUFFER_TOO_SMALL` (-9).
+#[repr(C)]
+pub struct GnMemAddBlockRes {
+    pub size: u32,
+    pub block_id: i32,
+    pub sub_count: u32,
+    pub reserved: u32,
+}
+
+const _: () = {
+    assert!(size_of::<GnMemAddBlockReq>() == 88);
+    assert!(size_of::<GnMemAddBlockRes>() == 16);
+    assert!(offset_of!(GnMemAddBlockReq, size) == 0);
+    assert!(offset_of!(GnMemAddBlockReq, sub_count) == 4);
+    assert!(offset_of!(GnMemAddBlockReq, blocks_table) == 8);
+    assert!(offset_of!(GnMemAddBlockReq, subs_table) == 16);
+    assert!(offset_of!(GnMemAddBlockReq, addr_map_table) == 24);
+    assert!(offset_of!(GnMemAddBlockReq, addr_map) == 32);
+    assert!(offset_of!(GnMemAddBlockReq, row) == 40);
+    assert!(offset_of!(GnMemAddBlockReq, subs) == 48);
+    assert!(offset_of!(GnMemAddBlockReq, block_key) == 56);
+    assert!(offset_of!(GnMemAddBlockReq, sub_keys) == 64);
+    assert!(offset_of!(GnMemAddBlockReq, sub_keys_out) == 72);
+    assert!(offset_of!(GnMemAddBlockReq, sub_keys_capacity) == 80);
+    assert!(offset_of!(GnMemAddBlockReq, reserved) == 84);
+    assert!(offset_of!(GnMemAddBlockRes, block_id) == 4);
+    assert!(offset_of!(GnMemAddBlockRes, sub_count) == 8);
+};
 
 /* ------------------------------------------------------------------ *
  * Errors and small codec helpers
@@ -2391,12 +2444,20 @@ fn projection_desc(
     }
 }
 
+/// The ids one successful add produced: the final block key and the sub keys
+/// in `subs` order.
+struct AddBlockOutcome {
+    block_id: i32,
+    used: Vec<i64>,
+}
+
 /// C11 (A02): write one block row and its sub rows, register the block's own
 /// range in the `Address Map` table and publish exactly one
 /// `GN_EV_MEM_BLOCK_ADDED` (11) fact.
 ///
-/// The frozen signature is W0's (`ls2-w0-interface-freeze.md` §2). The
-/// sequence mirrors `MemoryMapDBAdapterV3Base`:
+/// The request struct ([`GnMemAddBlockReq`]) supplies the tables, the
+/// `addr_map` snapshot handle and the block key. The sequence mirrors
+/// `MemoryMapDBAdapterV3Base`:
 ///
 /// * `createMemoryBlockRecord` / `createSubBlockRecord`: the bodies come from
 ///   `row_codec_memory`'s V3 encoders, so they are byte-identical to
@@ -2425,227 +2486,283 @@ fn projection_desc(
 /// Every refusal is detected before the first row write, so a failed call
 /// leaves the two row tables, the `Address Map` table, the address index and
 /// the event queue untouched.
-#[no_mangle]
-#[allow(clippy::too_many_arguments)]
-pub extern "C" fn gn_mem_struct_add_block(
+fn add_block_impl(
     bm: u64,
-    blocks_table: u64,
-    subs_table: u64,
-    addr_map_table: u64,
-    addr_map: u64,
-    row: *const GnMemBlockRowV3,
-    sub_count: i32,
-    subs: *const GnMemSubRowV3,
-    block_key: i64,
-    sub_keys: *const i64,
-    out_block_id: *mut i32,
-    out_sub_keys: *mut i64,
+    req: &GnMemAddBlockReq,
+    row: &GnMemBlockRowV3,
+    sub_rows: &[GnMemSubRowV3],
+    requested: &[i64],
+    out: &mut AddBlockOutcome,
 ) -> i32 {
-    ffi_body(|| {
-        if out_block_id.is_null() {
-            return illegal_arg("null out_block_id pointer");
-        }
-        unsafe { *out_block_id = 0 };
-        if row.is_null() {
-            return illegal_arg("null block row");
-        }
-        if sub_count < 0 {
-            return illegal_arg("negative sub-block count");
-        }
-        if sub_count as usize > MAX_SUBS {
-            return illegal_arg("too many sub-blocks");
-        }
-        if sub_count > 0 && (subs.is_null() || out_sub_keys.is_null()) {
-            return illegal_arg("null sub-block row array or out_sub_keys array");
-        }
-        if block_key < 0 {
-            return illegal_arg("negative block key");
-        }
-        let row = unsafe { &*row };
-        if row.length <= 0 {
-            return bad_row("block length must be positive");
-        }
-        let sub_rows: Vec<GnMemSubRowV3> = if sub_count == 0 {
-            Vec::new()
-        } else {
-            unsafe { slice::from_raw_parts(subs, sub_count as usize) }.to_vec()
-        };
-        let requested: Vec<i64> = if sub_count == 0 {
-            Vec::new()
-        } else if sub_keys.is_null() {
-            vec![0; sub_count as usize]
-        } else {
-            unsafe { slice::from_raw_parts(sub_keys, sub_count as usize) }.to_vec()
-        };
-        if let Err(code) = with_bm(bm, |_| Ok(())) {
-            return code;
-        }
-        // 1. Row validity. The V3 encoder is the single source of the byte
-        // layout, and the sub rows must tile the block exactly.
-        let block_body = match encode_block_row(row) {
-            Ok(body) => body,
-            Err(code) => return code,
-        };
-        let mut ordered: Vec<(i64, GnMemSubRowV3)> =
-            sub_rows.iter().map(|sub| (0i64, *sub)).collect();
-        ordered.sort_by_key(|(_, sub)| sub.start_offset);
-        if let Err(code) = check_coverage(0, row.length, &ordered) {
-            return code;
-        }
-        // 2. Address facts and the block's own Address Map key ranges.
-        let facts = match block_addr_facts(bm, addr_map, row.start_addr, row.length) {
-            Ok(facts) => facts,
-            Err(code) => return code,
-        };
-        let ranges = match block_key_ranges(addr_map, &facts) {
-            Ok(ranges) => ranges,
-            Err(code) => return code,
-        };
-        if ranges.is_empty() {
-            return illegal_arg(
-                "the block range has no address map key range: the range needs a base row \
+    let blocks_table = req.blocks_table;
+    let subs_table = req.subs_table;
+    let addr_map_table = req.addr_map_table;
+    let addr_map = req.addr_map;
+    let block_key = req.block_key;
+    if row.length <= 0 {
+        return bad_row("block length must be positive");
+    }
+    // 1. Row validity. The V3 encoder is the single source of the byte
+    // layout, and the sub rows must tile the block exactly.
+    let block_body = match encode_block_row(row) {
+        Ok(body) => body,
+        Err(code) => return code,
+    };
+    let mut ordered: Vec<(i64, GnMemSubRowV3)> = sub_rows.iter().map(|sub| (0i64, *sub)).collect();
+    ordered.sort_by_key(|(_, sub)| sub.start_offset);
+    if let Err(code) = check_coverage(0, row.length, &ordered) {
+        return code;
+    }
+    // 2. Address facts and the block's own Address Map key ranges.
+    let facts = match block_addr_facts(bm, addr_map, row.start_addr, row.length) {
+        Ok(facts) => facts,
+        Err(code) => return code,
+    };
+    let ranges = match block_key_ranges(addr_map, &facts) {
+        Ok(ranges) => ranges,
+        Err(code) => return code,
+    };
+    if ranges.is_empty() {
+        return illegal_arg(
+            "the block range has no address map key range: the range needs a base row \
                  the shell has not created",
-            );
-        }
-        // Every base the ranges name must already be registered. Reading the
-        // table is the whole kernel-side half of `updateAddressMapForAllAddresses`
-        // when the bases exist, which is the case Java writes nothing for.
-        let addr_rows = match scan_table(addr_map_table) {
-            Ok(rows) => rows,
-            Err(code) => return code,
-        };
-        for (min, max) in &ranges {
-            for key in [*min, *max] {
-                let base = key_base_index(key);
-                if !addr_rows.iter().any(|(row_key, _)| *row_key == base) {
-                    return illegal_arg(&format!(
-                        "Address Map base row {} is missing; base creation is the shell's \
+        );
+    }
+    // Every base the ranges name must already be registered. Reading the
+    // table is the whole kernel-side half of `updateAddressMapForAllAddresses`
+    // when the bases exist, which is the case Java writes nothing for.
+    let addr_rows = match scan_table(addr_map_table) {
+        Ok(rows) => rows,
+        Err(code) => return code,
+    };
+    for (min, max) in &ranges {
+        for key in [*min, *max] {
+            let base = key_base_index(key);
+            if !addr_rows.iter().any(|(row_key, _)| *row_key == base) {
+                return illegal_arg(&format!(
+                    "Address Map base row {} is missing; base creation is the shell's \
                          updateAddressMapForAllAddresses path",
-                        base
-                    ));
-                }
+                    base
+                ));
             }
         }
-        // 3. Explicit keys must be free, and sub keys must be unique.
-        if block_key != 0 {
-            match read_body(blocks_table, block_key) {
-                Ok(None) => {}
-                Ok(Some(_)) => return illegal_arg("the requested block key already has a row"),
-                Err(code) => return code,
-            }
+    }
+    // 3. Explicit keys must be free, and sub keys must be unique.
+    if block_key != 0 {
+        match read_body(blocks_table, block_key) {
+            Ok(None) => {}
+            Ok(Some(_)) => return illegal_arg("the requested block key already has a row"),
+            Err(code) => return code,
         }
-        let mut seen = BTreeSet::new();
-        for key in &requested {
-            if *key == 0 {
-                continue;
-            }
-            if !seen.insert(*key) {
-                return illegal_arg("duplicate sub-block key in the request");
-            }
-            match read_body(subs_table, *key) {
-                Ok(None) => {}
-                Ok(Some(_)) => return illegal_arg("the requested sub-block key already has a row"),
-                Err(code) => return code,
-            }
+    }
+    let mut seen = BTreeSet::new();
+    for key in requested {
+        if *key == 0 {
+            continue;
         }
-        // 4. Allocate the block key. `gn_table_alloc_key` is `Table.getKey()`:
-        // a pure read, so the key is only reserved by the row write that
-        // follows. An explicit non-zero key is used as given.
-        let final_key = if block_key != 0 {
-            block_key
-        } else {
-            let mut key = 0i64;
-            let rc = unsafe { gn_table_alloc_key(blocks_table, &mut key) };
-            if rc != GN_OK {
-                return rc;
-            }
-            key
-        };
-        let block_id = match i32::try_from(final_key) {
-            Ok(id) => id,
-            Err(_) => return illegal_arg("the block key does not fit the i32 block id"),
-        };
-        // 5. Tree projection: one descriptor, validated before the first row
-        // write, so a range the index refuses costs nothing.
-        let desc = projection_desc(block_id, row, &sub_rows, &facts);
-        if let Err(code) = mem_addr_index::add_block_desc(bm, desc) {
-            return code;
+        if !seen.insert(*key) {
+            return illegal_arg("duplicate sub-block key in the request");
         }
-        fn undo(written: &[(u64, i64)], bm: u64, block_id: i32) {
-            rollback_rows(written);
-            mem_addr_index::remove_block_desc(bm, block_id);
+        match read_body(subs_table, *key) {
+            Ok(None) => {}
+            Ok(Some(_)) => return illegal_arg("the requested sub-block key already has a row"),
+            Err(code) => return code,
         }
-        // 6. Rows: the block row first (its key is the sub rows' `parent_id`),
-        // then one alloc+put per sub row — the only order in which
-        // `gn_table_alloc_key` cannot hand out the same key twice.
-        let mut written: Vec<(u64, i64)> = Vec::new();
-        let rc = put_body(blocks_table, final_key, &block_body);
+    }
+    // 4. Allocate the block key. `gn_table_alloc_key` is `Table.getKey()`:
+    // a pure read, so the key is only reserved by the row write that
+    // follows. An explicit non-zero key is used as given.
+    let final_key = if block_key != 0 {
+        block_key
+    } else {
+        let mut key = 0i64;
+        let rc = unsafe { gn_table_alloc_key(blocks_table, &mut key) };
         if rc != GN_OK {
-            undo(&written, bm, block_id);
             return rc;
         }
-        written.push((blocks_table, final_key));
-        let mut used: Vec<i64> = Vec::with_capacity(sub_rows.len());
-        for (index, source) in sub_rows.iter().enumerate() {
-            let key = if requested[index] != 0 {
-                requested[index]
-            } else {
-                let mut key = 0i64;
-                let rc = unsafe { gn_table_alloc_key(subs_table, &mut key) };
-                if rc != GN_OK {
-                    undo(&written, bm, block_id);
-                    return rc;
-                }
-                key
-            };
-            let mut sub_row = *source;
-            sub_row.parent_id = final_key;
-            let body = match encode_sub(&sub_row) {
-                Ok(body) => body,
-                Err(code) => {
-                    undo(&written, bm, block_id);
-                    return code;
-                }
-            };
-            let rc = put_body(subs_table, key, &body);
+        key
+    };
+    let block_id = match i32::try_from(final_key) {
+        Ok(id) => id,
+        Err(_) => return illegal_arg("the block key does not fit the i32 block id"),
+    };
+    // 5. Tree projection: one descriptor, validated before the first row
+    // write, so a range the index refuses costs nothing.
+    let desc = projection_desc(block_id, row, sub_rows, &facts);
+    if let Err(code) = mem_addr_index::add_block_desc(bm, desc) {
+        return code;
+    }
+    fn undo(written: &[(u64, i64)], bm: u64, block_id: i32) {
+        rollback_rows(written);
+        mem_addr_index::remove_block_desc(bm, block_id);
+    }
+    // 6. Rows: the block row first (its key is the sub rows' `parent_id`),
+    // then one alloc+put per sub row — the only order in which
+    // `gn_table_alloc_key` cannot hand out the same key twice.
+    let mut written: Vec<(u64, i64)> = Vec::new();
+    let rc = put_body(blocks_table, final_key, &block_body);
+    if rc != GN_OK {
+        undo(&written, bm, block_id);
+        return rc;
+    }
+    written.push((blocks_table, final_key));
+    let mut used: Vec<i64> = Vec::with_capacity(sub_rows.len());
+    for (index, source) in sub_rows.iter().enumerate() {
+        let key = if requested[index] != 0 {
+            requested[index]
+        } else {
+            let mut key = 0i64;
+            let rc = unsafe { gn_table_alloc_key(subs_table, &mut key) };
             if rc != GN_OK {
                 undo(&written, bm, block_id);
                 return rc;
             }
-            written.push((subs_table, key));
-            used.push(key);
-        }
-        // 7. Exactly one `GN_EV_MEM_BLOCK_ADDED`: the ids and the address are
-        // the committed ones, and the queue stamps `seq`/`txn`/`visible`.
-        let encoded =
-            encode_mem_address(i64::from(facts.space_id), facts.start).unwrap_or(GN_EVENT_NO_KEY);
-        let detail = GnMemEventDetail {
-            addr1: encoded,
-            addr2: GN_EVENT_NO_KEY,
-            block_id_old: 0,
-            block_id_new: i64::from(block_id),
-            ..GnMemEventDetail::default()
+            key
         };
-        let published = with_bm(bm, |manager| {
-            manager.record_event_detailed(
-                GN_EV_MEM_BLOCK_ADDED,
-                i64::from(block_id),
-                encoded,
-                event_len(row.length),
-                detail,
-            );
-            Ok(())
-        });
-        if let Err(code) = published {
+        let mut sub_row = *source;
+        sub_row.parent_id = final_key;
+        let body = match encode_sub(&sub_row) {
+            Ok(body) => body,
+            Err(code) => {
+                undo(&written, bm, block_id);
+                return code;
+            }
+        };
+        let rc = put_body(subs_table, key, &body);
+        if rc != GN_OK {
             undo(&written, bm, block_id);
+            return rc;
+        }
+        written.push((subs_table, key));
+        used.push(key);
+    }
+    // 7. Exactly one `GN_EV_MEM_BLOCK_ADDED`: the ids and the address are
+    // the committed ones, and the queue stamps `seq`/`txn`/`visible`.
+    let encoded =
+        encode_mem_address(i64::from(facts.space_id), facts.start).unwrap_or(GN_EVENT_NO_KEY);
+    let detail = GnMemEventDetail {
+        addr1: encoded,
+        addr2: GN_EVENT_NO_KEY,
+        block_id_old: 0,
+        block_id_new: i64::from(block_id),
+        ..GnMemEventDetail::default()
+    };
+    let published = with_bm(bm, |manager| {
+        manager.record_event_detailed(
+            GN_EV_MEM_BLOCK_ADDED,
+            i64::from(block_id),
+            encoded,
+            event_len(row.length),
+            detail,
+        );
+        Ok(())
+    });
+    if let Err(code) = published {
+        undo(&written, bm, block_id);
+        return code;
+    }
+    // 8. Report the keys actually used; the export copies them to the caller.
+    out.block_id = block_id;
+    out.used = used;
+    GN_OK
+}
+
+/// C11 (A02) FFI entry: unpack `gn_mem_add_block_req`, reject an undersized or
+/// otherwise illegal call before any write, and report the outcome in
+/// `gn_mem_add_block_res`. The old 12-argument form was replaced outright
+/// (`c11-struct` spec §1/§4); `GN_ABI_VERSION` stays `0x0001_0006`.
+///
+/// Validation order: pointers and structure sizes, `reserved`, `bm`, row/count
+/// pointers, output capacity (-9 before any encoding or table access), the
+/// block key, then the kernel body. The result is fail-closed (`-1/0`) from the
+/// first writable point; `-9` reports the required `sub_count`.
+#[no_mangle]
+pub extern "C" fn gn_mem_struct_add_block(
+    bm: u64,
+    req: *const GnMemAddBlockReq,
+    res: *mut GnMemAddBlockRes,
+) -> i32 {
+    ffi_body(|| {
+        if req.is_null() || res.is_null() {
+            return illegal_arg("null add-block request or result");
+        }
+        if unsafe { (*res).size } < size_of::<GnMemAddBlockRes>() as u32 {
+            return illegal_arg("result size is smaller than gn_mem_add_block_res");
+        }
+        unsafe {
+            (*res).block_id = -1;
+            (*res).sub_count = 0;
+        }
+        let req = unsafe { &*req };
+        if req.size < size_of::<GnMemAddBlockReq>() as u32 {
+            return illegal_arg("request size is smaller than gn_mem_add_block_req");
+        }
+        if req.reserved != 0 {
+            return illegal_arg("the request reserved field must be zero");
+        }
+        if let Err(code) = with_bm(bm, |_| Ok(())) {
             return code;
         }
-        // 8. Report the keys actually used.
+        if req.row.is_null() {
+            return illegal_arg("null block row");
+        }
+        if req.sub_count < 0 {
+            return illegal_arg("negative sub-block count");
+        }
+        let sub_count = req.sub_count as usize;
+        if sub_count > MAX_SUBS {
+            return illegal_arg("too many sub-blocks");
+        }
+        if sub_count > 0 && req.subs.is_null() {
+            return illegal_arg("null sub-block row array");
+        }
+        if sub_count > 0 && req.sub_keys_out.is_null() {
+            return illegal_arg("null sub_keys_out array");
+        }
+        if req.sub_count as u32 > req.sub_keys_capacity {
+            unsafe { (*res).sub_count = req.sub_count as u32 };
+            set_err(
+                "sub_keys_out is smaller than sub_count",
+                GN_E_BUFFER_TOO_SMALL,
+            );
+            return GN_E_BUFFER_TOO_SMALL;
+        }
+        if req.block_key < 0 {
+            return illegal_arg("negative block key");
+        }
+        let row = unsafe { &*req.row };
+        let sub_rows: &[GnMemSubRowV3] = if sub_count == 0 {
+            &[]
+        } else {
+            unsafe { slice::from_raw_parts(req.subs, sub_count) }
+        };
+        let zeros: Vec<i64>;
+        let requested: &[i64] = if sub_count == 0 {
+            &[]
+        } else if req.sub_keys.is_null() {
+            zeros = vec![0; sub_count];
+            &zeros
+        } else {
+            unsafe { slice::from_raw_parts(req.sub_keys, sub_count) }
+        };
+        let mut outcome = AddBlockOutcome {
+            block_id: -1,
+            used: Vec::new(),
+        };
+        let rc = add_block_impl(bm, req, row, sub_rows, requested, &mut outcome);
+        if rc != GN_OK {
+            return rc;
+        }
         unsafe {
-            *out_block_id = block_id;
-            if sub_count > 0 {
-                std::ptr::copy_nonoverlapping(used.as_ptr(), out_sub_keys, sub_count as usize);
+            if !outcome.used.is_empty() {
+                std::ptr::copy_nonoverlapping(
+                    outcome.used.as_ptr(),
+                    req.sub_keys_out,
+                    outcome.used.len(),
+                );
             }
+            (*res).block_id = outcome.block_id;
+            (*res).sub_count = outcome.used.len() as u32;
         }
         GN_OK
     })

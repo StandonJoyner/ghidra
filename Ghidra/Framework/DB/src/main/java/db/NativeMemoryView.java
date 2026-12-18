@@ -18,10 +18,14 @@ package db;
 import java.io.File;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.MemoryLayout.PathElement;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.StructLayout;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.VarHandle;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -238,6 +242,113 @@ public final class NativeMemoryView {
 	static final int SUB_ROW_V3_DATA2_OFFSET = 40;
 	static final int SUB_BLOCK_SPEC_BYTES = 48;
 	static final int SUB_BLOCK_SPEC_ALIGN = 8;
+
+	/*
+	 * C11 add-block request/result (header ghidra_native_db.h): the old
+	 * 12-argument gn_mem_struct_add_block was replaced by one size-versioned
+	 * request and one result. The Rust (`offset_of!`), C (`_Static_assert`) and
+	 * Java (the initializer below) sides assert the same 88/16-byte layouts.
+	 */
+	/** {@code GnMemAddBlockReq}: 88 bytes, 8-byte aligned. */
+	private static final int ADD_BLOCK_REQ_BYTES = 88;
+	/** {@code GnMemAddBlockRes}: 16 bytes, 8-byte aligned. */
+	private static final int ADD_BLOCK_RES_BYTES = 16;
+	private static final StructLayout ADD_BLOCK_REQ_LAYOUT = MemoryLayout.structLayout(
+		ValueLayout.JAVA_INT.withName("size"),
+		ValueLayout.JAVA_INT.withName("sub_count"),
+		ValueLayout.JAVA_LONG.withName("blocks_table"),
+		ValueLayout.JAVA_LONG.withName("subs_table"),
+		ValueLayout.JAVA_LONG.withName("addr_map_table"),
+		ValueLayout.JAVA_LONG.withName("addr_map"),
+		ValueLayout.ADDRESS.withName("row"),
+		ValueLayout.ADDRESS.withName("subs"),
+		ValueLayout.JAVA_LONG.withName("block_key"),
+		ValueLayout.ADDRESS.withName("sub_keys"),
+		ValueLayout.ADDRESS.withName("sub_keys_out"),
+		ValueLayout.JAVA_INT.withName("sub_keys_capacity"),
+		ValueLayout.JAVA_INT.withName("reserved")).withByteAlignment(8);
+	private static final StructLayout ADD_BLOCK_RES_LAYOUT = MemoryLayout.structLayout(
+		ValueLayout.JAVA_INT.withName("size"),
+		ValueLayout.JAVA_INT.withName("block_id"),
+		ValueLayout.JAVA_INT.withName("sub_count"),
+		ValueLayout.JAVA_INT.withName("reserved")).withByteAlignment(8);
+
+	private static final VarHandle ADD_BLOCK_REQ_SIZE =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("size"));
+	private static final VarHandle ADD_BLOCK_REQ_SUB_COUNT =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("sub_count"));
+	private static final VarHandle ADD_BLOCK_REQ_BLOCKS_TABLE =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("blocks_table"));
+	private static final VarHandle ADD_BLOCK_REQ_SUBS_TABLE =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("subs_table"));
+	private static final VarHandle ADD_BLOCK_REQ_ADDR_MAP_TABLE =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("addr_map_table"));
+	private static final VarHandle ADD_BLOCK_REQ_ADDR_MAP =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("addr_map"));
+	private static final VarHandle ADD_BLOCK_REQ_ROW =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("row"));
+	private static final VarHandle ADD_BLOCK_REQ_SUBS =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("subs"));
+	private static final VarHandle ADD_BLOCK_REQ_BLOCK_KEY =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("block_key"));
+	private static final VarHandle ADD_BLOCK_REQ_SUB_KEYS =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("sub_keys"));
+	private static final VarHandle ADD_BLOCK_REQ_SUB_KEYS_OUT =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("sub_keys_out"));
+	private static final VarHandle ADD_BLOCK_REQ_SUB_KEYS_CAPACITY =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("sub_keys_capacity"));
+	private static final VarHandle ADD_BLOCK_REQ_RESERVED =
+		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("reserved"));
+	private static final VarHandle ADD_BLOCK_RES_SIZE =
+		ADD_BLOCK_RES_LAYOUT.varHandle(PathElement.groupElement("size"));
+	private static final VarHandle ADD_BLOCK_RES_BLOCK_ID =
+		ADD_BLOCK_RES_LAYOUT.varHandle(PathElement.groupElement("block_id"));
+	private static final VarHandle ADD_BLOCK_RES_SUB_COUNT =
+		ADD_BLOCK_RES_LAYOUT.varHandle(PathElement.groupElement("sub_count"));
+
+	static {
+		checkAddBlockRequestLayout();
+		checkAddBlockResultLayout();
+	}
+
+	private static void checkAddBlockRequestLayout() {
+		if (ADD_BLOCK_REQ_LAYOUT.byteSize() != ADD_BLOCK_REQ_BYTES) {
+			throw new ExceptionInInitializerError("gn_mem_add_block_req: expected " +
+				ADD_BLOCK_REQ_BYTES + " bytes, got " + ADD_BLOCK_REQ_LAYOUT.byteSize());
+		}
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "size", 0);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "sub_count", 4);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "blocks_table", 8);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "subs_table", 16);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "addr_map_table", 24);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "addr_map", 32);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "row", 40);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "subs", 48);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "block_key", 56);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "sub_keys", 64);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "sub_keys_out", 72);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "sub_keys_capacity", 80);
+		checkAddBlockOffset(ADD_BLOCK_REQ_LAYOUT, "reserved", 84);
+	}
+
+	private static void checkAddBlockResultLayout() {
+		if (ADD_BLOCK_RES_LAYOUT.byteSize() != ADD_BLOCK_RES_BYTES) {
+			throw new ExceptionInInitializerError("gn_mem_add_block_res: expected " +
+				ADD_BLOCK_RES_BYTES + " bytes, got " + ADD_BLOCK_RES_LAYOUT.byteSize());
+		}
+		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "size", 0);
+		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "block_id", 4);
+		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "sub_count", 8);
+		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "reserved", 12);
+	}
+
+	private static void checkAddBlockOffset(StructLayout layout, String field, long expected) {
+		long actual = layout.byteOffset(PathElement.groupElement(field));
+		if (actual != expected) {
+			throw new ExceptionInInitializerError("gn_mem_add_block field " + field +
+				": expected offset " + expected + ", got " + actual);
+		}
+	}
 
 	/** {@code GnMemBlockDesc} (header :2080-2087): 32 bytes, 8-byte aligned. */
 	static final int BLOCK_DESC_BYTES = 32;
@@ -683,9 +794,6 @@ public final class NativeMemoryView {
 				ValueLayout.JAVA_LONG));
 		this.memStructAddBlock = NativeDll.bind(symbols, "gn_mem_struct_add_block",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
-				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
-				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
-				ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
 				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 		// C11 opens the address-map snapshot the block row's start key was encoded with for
 		// the duration of one add. Opening it here instead of reusing the address-map client
@@ -2606,13 +2714,9 @@ public final class NativeMemoryView {
 		}
 	}
 
-	private int callStructAddBlock(long manager, long blocksTable, long subsTable,
-			long addrMapTable, long addrMap, MemorySegment row, int subCount,
-			MemorySegment subRows, MemorySegment blockOut, MemorySegment keyOut) {
+	private int callStructAddBlock(long manager, MemorySegment req, MemorySegment res) {
 		try {
-			return (int) memStructAddBlock.invokeExact(manager, blocksTable, subsTable,
-				addrMapTable, addrMap, row, subCount, subRows, 0L, MemorySegment.NULL, blockOut,
-				keyOut);
+			return (int) memStructAddBlock.invokeExact(manager, req, res);
 		}
 		catch (Throwable t) {
 			throw new IllegalStateException("gn_mem_struct_add_block: " + t, t);
@@ -3046,17 +3150,36 @@ public final class NativeMemoryView {
 				MemorySegment row = arena.allocate(BLOCK_ROW_V3_BYTES, BLOCK_ROW_V3_ALIGN);
 				putBlockRow(arena, row, nb, cb, sb, flags, startAddr, length, segment);
 				MemorySegment subRows = allocateSubRows(arena, subs);
-				MemorySegment blockOut = arena.allocate(ValueLayout.JAVA_INT);
-				MemorySegment keyOut = arena.allocate((long) Math.max(1, subs.length) * Long.BYTES,
-					Long.BYTES);
-				int status = callStructAddBlock(manager, blocksTable, subsTable, addrMapTable,
-					addrMap, row, subs.length, subRows, blockOut, keyOut);
+				int subCount = subs.length;
+				MemorySegment keyOut = subCount == 0 ? MemorySegment.NULL
+						: arena.allocate((long) subCount * Long.BYTES, Long.BYTES);
+				MemorySegment req = arena.allocate(ADD_BLOCK_REQ_LAYOUT);
+				// A layout-derived VarHandle takes a leading long offset coordinate
+				// (JDK 24+ access mode type: (MemorySegment, long, carrier)); the
+				// struct base is 0, so every access passes 0L.
+				ADD_BLOCK_REQ_SIZE.set(req, 0L, ADD_BLOCK_REQ_BYTES);
+				ADD_BLOCK_REQ_SUB_COUNT.set(req, 0L, subCount);
+				ADD_BLOCK_REQ_BLOCKS_TABLE.set(req, 0L, blocksTable);
+				ADD_BLOCK_REQ_SUBS_TABLE.set(req, 0L, subsTable);
+				ADD_BLOCK_REQ_ADDR_MAP_TABLE.set(req, 0L, addrMapTable);
+				ADD_BLOCK_REQ_ADDR_MAP.set(req, 0L, addrMap);
+				ADD_BLOCK_REQ_ROW.set(req, 0L, row);
+				ADD_BLOCK_REQ_SUBS.set(req, 0L, subRows);
+				ADD_BLOCK_REQ_BLOCK_KEY.set(req, 0L, 0L);
+				ADD_BLOCK_REQ_SUB_KEYS.set(req, 0L, MemorySegment.NULL);
+				ADD_BLOCK_REQ_SUB_KEYS_OUT.set(req, 0L, keyOut);
+				ADD_BLOCK_REQ_SUB_KEYS_CAPACITY.set(req, 0L, subCount);
+				ADD_BLOCK_REQ_RESERVED.set(req, 0L, 0);
+				MemorySegment res = arena.allocate(ADD_BLOCK_RES_LAYOUT);
+				ADD_BLOCK_RES_SIZE.set(res, 0L, ADD_BLOCK_RES_BYTES);
+				int status = callStructAddBlock(manager, req, res);
 				if (status != GN_OK) {
 					failFromKernel(status);
 					return new AddBlock(status, -1, new long[0]);
 				}
-				int blockId = blockOut.get(ValueLayout.JAVA_INT, 0);
-				long[] keys = new long[subs.length];
+				int blockId = (int) ADD_BLOCK_RES_BLOCK_ID.get(res, 0L);
+				int written = (int) ADD_BLOCK_RES_SUB_COUNT.get(res, 0L);
+				long[] keys = new long[written];
 				for (int i = 0; i < keys.length; i++) {
 					keys[i] = keyOut.get(ValueLayout.JAVA_LONG_UNALIGNED, (long) i * Long.BYTES);
 				}

@@ -20,6 +20,7 @@
 #define GHIDRA_NATIVE_DB_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 #if defined(_WIN32)
 #  ifdef GN_EXPORTS
@@ -2751,8 +2752,11 @@ GN_API int32_t gn_mem_sub_block_plan_mapped(int64_t total_len, int64_t max_sub_b
 
 /* T1 LS-1 C11 (A02): create one block row and its sub rows, register the
  * block's own range in the `Address Map` table, and publish exactly one
- * GN_EV_MEM_BLOCK_ADDED (11) fact. Append-only (DA192 precedent): no existing
- * struct, export or error code changes and `GN_ABI_VERSION` is not bumped.
+ * GN_EV_MEM_BLOCK_ADDED (11) fact.
+ *
+ * ABI: the old 12-argument form was replaced outright (C11 struct request,
+ * `GN_ABI_VERSION` stays 0x0001_0006; build-id remains the mixed-build hard
+ * guard; T2 freezes 0x0001_0007). No compatibility wrapper exists.
  *
  * The row bodies are encoded with the same V3 codecs as
  * gn_mem_encode_block_row_v3 / gn_mem_encode_sub_row_v3, so a caller that
@@ -2768,22 +2772,101 @@ GN_API int32_t gn_mem_sub_block_plan_mapped(int64_t total_len, int64_t max_sub_b
  * table does not have is refused with GN_E_ILLEGAL_ARG (-4) before any write,
  * never invented here.
  *
- * Order of work (a refusal never leaves a half-written block): argument check
- * (-4), key allocation, block row, sub rows, address-map range check, the
- * event, then the address-set projection. A failure after the first row write
- * removes the rows it wrote and the projection entry it added. */
+ * Request (`size` >= 88; fields beyond 88 are ignored, `reserved` must be 0):
+ *  - `sub_count == 0` requires neither `subs` nor `sub_keys_out`;
+ *  - `sub_keys == NULL` allocates every sub key; otherwise `sub_keys[i] == 0`
+ *    allocates and a non-zero value is an explicit key that must be free and
+ *    unique within the call;
+ *  - `sub_keys_out` receives the keys in the original `subs` order and must
+ *    not overlap `sub_keys`; `sub_keys_capacity` is its element count.
+ *
+ * Result (`size` >= 16; fields beyond 16 stay untouched): `block_id` is the
+ * final block key or -1 on every refusal; `sub_count` is the number of keys
+ * written, or on GN_E_BUFFER_TOO_SMALL (-9) the required capacity, in which
+ * case the call wrote nothing.
+ *
+ * Error codes: -4 for a NULL/undersized request or result, a nonzero
+ * `reserved`, a bad row/count/key argument, an occupied or duplicate key, or a
+ * missing Address Map base row; -9 before any row, projection or event when
+ * `sub_count > sub_keys_capacity`; -14 for an invalid row (length, coverage or
+ * sub kind); -100 for a bad `bm`; -101 when a rollback delete itself fails.
+ * Table-handle mismatches keep the pre-change codes of scan_table/read_body.
+ *
+ * Order of work (a refusal never leaves a half-written block): argument and
+ * capacity check (-4/-9), key allocation, block row, sub rows, address-map
+ * range check, the event, then the address-set projection. A failure after
+ * the first row write removes the rows it wrote and the projection entry it
+ * added. */
+typedef struct gn_mem_add_block_req {
+    uint32_t size;                  /* offset  0: sizeof(gn_mem_add_block_req) = 88 */
+    int32_t  sub_count;             /* offset  4 */
+    uint64_t blocks_table;          /* offset  8 */
+    uint64_t subs_table;            /* offset 16 */
+    uint64_t addr_map_table;        /* offset 24 */
+    gn_handle addr_map;             /* offset 32 */
+    const gn_mem_block_row_v3 *row; /* offset 40 */
+    const gn_mem_sub_row_v3 *subs;  /* offset 48 */
+    int64_t  block_key;             /* offset 56: 0 = allocate */
+    const int64_t *sub_keys;        /* offset 64: NULL = allocate all */
+    int64_t *sub_keys_out;          /* offset 72: capacity >= sub_count */
+    uint32_t sub_keys_capacity;     /* offset 80 */
+    uint32_t reserved;              /* offset 84: must be 0 */
+} gn_mem_add_block_req;             /* sizeof 88, alignof 8 */
+
+typedef struct gn_mem_add_block_res {
+    uint32_t size;                  /* offset 0: sizeof(gn_mem_add_block_res) = 16 */
+    int32_t  block_id;              /* offset 4: -1 on refusal */
+    uint32_t sub_count;             /* offset 8: written count, or -9 required */
+    uint32_t reserved;              /* offset 12: must be 0 */
+} gn_mem_add_block_res;             /* sizeof 16, alignof 8 */
+
+#if defined(__cplusplus)
+static_assert(sizeof(gn_mem_add_block_req) == 88,
+              "gn_mem_add_block_req must be 88 bytes");
+static_assert(offsetof(gn_mem_add_block_req, row) == 40,
+              "gn_mem_add_block_req.row must be at offset 40");
+static_assert(offsetof(gn_mem_add_block_req, subs) == 48,
+              "gn_mem_add_block_req.subs must be at offset 48");
+static_assert(offsetof(gn_mem_add_block_req, block_key) == 56,
+              "gn_mem_add_block_req.block_key must be at offset 56");
+static_assert(offsetof(gn_mem_add_block_req, sub_keys) == 64,
+              "gn_mem_add_block_req.sub_keys must be at offset 64");
+static_assert(offsetof(gn_mem_add_block_req, sub_keys_out) == 72,
+              "gn_mem_add_block_req.sub_keys_out must be at offset 72");
+static_assert(offsetof(gn_mem_add_block_req, sub_keys_capacity) == 80,
+              "gn_mem_add_block_req.sub_keys_capacity must be at offset 80");
+static_assert(sizeof(gn_mem_add_block_res) == 16,
+              "gn_mem_add_block_res must be 16 bytes");
+static_assert(offsetof(gn_mem_add_block_res, block_id) == 4,
+              "gn_mem_add_block_res.block_id must be at offset 4");
+static_assert(offsetof(gn_mem_add_block_res, sub_count) == 8,
+              "gn_mem_add_block_res.sub_count must be at offset 8");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(gn_mem_add_block_req) == 88,
+               "gn_mem_add_block_req must be 88 bytes");
+_Static_assert(offsetof(gn_mem_add_block_req, row) == 40,
+               "gn_mem_add_block_req.row must be at offset 40");
+_Static_assert(offsetof(gn_mem_add_block_req, subs) == 48,
+               "gn_mem_add_block_req.subs must be at offset 48");
+_Static_assert(offsetof(gn_mem_add_block_req, block_key) == 56,
+               "gn_mem_add_block_req.block_key must be at offset 56");
+_Static_assert(offsetof(gn_mem_add_block_req, sub_keys) == 64,
+               "gn_mem_add_block_req.sub_keys must be at offset 64");
+_Static_assert(offsetof(gn_mem_add_block_req, sub_keys_out) == 72,
+               "gn_mem_add_block_req.sub_keys_out must be at offset 72");
+_Static_assert(offsetof(gn_mem_add_block_req, sub_keys_capacity) == 80,
+               "gn_mem_add_block_req.sub_keys_capacity must be at offset 80");
+_Static_assert(sizeof(gn_mem_add_block_res) == 16,
+               "gn_mem_add_block_res must be 16 bytes");
+_Static_assert(offsetof(gn_mem_add_block_res, block_id) == 4,
+               "gn_mem_add_block_res.block_id must be at offset 4");
+_Static_assert(offsetof(gn_mem_add_block_res, sub_count) == 8,
+               "gn_mem_add_block_res.sub_count must be at offset 8");
+#endif
+
 GN_API int32_t gn_mem_struct_add_block(gn_handle bm,
-                                       uint64_t blocks_table,
-                                       uint64_t subs_table,
-                                       uint64_t addr_map_table,
-                                       gn_handle addr_map,
-                                       const gn_mem_block_row_v3 *row,
-                                       int32_t sub_count,
-                                       const gn_mem_sub_row_v3 *subs,
-                                       int64_t block_key,
-                                       const int64_t *sub_keys,
-                                       int32_t *out_block_id,
-                                       int64_t *out_sub_keys);
+                                       const gn_mem_add_block_req *req,
+                                       gn_mem_add_block_res *res);
 
 /* ---------------- T1 LS-4 A13 (DA179): row writes ------------------------ *
  * Append-only (DA192 precedent): no existing struct or export changes and
