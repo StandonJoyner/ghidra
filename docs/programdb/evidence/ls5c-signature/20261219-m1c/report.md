@@ -98,6 +98,48 @@ signature switch，无需额外 `-D`。
 ## 5. 未跑项
 
 - 本地未跑：无 JDK 25，无法 `javac`/Gradle；无 Windows DLL。
-- CI 未跑：本单不触发 CI，digest/rows 由后续 native 跑生成。
+- CI：run `50358191732` 已跑，暴露夹具 `-101`；本 patch 修复后需同口径重跑以生成
+  digest/rows。
 - 未覆盖：type-6 满叶分裂、>~1014 字节变长记录、M2 adapter 接线、
   switch-off 生产回滚（M1c 只做夹具双腿）。
+
+## 6. 根因与修正（run 50358191732）
+
+`SignatureClusterRecordDiffTest.nonKeyFieldTypes()` 原实现：
+
+```java
+byte[] all = (byte[]) invokeMethod(encoded, schema);
+return Arrays.copyOfRange(all, 1, all.length);
+```
+
+根因：`Schema.getEncodedFieldTypes()` 只遍历 `fields`（body 列），不含 key 列
+（`db/Schema.java:472-489`）。CC 的 `Name:String` 本来只有 `[0x04]`，切片后变成
+`[]`；`gn_table_open` 的 `parse_schema` 因此得到 `fixed_length=Some(0)`，
+`fieldkey_write_in` 选 `FkMode::Fixed{record_length:0}`，`insert_fixed_key` 对非空
+body 的长度校验失败，返回 `-101`。产品先例 `NativeTableStorage.java:645` 原样传
+`getEncodedFieldTypes()`。
+
+修正：`nonKeyFieldTypes()` 直接返回 `getEncodedFieldTypes()`，去掉切片。CC 现在得到
+`[0x04]`，`parse_schema` 判为 variable length（`None`），`fieldkey_write_in` 选
+`FkMode::FixedVar`（type 6）。
+
+影响范围核对：
+
+- FD/FP 不调用 `nonKeyFieldTypes()`；它们走 `NativeTableStorage`，后者一直原样传
+  `getEncodedFieldTypes()`。FD/FP 的 10/6 个 body 列不变。
+- `emptyShape()` 也直接调 `getEncodedFieldTypes()`，原本就没有切片；生成的
+  `empty-shape-*.txt` 中 CC 的 `fieldTypes=0x04` 是正确值。
+- `store-manifest.json` 的 CC `fieldTypes` 当时按“key+body”记成了
+  `["0x00","0x04"]`；正确值是 `["0x04"]`。本 patch 修正该静态条目；运行时权威值仍是
+  `empty-shape-*.txt`。
+- 除 `nonKeyFieldTypes()` 外无其他代码依赖被切过的数组。
+
+内核不改：`FkMode::Fixed{record_length:0}` 对零列索引表是正确的既有语义；
+`insert_fixed_key` 拒绝非空 body 也是 type-7 长度校验的本职。把内核放宽会混淆
+type-6/type-7 的边界，并让空体索引表失去校验保护。产品侧 `NativeTableStorage` 已按
+`getEncodedFieldTypes()` 正确传参，ABI 不需要动。
+
+基线口径不变：native-enabled / `cargo build --release` / 模块 DLL /
+`native-mem.init.gradle` + `native-table-module.init.gradle` / run `50337185678`；
+本修复只改测试夹具与证据，不改构建、init 或基线数字。run `50358191732` 是暴露该
+夹具 bug 的失败跑，修复后需同口径重跑 M1c 以生成 digest/rows。

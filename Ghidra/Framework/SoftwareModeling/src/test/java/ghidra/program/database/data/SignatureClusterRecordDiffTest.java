@@ -26,7 +26,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -279,10 +278,17 @@ public class SignatureClusterRecordDiffTest extends AbstractGenericTest {
 		return (byte[]) invokeMethod(encode, null, schema, record);
 	}
 
+	/**
+	 * {@code Schema.getEncodedFieldTypes()} already excludes the key column
+	 * ({@code db/Schema.java:472-489}). Do not slice the first body column: for a
+	 * one-String-column table such as Calling Conventions that would hand the kernel
+	 * an empty field-type list, select {@code FkMode::Fixed(0)} and fail the body
+	 * length check with -101. {@code NativeTableStorage.java:645} passes the same
+	 * array unchanged.
+	 */
 	private static byte[] nonKeyFieldTypes(Schema schema) throws Exception {
 		Method encoded = findMethod(Schema.class, "getEncodedFieldTypes");
-		byte[] all = (byte[]) invokeMethod(encoded, schema);
-		return Arrays.copyOfRange(all, 1, all.length);
+		return (byte[]) invokeMethod(encoded, schema);
 	}
 
 	/* ==================== engine gate ==================== */
