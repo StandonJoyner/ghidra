@@ -25,8 +25,8 @@
 //!   forward/reverse offset mapping and the `gn_mem_mapped_*` ABI (T1 LS-1
 //!   C5a, append-only).
 
-pub mod address_map;
 pub mod addr_map_write;
+pub mod address_map;
 pub mod bfile;
 pub mod bmgr;
 pub mod btree;
