@@ -190,6 +190,8 @@
 | DA205 | LS-2 code 表范围收口；46 条既有 `:DB:test` 失败登记为残项；沙箱回滚与重建留痕（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 与 `827c7dcc` 逐行一致、0 新增；归属表引擎/DBK；W2 拆分属历史形状损失；重建分支 `ls2/closeout-r2` |
 | DA206 | LS-2 收口状态改为带条件：`NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 归 LS-2 范围（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 基线/收口两份名单均在列、0 新增；DA205「46 条均不阻塞」对该条回滚；解除=该用例转绿或经用户确认降级，否则排 `LS-2b`/后续 lane |
 | DA207 | LS-4 A13 写侧收口：W1/W2 合入 master、W3b 未下沉（删除不释放）（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | PR #1 merge `0f300c92`（父 `52d63c3f`/`05500852`）；CI #13/#14 绿、Ratchet baseline 573；ABI `0x0001_0006` 不变；W3a 判不释放、删除仍 Java；A13 部分收口/阻塞 |
+| DA208 | T2 ABI #1/#3：A13 三导出加 `out_root`、错误码 `-12..-15`（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 三签名 `2836/2847/2876`；删 `put_body_persisting_root`/`delete_key_persisting_root`/`persist_master_root`/`patch_root`；base-tests 18/0/0/0（`50259124431`）、thin-shell 662/0、Ratchet 573（`50259124362`）、mem 151/0/0/0；C11 12 参暂缓 |
+| DA209 | T2 ABI #2/#4：`gn_mem_sources` 48B struct、版本 `minor>=6`（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | struct `2523-2533`、导出 `2535-2536`；旧 8 参删除；`GN_ABI_VERSION` 仍 `0x0001_0006`；T2 冻结点升 `0x0001_0007`；CI 同上 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

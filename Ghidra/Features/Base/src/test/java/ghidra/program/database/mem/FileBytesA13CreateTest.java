@@ -129,6 +129,10 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 			assertArrayEquals("the original bytes must round-trip", content,
 				originalBytes(nativeFile));
 			assertEquals("one row per file", 1, table(nativeProgram).getRecordCount());
+			// T2 (#1): the create's out_root is adopted by the table, so the
+			// master record (flushed at commit) names the real tree.
+			assertTrue("the kernel create must publish a root",
+				table(nativeProgram).getRootBufferIdForNative() >= 0);
 		}
 		finally {
 			nativeProgram.endTransaction(nativeTx, true);
@@ -155,6 +159,8 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 			assertEquals(64L, second.getSize());
 			assertArrayEquals("the second row must remain readable",
 				Arrays.copyOf(content, 64), originalBytes(second));
+			assertTrue("both creates must have published a root",
+				table(nativeProgram).getRootBufferIdForNative() >= 0);
 		}
 		finally {
 			nativeProgram.endTransaction(tx, true);
@@ -306,13 +312,18 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * Undo removes the row the kernel wrote, redo brings it back.
+	 * Undo removes the row the kernel wrote, redo brings it back. T2 (#1) also
+	 * pins the published root: non-negative after the create, {@code -1} after the
+	 * undo (the master record's reverted root) and the same value after the redo.
 	 */
 	@Test
 	public void undoAndRedoMoveTheKernelRow() throws Exception {
+		int writtenRoot;
 		int tx = nativeProgram.startTransaction("native create");
 		try {
 			create(nativeProgram, FILENAME, 0, FILE_SIZE);
+			writtenRoot = table(nativeProgram).getRootBufferIdForNative();
+			assertTrue("the kernel create must publish a root", writtenRoot >= 0);
 		}
 		finally {
 			nativeProgram.endTransaction(tx, true);
@@ -321,9 +332,13 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 
 		nativeProgram.undo();
 		assertEquals("undo must remove the kernel row", 0, recordCountInTransaction());
+		assertEquals("undo must reset the root", -1,
+			table(nativeProgram).getRootBufferIdForNative());
 
 		nativeProgram.redo();
 		assertEquals("redo must restore the kernel row", 1, recordCountInTransaction());
+		assertEquals("redo must restore the persisted root", writtenRoot,
+			table(nativeProgram).getRootBufferIdForNative());
 	}
 
 	/**
@@ -349,6 +364,8 @@ public class FileBytesA13CreateTest extends AbstractGenericTest {
 
 			assertEquals("a refused descriptor must not leave a row", 0,
 				table.getRecordCount());
+			assertEquals("a refused descriptor must not move the root", -1,
+				table.getRootBufferIdForNative());
 		}
 		finally {
 			nativeProgram.endTransaction(tx, true);

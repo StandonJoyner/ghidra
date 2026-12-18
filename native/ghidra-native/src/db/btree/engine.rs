@@ -11,7 +11,8 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use super::super::bmgr::Bm;
 use super::super::ffi_bmgr::{lock_bm, lookup_cell};
 use super::super::table::{
-    AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED, GN_E_ILLEGAL_STATE,
+    AnchoredPage, Bounds, Direction, Page, Stats, GN_E_BAD_HANDLE, GN_E_CLOSED, GN_E_DUPLICATE_KEY,
+    GN_E_ILLEGAL_STATE,
 };
 use super::cursor::{self, CursorState};
 use super::field_iter::FieldIter;
@@ -1022,45 +1023,12 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
     put_body_observed(table, key, body, &mut |_| Ok(()))
 }
 
-/// Put for a kernel-only row writer that has no `out_root` consumer (A13's
-/// address-map rows): persist the root this write produced into the bound
-/// master record, in the same transaction as the put.
-///
-/// `gn_table_put` leaves that rewrite to its Java caller
-/// (`db/Table.java:1502-1505`), but a call that bypasses `Table.putRecord` never
-/// gets the root back. Without this, undo resets the engine root to `-1` (the
-/// leaf was freed) and redo/reopen starts from the stale master root — the A03
-/// failure mode. This is the caller-key twin of
-/// [`put_body_with_allocated_key`], which does the same for A13's File Bytes
-/// creates.
-#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
-pub(crate) fn put_body_persisting_root(
-    table: u64,
-    key: i64,
-    body: &[u8],
-) -> Result<(i32, bool), i32> {
-    with_engine_mut(table, |engine| {
-        // G6 (A13): same production point as `put_body_observed`.
-        let table_num = table_number(engine);
-        let bm = Arc::clone(&engine.bm);
-        crate::db::events::emit(
-            &bm,
-            crate::db::events::GN_EV_PUT,
-            table_num,
-            key,
-            body.len() as i32,
-        );
-        let old_root = engine.root;
-        let (root, inserted) = put_body_observed_in(engine, key, body, &mut |_| Ok(()))?;
-        // G1: a successful put raises the high-water mark.
-        note_key_used(engine, key)?;
-        if root != old_root {
-            if let Some((master_root, table_num)) = engine.master {
-                persist_master_root(engine, master_root, table_num, root)?;
-            }
-        }
-        Ok((root, inserted))
-    })
+/// The root buffer id this table currently reports (`-1` for an empty table).
+/// T2 (#1): the A13 writers report it through `out_root` on the refusal paths
+/// that wrote nothing, so the Java caller rewrites the master record with the
+/// value it already had.
+pub(crate) fn current_root(table: u64) -> Result<i32, i32> {
+    with_engine_mut(table, |engine| Ok(engine.root))
 }
 
 /// Put with an observer invoked inside the located leaf, before the record is
@@ -2667,25 +2635,6 @@ pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| delete_key_in(engine, key))
 }
 
-/// Delete for a kernel-only row writer that has no `out_root` consumer (A13's
-/// address-map rollback): persist the root the delete produced, including `-1`
-/// when the last row is removed, exactly as Java does at
-/// `db/Table.java:1642-1652`. Without it an undo/redo after a rolled-back batch
-/// leaves the master naming a freed root.
-#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
-pub(crate) fn delete_key_persisting_root(table: u64, key: i64) -> Result<(i32, bool), i32> {
-    with_engine_mut(table, |engine| {
-        let old_root = engine.root;
-        let (root, deleted) = delete_key_in(engine, key)?;
-        if root != old_root {
-            if let Some((master_root, table_num)) = engine.master {
-                persist_master_root(engine, master_root, table_num, root)?;
-            }
-        }
-        Ok((root, deleted))
-    })
-}
-
 fn delete_key_in(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
     // G6 (A13): the delete is recorded on entry, before the invalidation bump
     // below. Java `deleteRecord(long)` traces before the write
@@ -3157,9 +3106,9 @@ pub(crate) fn alloc_key(table: u64) -> Result<i64, i32> {
 /// Events mirror Java's order exactly: the `getKey` fact, then the `put` fact
 /// (`db/Table.java:862-868` before `:1319-1321`).
 ///
-/// A key that already exists is `GN_E_ILLEGAL_STATE` and nothing is written -
-/// that is the only way a peek can collide (`max_key` is a high-water mark, so
-/// a lagging unbound mark can name a live row).
+/// A key that already exists is `GN_E_DUPLICATE_KEY` (-12) and nothing is
+/// written - that is the only way a peek can collide (`max_key` is a
+/// high-water mark, so a lagging unbound mark can name a live row).
 #[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
 pub(crate) fn put_body_with_allocated_key(
     table: u64,
@@ -3172,8 +3121,8 @@ pub(crate) fn put_body_with_allocated_key(
         let bm = Arc::clone(&engine.bm);
         crate::db::events::emit(&bm, crate::db::events::GN_EV_GET_KEY, table_num, key, 0);
         if lookup_body(engine, key)?.is_some() {
-            set_err("record key already exists", GN_E_ILLEGAL_STATE);
-            return Err(GN_E_ILLEGAL_STATE);
+            set_err("record key already exists", GN_E_DUPLICATE_KEY);
+            return Err(GN_E_DUPLICATE_KEY);
         }
         crate::db::events::emit(
             &bm,
@@ -3182,18 +3131,8 @@ pub(crate) fn put_body_with_allocated_key(
             key,
             body.len() as i32,
         );
-        let old_root = engine.root;
         let (root, inserted) = put_body_observed_in(engine, key, body, &mut |_| Ok(()))?;
         note_key_used(engine, key)?;
-        // A13 creates have no out_root (unlike `gn_table_put`, whose caller
-        // writes it into the Java master mirror, `db/Table.java:1502-1505`).
-        // Persist the root the write produced, or undo resets the engine root
-        // to -1 and redo has nothing to restore it from.
-        if root != old_root {
-            if let Some((master_root, table_num)) = engine.master {
-                persist_master_root(engine, master_root, table_num, root)?;
-            }
-        }
         Ok((key, root, inserted))
     })
 }
@@ -3361,34 +3300,6 @@ fn persist_max_key(
     Ok(())
 }
 
-/// Rewrite the master record's root column in place, the column Java writes
-/// from `gn_table_put`'s `out_root` (`db/Table.java:1502-1505`). A13's
-/// kernel-side create has no out_root, so without this the master keeps naming
-/// the old root: undo resets the engine root to -1 (the leaf was freed) and
-/// redo cannot recover it, and a reopen would start from the stale root.
-fn persist_master_root(
-    engine: &Engine,
-    master_root: i32,
-    table_num: i64,
-    root: i32,
-) -> Result<(), i32> {
-    let mut master = master_engine(engine, master_root);
-    let mut body = lookup_body(&mut master, table_num)?
-        .ok_or_else(|| illegal("no master record for this table number"))?;
-    if !patch_root(&mut body, root) {
-        return Err(illegal(
-            "master record body is not a v1 table record (no root column)",
-        ));
-    }
-    let (new_root, _inserted) =
-        put_body_observed_in(&mut master, table_num, &body, &mut |_| Ok(()))?;
-    if new_root != master_root {
-        // Same rule as the max-key rewrite: a replace never moves the root.
-        return Err(internal("master record rewrite moved the master root"));
-    }
-    Ok(())
-}
-
 /// Offset of the `MaxKey` column inside an encoded master-record body, or `None`
 /// when the body does not carry the nine columns this engine knows.
 ///
@@ -3438,26 +3349,6 @@ fn patch_max_key(body: &mut [u8], max_key: i64) -> bool {
     match max_key_offset(body) {
         Some(at) => {
             body[at..at + 8].copy_from_slice(&max_key.to_be_bytes());
-            true
-        }
-        None => false,
-    }
-}
-
-/// Offset of the `Root` column (`TableRecord.ROOT_COLUMN=2`) inside an encoded
-/// master-record body: right after the name and the 4-byte schema version, the
-/// same `be32` slot `max_key_offset` skips on its way to the max key.
-fn root_offset(body: &[u8]) -> Option<usize> {
-    let at = sized_end(body, 0)?; // name
-    let at = at.checked_add(4)?; // version
-    (at + 4 <= body.len()).then_some(at)
-}
-
-/// Write `root` into column 2; the body length is unchanged.
-fn patch_root(body: &mut [u8], root: i32) -> bool {
-    match root_offset(body) {
-        Some(at) => {
-            body[at..at + 4].copy_from_slice(&root.to_be_bytes());
             true
         }
         None => false,

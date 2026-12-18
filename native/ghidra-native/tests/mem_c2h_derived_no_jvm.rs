@@ -11,7 +11,7 @@ use ghidra_native::db::ffi_bmgr::gn_bmgr_open;
 use ghidra_native::db::ffi_chained::{gn_chained_create, gn_chained_get, gn_chained_put};
 use ghidra_native::db::ffi_mem::{
     gn_mem_attach, gn_mem_bind_sources, gn_mem_get_into, gn_mem_has_file_bytes_chains,
-    gn_mem_put_into, GnMemSub,
+    gn_mem_put_into, GnMemSources, GnMemSub, GN_MEM_SOURCES_SIZE,
 };
 use ghidra_native::db::ffi_table::{gn_table_close, gn_table_open, gn_table_put};
 use ghidra_native::db::mem_addr_index::{gn_mem_set_addr_index, GnMemBlockDesc};
@@ -198,22 +198,103 @@ fn bind(
     let (blob_ptr, blob_len) = blob.map_or((std::ptr::null(), 0), |b| {
         (b.as_ptr(), i32::try_from(b.len()).unwrap())
     });
+    let sources = GnMemSources {
+        size: GN_MEM_SOURCES_SIZE as u32,
+        subs_root,
+        file_bytes_root,
+        addr_blob_len: blob_len,
+        addr_blob: blob_ptr,
+        space_ids_len: space_ids.len() as i32,
+        special_ids_len: 7,
+        space_ids: space_ids.as_ptr(),
+        special_ids: specials.as_ptr(),
+    };
     assert_eq!(
-        unsafe {
-            gn_mem_bind_sources(
-                bm,
-                subs_root,
-                file_bytes_root,
-                blob_ptr,
-                blob_len,
-                space_ids.as_ptr(),
-                space_ids.len() as i32,
-                specials.as_ptr(),
-                7,
-            )
-        },
+        unsafe { gn_mem_bind_sources(bm, &sources) },
         GN_OK,
         "bind: {}",
+        last_error()
+    );
+}
+
+/// The descriptor is size-versioned: below 48 bytes it is refused before any
+/// field is read, 48 is the baseline, and a longer (future) layout is only read
+/// up to the 48 bytes this kernel knows, so trailing fields cannot be picked up.
+#[test]
+fn mem_sources_descriptor_is_size_versioned() {
+    let bm = fresh_handle();
+    let original = chain(bm, LAYER);
+    let layered = chain(bm, LAYER);
+    let row = GnMemSubRowV3 {
+        parent_id: 0,
+        kind: 4,
+        length: LAYER,
+        start_offset: 0,
+        data1: FILE_BYTES,
+        data2: 0,
+    };
+    let subs_root = create_row_table(bm, 3, &[3, 0, 3, 3, 2, 3], 1, &sub_row_body(&row));
+    let body = file_bytes_row_body(original, layered);
+    let fb_root = create_row_table(bm, 0, &[4, 3, 3, 5, 5], FILE_BYTES as i64, &body);
+    let specials = [10i32, 11, 12, 13, 14, 15, 16];
+    let sub = GnMemSub {
+        kind: KIND_FILE_BYTES,
+        chain_id: original,
+        byte_len: LAYER,
+        block_offset: 0,
+        chain_base: 0,
+    };
+    let baseline = GnMemSources {
+        size: GN_MEM_SOURCES_SIZE as u32,
+        subs_root,
+        file_bytes_root: fb_root,
+        addr_blob_len: 0,
+        addr_blob: std::ptr::null(),
+        space_ids_len: 0,
+        special_ids_len: 7,
+        space_ids: std::ptr::null(),
+        special_ids: specials.as_ptr(),
+    };
+
+    assert_eq!(
+        unsafe { gn_mem_bind_sources(bm, std::ptr::null()) },
+        -2,
+        "a null descriptor is refused"
+    );
+    let mut short = baseline;
+    short.size = GN_MEM_SOURCES_SIZE as u32 - 1;
+    assert_eq!(
+        unsafe { gn_mem_bind_sources(bm, &short) },
+        -2,
+        "size 47 is below the 48-byte baseline"
+    );
+
+    // A future 56-byte layout: `size` says 56, the eight trailing bytes are
+    // garbage, and only the known 48-byte prefix may be read.
+    let mut wide = [0xFFu8; GN_MEM_SOURCES_SIZE + 8];
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            std::ptr::addr_of!(baseline).cast::<u8>(),
+            wide.as_mut_ptr(),
+            GN_MEM_SOURCES_SIZE,
+        );
+    }
+    wide[..4].copy_from_slice(&((GN_MEM_SOURCES_SIZE + 8) as u32).to_ne_bytes());
+    assert_eq!(
+        unsafe { gn_mem_bind_sources(bm, wide.as_ptr().cast()) },
+        GN_OK,
+        "size 56 is accepted: {}",
+        last_error()
+    );
+    // The prefix really was bound: the kernel derives the FileBytes record.
+    attach(bm, 0, &sub);
+    assert_eq!(gn_mem_has_file_bytes_chains(bm, 0), 1);
+
+    // The 48-byte baseline remains accepted on its own.
+    assert_eq!(
+        unsafe { gn_mem_bind_sources(bm, &baseline) },
+        GN_OK,
+        "size 48: {}",
         last_error()
     );
 }

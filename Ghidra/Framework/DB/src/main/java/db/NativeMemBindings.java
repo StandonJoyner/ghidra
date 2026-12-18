@@ -26,16 +26,47 @@ import java.nio.file.Path;
  * <p>
  * This class owns only the FFM details of the single new export, while
  * {@code MemoryBlockDB}'s shell keeps its pre-existing image push.
+ * <p>
+ * T2 ABI #2: the export takes one size-versioned {@code gn_mem_sources}
+ * descriptor (48 bytes, 8-byte aligned) instead of eight positional arguments.
+ * The layout below is the wire contract: {@code size} at offset 0, then the two
+ * roots, the snapshot length/pointer, the two id lengths and the two id
+ * pointers, with no implicit padding.
  */
 public final class NativeMemBindings {
 
 	private static final String DLL_NAME = "ghidra_native.dll";
+
+	private static final MemoryLayout SOURCES_LAYOUT = MemoryLayout.structLayout(
+		ValueLayout.JAVA_INT.withName("size"),
+		ValueLayout.JAVA_INT.withName("subs_root"),
+		ValueLayout.JAVA_INT.withName("file_bytes_root"),
+		ValueLayout.JAVA_INT.withName("addr_blob_len"),
+		ValueLayout.ADDRESS.withName("addr_blob"),
+		ValueLayout.JAVA_INT.withName("space_ids_len"),
+		ValueLayout.JAVA_INT.withName("special_ids_len"),
+		ValueLayout.ADDRESS.withName("space_ids"),
+		ValueLayout.ADDRESS.withName("special_ids"));
+
+	private static final long SIZE = offset("size");
+	private static final long SUBS_ROOT = offset("subs_root");
+	private static final long FILE_BYTES_ROOT = offset("file_bytes_root");
+	private static final long ADDR_BLOB_LEN = offset("addr_blob_len");
+	private static final long ADDR_BLOB = offset("addr_blob");
+	private static final long SPACE_IDS_LEN = offset("space_ids_len");
+	private static final long SPECIAL_IDS_LEN = offset("special_ids_len");
+	private static final long SPACE_IDS = offset("space_ids");
+	private static final long SPECIAL_IDS = offset("special_ids");
 
 	private static volatile MethodHandle memBindSources;
 	private static volatile boolean loadAttempted;
 	private static volatile Arena libraryArena;
 
 	private NativeMemBindings() {
+	}
+
+	private static long offset(String field) {
+		return SOURCES_LAYOUT.byteOffset(MemoryLayout.PathElement.groupElement(field));
 	}
 
 	private static synchronized void ensureLoaded() {
@@ -52,9 +83,7 @@ public final class NativeMemBindings {
 			Path path = dll.toPath();
 			SymbolLookup symbols = SymbolLookup.libraryLookup(path, arena);
 			FunctionDescriptor descriptor = FunctionDescriptor.of(ValueLayout.JAVA_INT,
-				ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
-				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
-				ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT);
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS);
 			MethodHandle handle = NativeDll.bind(symbols, "gn_mem_bind_sources", descriptor);
 			libraryArena = arena;
 			memBindSources = handle;
@@ -103,8 +132,17 @@ public final class NativeMemBindings {
 				specialSeg = arena.allocate(ValueLayout.JAVA_INT, special.length);
 				specialSeg.copyFrom(MemorySegment.ofArray(special));
 			}
-			int status = (int) handle.invokeExact(manager, subsRoot, fileBytesRoot, blobSeg,
-				blob.length, spacesSeg, spaces.length, specialSeg, special.length);
+			MemorySegment struct = arena.allocate(SOURCES_LAYOUT);
+			struct.set(ValueLayout.JAVA_INT, SIZE, (int) SOURCES_LAYOUT.byteSize());
+			struct.set(ValueLayout.JAVA_INT, SUBS_ROOT, subsRoot);
+			struct.set(ValueLayout.JAVA_INT, FILE_BYTES_ROOT, fileBytesRoot);
+			struct.set(ValueLayout.JAVA_INT, ADDR_BLOB_LEN, blob.length);
+			struct.set(ValueLayout.ADDRESS, ADDR_BLOB, blobSeg);
+			struct.set(ValueLayout.JAVA_INT, SPACE_IDS_LEN, spaces.length);
+			struct.set(ValueLayout.JAVA_INT, SPECIAL_IDS_LEN, special.length);
+			struct.set(ValueLayout.ADDRESS, SPACE_IDS, spacesSeg);
+			struct.set(ValueLayout.ADDRESS, SPECIAL_IDS, specialSeg);
+			int status = (int) handle.invokeExact(manager, struct);
 			return status == 0;
 		}
 		catch (Throwable t) {

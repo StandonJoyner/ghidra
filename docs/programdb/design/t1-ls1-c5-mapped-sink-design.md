@@ -39,7 +39,7 @@ A11 的产品能力现状是「壳侧显式失败 + 内核 mapped span 返回 `-
 - **不推翻 DA176**：A11 两步裁定、A18「产品内显式失败」登记不变；不把 mapped 登记为「终态留 Java」例外（DA186 Q1=a）。
 - **不新增第二写者 / WAL**：结构操作的写仍只经 `gn_mem_struct_plan/commit` 单一事务路径；mapped 侧状态随 image 生命周期管理，不另立持久化通道。
 - **不翻开关默认**：`ghidra.db.nativeMem.enabled` 默认仍 `false`（`MemoryMapDB.java:278`）；测试期开关仅由 `docs/programdb/tools/native-mem.init.gradle` 注入。
-- **ABI append-only**：既有 `GnMemSub`、`gn_mem_attach/reload/detach/get_into/put_into`、`gn_mem_struct_*` 签名与语义不变；新结构/新函数/新错误码独立命名。
+- **ABI append-only**：既有 `GnMemSub`、`gn_mem_attach/reload/detach/get_into/put_into`、`gn_mem_struct_*` 签名与语义不变；新结构/新函数/新错误码独立命名。（2026-12-18 订正：本条“ABI append-only/签名不变”已被 DA208/DA209 取代；C11 12 参改造暂缓。）
 - **不改 Java oracle 语义源码**（`ByteMappingScheme`、两个 `SubMemoryBlock`、`MemoryMapDB` 的 mapped 体仅留测试树）；不改 U6 已绿的 `MappedBlockExplicitFailureTest` 与 mapped=0 闸门脚本的**当前内容**（改判另立、须 owner 裁定，见 §4.5）。
 
 ---

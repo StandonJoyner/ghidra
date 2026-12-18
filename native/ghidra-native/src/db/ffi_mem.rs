@@ -326,6 +326,43 @@ pub struct MemSources {
     pub special_ids: [i32; 7],
 }
 
+/// C mirror of `gn_mem_sources` (T2 ABI #2): the fixed 48-byte, 8-byte aligned
+/// descriptor [`gn_mem_bind_sources`] takes instead of eight positional
+/// arguments. The field order is the wire order; the offsets below are the
+/// contract and are asserted at compile time.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct GnMemSources {
+    /// `sizeof(gn_mem_sources)`; must be >= [`GN_MEM_SOURCES_SIZE`].
+    pub size: u32, // offset 0
+    pub subs_root: i32,          // offset 4
+    pub file_bytes_root: i32,    // offset 8
+    pub addr_blob_len: i32,      // offset 12
+    pub addr_blob: *const u8,    // offset 16
+    pub space_ids_len: i32,      // offset 24
+    pub special_ids_len: i32,    // offset 28
+    pub space_ids: *const i32,   // offset 32
+    pub special_ids: *const i32, // offset 40
+}
+
+/// `sizeof(gn_mem_sources)`: the smallest `size` the kernel accepts.
+pub const GN_MEM_SOURCES_SIZE: usize = 48;
+
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<GnMemSources>() == GN_MEM_SOURCES_SIZE);
+    assert!(align_of::<GnMemSources>() == 8);
+    assert!(offset_of!(GnMemSources, size) == 0);
+    assert!(offset_of!(GnMemSources, subs_root) == 4);
+    assert!(offset_of!(GnMemSources, file_bytes_root) == 8);
+    assert!(offset_of!(GnMemSources, addr_blob_len) == 12);
+    assert!(offset_of!(GnMemSources, addr_blob) == 16);
+    assert!(offset_of!(GnMemSources, space_ids_len) == 24);
+    assert!(offset_of!(GnMemSources, special_ids_len) == 28);
+    assert!(offset_of!(GnMemSources, space_ids) == 32);
+    assert!(offset_of!(GnMemSources, special_ids) == 40);
+};
+
 #[derive(Debug, Default)]
 pub struct MemStore {
     pub images: HashMap<i32, BlockImage>,
@@ -1049,52 +1086,72 @@ fn derive_committed_image(
 /// Bind the kernel-side sources used to derive the two mirrors that the Java
 /// shell used to push: the V3 sub-block table root, the FileBytes table root,
 /// an address-map snapshot and its rank/space-id mapping. Additive C2h export;
-/// it changes neither the existing exports nor the ABI version.
+/// the ABI version stays at minor 6.
 ///
 /// `addr_blob_len == 0` leaves the address map unbound (FileBytes derivation
 /// does not need it). `special_ids` is the seven fixed Java space ids in the
 /// order VARIABLE, REGISTER, STACK, EXTERNAL, HASH, NO_ADDRESS, EXT_FROM;
 /// a negative id means "no such space".
+///
+/// The descriptor is size-versioned: a `size` below [`GN_MEM_SOURCES_SIZE`] is
+/// `-2`, and only `min(size, 48)` bytes are read, so a caller built against a
+/// later (longer) struct is accepted and its trailing fields are ignored.
 #[no_mangle]
-pub extern "C" fn gn_mem_bind_sources(
-    bm: u64,
-    subs_root: i32,
-    file_bytes_root: i32,
-    addr_blob: *const u8,
-    addr_blob_len: i32,
-    space_ids: *const i32,
-    space_ids_len: i32,
-    special_ids: *const i32,
-    special_ids_len: i32,
-) -> i32 {
+pub extern "C" fn gn_mem_bind_sources(bm: u64, sources: *const GnMemSources) -> i32 {
     ffi_body!({
         if let Err(code) = check_handle(bm) {
             return code;
         }
+        if sources.is_null() {
+            return illegal_arg("null mem sources");
+        }
+        // Only the declared prefix is touched: read `size` byte-wise first (a
+        // misaligned descriptor is still callable), then copy min(size, 48).
+        let declared = unsafe { std::ptr::read_unaligned(sources.cast::<u32>()) } as usize;
+        if declared < GN_MEM_SOURCES_SIZE {
+            return illegal_arg(&format!(
+                "mem sources size {declared} is below {GN_MEM_SOURCES_SIZE}"
+            ));
+        }
+        let mut raw = [0u8; GN_MEM_SOURCES_SIZE];
+        let take = declared.min(GN_MEM_SOURCES_SIZE);
+        // Safety: `take <= 48` bytes of the descriptor are readable by contract.
+        unsafe {
+            std::ptr::copy_nonoverlapping(sources.cast::<u8>(), raw.as_mut_ptr(), take);
+        }
+        // Safety: `raw` holds the first 48 bytes of a valid descriptor.
+        let fields = unsafe { std::ptr::read_unaligned(raw.as_ptr().cast::<GnMemSources>()) };
+        let subs_root = fields.subs_root;
+        let file_bytes_root = fields.file_bytes_root;
         if subs_root < -1 || file_bytes_root < -1 {
             return illegal_arg("invalid source table root");
         }
-        if addr_blob_len < 0 {
+        if fields.addr_blob_len < 0 {
             return illegal_arg("negative address map snapshot length");
         }
-        let address_map = if addr_blob_len == 0 {
+        let address_map = if fields.addr_blob_len == 0 {
             None
         } else {
-            if addr_blob.is_null() {
+            if fields.addr_blob.is_null() {
                 return illegal_arg("null address map snapshot");
             }
             // Safety: non-null and `addr_blob_len` readable bytes.
-            let blob = unsafe { slice::from_raw_parts(addr_blob, addr_blob_len as usize) };
+            let blob =
+                unsafe { slice::from_raw_parts(fields.addr_blob, fields.addr_blob_len as usize) };
             match address_map::Store::from_blob(blob) {
                 Ok(store) => Some(store),
                 Err(reason) => return illegal_arg(&reason),
             }
         };
-        let space_ids = match read_i32_args(space_ids, space_ids_len, "space-id") {
+        let space_ids = match read_i32_args(fields.space_ids, fields.space_ids_len, "space-id") {
             Ok(ids) => ids,
             Err(code) => return code,
         };
-        let special = match read_i32_args(special_ids, special_ids_len, "special space-id") {
+        let special = match read_i32_args(
+            fields.special_ids,
+            fields.special_ids_len,
+            "special space-id",
+        ) {
             Ok(ids) if ids.len() == 7 => ids,
             Ok(_) => return illegal_arg("special space-id array must have 7 entries"),
             Err(code) => return code,

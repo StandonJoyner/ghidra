@@ -14,6 +14,10 @@
 // depend on the ABI layer. `GN_E_ILLEGAL_ARG` comes from the crate root.
 pub(crate) const GN_E_CLOSED: i32 = -3;
 pub(crate) const GN_E_ILLEGAL_STATE: i32 = -7;
+/// T2 (#3): an allocated-key create found its peeked key already present. Both
+/// engines report it so the A13 File Bytes create can distinguish "the key is
+/// taken" (`GN_E_DUPLICATE_KEY`) from a content refusal.
+pub(crate) const GN_E_DUPLICATE_KEY: i32 = -12;
 pub(crate) const GN_E_BUFFER_TOO_SMALL: i32 = -9;
 pub(crate) const GN_E_BAD_HANDLE: i32 = -100;
 
@@ -573,14 +577,11 @@ mod memory {
         put_body_observed(table, key, body, &mut |_| Ok(()))
     }
 
-    /// A13 root persistence is a persistent-engine concern (bound master
-    /// record). The flat engine has no master, so this is the ordinary put.
-    pub(crate) fn put_body_persisting_root(
-        table: u64,
-        key: i64,
-        body: &[u8],
-    ) -> Result<(i32, bool), i32> {
-        put_body(table, key, body)
+    /// The root buffer id this table currently reports (`-1` for an empty
+    /// table). T2 (#1): the A13 writers report it through `out_root` on the
+    /// refusal paths that wrote nothing.
+    pub(crate) fn current_root(table: u64) -> Result<i32, i32> {
+        with_table(table, |data| Ok(root_of(data)))
     }
 
     /// Flat-engine stub (DA132): field-key tables exist only on the
@@ -656,8 +657,8 @@ mod memory {
             }
             let key = next_key_after(data.max_key);
             if data.rows.contains_key(&key) {
-                set_err("record key already exists", GN_E_ILLEGAL_STATE);
-                return Err(GN_E_ILLEGAL_STATE);
+                set_err("record key already exists", super::GN_E_DUPLICATE_KEY);
+                return Err(super::GN_E_DUPLICATE_KEY);
             }
             let inserted = data.rows.insert(key, body.to_vec()).is_none();
             if key > data.max_key {
@@ -742,12 +743,6 @@ mod memory {
             refresh_root_snapshot(data);
             Ok((root_of(data), deleted))
         })
-    }
-
-    /// Flat-engine counterpart of the persistent root-persisting delete: there
-    /// is no master record, so the ordinary delete is already complete.
-    pub(crate) fn delete_key_persisting_root(table: u64, key: i64) -> Result<(i32, bool), i32> {
-        delete_key(table, key)
     }
 
     pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {

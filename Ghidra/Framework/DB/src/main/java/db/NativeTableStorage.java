@@ -128,6 +128,12 @@ final class NativeTableStorage implements TableStorage {
 	private static final int GN_E_ILLEGAL_STATE = -7;
 	private static final int GN_E_BUFFER_TOO_SMALL = -9;
 	private static final int GN_E_STALE_SNAPSHOT = -10;
+	/* T2 (#3): the A13 row writers' dedicated refusals (a state problem maps to
+	 * IllegalStateException, a bad column or key to IllegalArgumentException). */
+	private static final int GN_E_DUPLICATE_KEY = -12;
+	private static final int GN_E_NOT_EMPTY = -13;
+	private static final int GN_E_ROW_INVALID = -14;
+	private static final int GN_E_INVALID_KEY = -15;
 	private static final int GN_E_BAD_HANDLE = -100;
 	private static final int GN_E_INTERNAL = -101;
 
@@ -1811,6 +1817,8 @@ final class NativeTableStorage implements TableStorage {
 			case GN_E_CLOSED:
 				throw new ClosedException(text);
 			case GN_E_ILLEGAL_ARG:
+			case GN_E_ROW_INVALID:
+			case GN_E_INVALID_KEY:
 				throw new IllegalArgumentException(text);
 			case GN_E_NO_SUCH_ELEMENT:
 				throw new NoSuchElementException(text);
@@ -1824,6 +1832,8 @@ final class NativeTableStorage implements TableStorage {
 			case GN_E_BUFFER_TOO_SMALL:
 				throw new IOException("Native table record exceeds buffer limit: " + text);
 			case GN_E_ILLEGAL_STATE:
+			case GN_E_DUPLICATE_KEY:
+			case GN_E_NOT_EMPTY:
 			case GN_E_INTERNAL:
 			default:
 				throw new IllegalStateException(text);

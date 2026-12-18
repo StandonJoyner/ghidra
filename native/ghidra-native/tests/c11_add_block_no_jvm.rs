@@ -23,7 +23,7 @@ use ghidra_native::db::ffi_events::{
     gn_event_clear, gn_event_count, gn_event_poll, gn_event_suppressed_count,
     gn_events_set_enabled, gn_mem_event_detail,
 };
-use ghidra_native::db::ffi_mem::gn_mem_bind_sources;
+use ghidra_native::db::ffi_mem::{gn_mem_bind_sources, GnMemSources, GN_MEM_SOURCES_SIZE};
 use ghidra_native::db::ffi_table::{
     gn_table_bind_master, gn_table_get, gn_table_get_shape, gn_table_open, gn_table_put,
     GnTableShape,
@@ -283,20 +283,19 @@ impl Fixture {
         );
         let space_ids = [RAM_SPACE_ID as i32];
         let special = [1i32, 2, 3, 4, 5, 6, 7];
+        let sources = GnMemSources {
+            size: GN_MEM_SOURCES_SIZE as u32,
+            subs_root: -1,
+            file_bytes_root: -1,
+            addr_blob_len: blob.len() as i32,
+            addr_blob: blob.as_ptr(),
+            space_ids_len: space_ids.len() as i32,
+            special_ids_len: special.len() as i32,
+            space_ids: space_ids.as_ptr(),
+            special_ids: special.as_ptr(),
+        };
         assert_eq!(
-            unsafe {
-                gn_mem_bind_sources(
-                    bm,
-                    -1,
-                    -1,
-                    blob.as_ptr(),
-                    blob.len() as i32,
-                    space_ids.as_ptr(),
-                    space_ids.len() as i32,
-                    special.as_ptr(),
-                    special.len() as i32,
-                )
-            },
+            unsafe { gn_mem_bind_sources(bm, &sources) },
             GN_OK,
             "bind sources: {}",
             last_error()

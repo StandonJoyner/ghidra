@@ -820,7 +820,7 @@ C9 双层门禁在 DA197 已落地脚本与 CI 文件，但三件事未收口：
 - **归内核**：`Memory Blocks` 行与 `Sub Memory Blocks` 行由 `gn_mem_struct_add_block` 创建（sub 的 `parent_id` 重写为最终块键、键分配、事件 11、地址集投影、失败回滚）。
 - **留壳**：`Address Map` 的 **base 行创建**仍由壳侧 `updateAddressMapForAllAddresses`（`MemoryMapDBAdapterV3Base`）在调用内核**之前**完成；内核只校验 base 已存在，缺 base 显式 `-4`，**不新写 base 行**。
 - **理由**：base 行体需要 `Space Name`（`AddressMapAdapterV1.SCHEMA`），内核 `addr_map` 快照只给 rank/type/offset；且地址键→记录键算术按 DA123 / 清单第 9 项仍归 Java。
-- **性质**：登记残项，不阻塞 LS-2；解除条件＝地址键创建/持久化整体下沉（A3）。
+- **性质**：登记残项，不阻塞 LS-2；解除条件＝地址键创建/持久化整体下沉（A3）。（2026-12-18 订正：本条“不改签名/不 bump ABI”表述已被 DA208/DA209 取代；C11 12 参改造暂缓。）
 
 ### 二、追加残项：`createBlockBody` 的 adopt-existing-sub-row 语义留 Java
 
@@ -986,3 +986,65 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - **开关默认 false**：A13 写侧下沉在默认配置下未启用。解除条件：两语料写后读回/对拍证据齐 + 用户批准 → 灰度翻默认 `true`；出问题可 `-Dghidra.db.nativeA13Write.enabled=false` 退回 Java（行字节一致，无数据迁移）。
 - **A13 片级关闭**：需 W3b 决策 + 开关灰度结论 + CI 无新增失败 + 用户签收；在此之前 `STAGE-INDEX` 标“部分收口/阻塞”。
 - `Build Ghidra` 的 `:DB:ip` 属既有失败，不因本条解除；作为环境残项另行跟踪。
+
+---
+
+## DA208 T2 ABI #1/#3：A13 三导出加 `out_root`，错误码 `-12..-15`（2026-12-18）
+
+### 一、事实
+
+- A13 三个导出在末尾追加 `int64_t *out_root`：`ghidra_native_db.h:2836`（`gn_addr_map_put_entries`）、`:2847`（`gn_addr_map_append_entry`）、`:2876`（`gn_fb_append_row`）；成功写最终根，失败但已写并回滚写回滚后最终根，坏句柄写 `-1`，`out_root == NULL` 报 `-4`。
+- 删除四个根持久化函数：`put_body_persisting_root`、`delete_key_persisting_root`、`persist_master_root`、`patch_root`（f70 坐标 `engine.rs:1037/2676/3369/3457`；集成树已无命中）；flat 桩 `table.rs:578/749` 同步删除。
+- A13 写路径改调 `put_body`/`delete_key`/`put_body_with_allocated_key`，把 root 交给 `out_root`；Java `NativeA13Write` 在 `check` 前 `adoptRoot`（`:397-399`），经 `Table.updateRootBufferIdFromNative`（`Table.java:317-321`）写回 `TableRecord.setRootBufferId`。
+- 错误码新增 `-12 GN_E_DUPLICATE_KEY`、`-13 GN_E_NOT_EMPTY`、`-14 GN_E_ROW_INVALID`、`-15 GN_E_INVALID_KEY`（`ghidra_native_db.h:122-135`）；Java 映射见 `NativeA13Write.java:76-79/411-416`、`NativeTableStorage.java:133-136/1820-1836`。
+- CI（集成 SHA `6c9887ba` 的新 run）：base-tests `18/0/0/0`、3 类（run `50259124431`）；thin-shell-gate `cargo test 662 passed / 0 failed`、Ratchet `new=0 grown=0 stale=0 unexempted=928 baseline=573`、ScopeA/Generated/R8 全过（run `50259124362`）；mem-regression `151/0/0/0`、22 类（同 run）。
+
+### 二、裁定
+
+- **A13 root 所有权回到 Java**：内核不再理解/改写 master root 列；A13 只负责行与键，root 由 `TableRecord` 既有路径持久化。
+- **错误码具体化**：A13 的状态/行/键拒绝不再压进 `-4/-7`；`-4` 仍只表示纯描述符/参数错误。
+- C11 `gn_mem_struct_add_block` 的 12 参签名本批不动（见残余）。
+
+### 三、证据
+
+- 头文件：`ghidra_native_db.h:122-135`（错误码）、`:2836/2847/2876`（三签名）。
+- Java：`NativeA13Write.java:213-217/250-253/326-335/397-399`；`NativeTableStorage.java:133-136/1820-1836`；`Table.java:317-321`。
+- Rust：`addr_map_write.rs`（`RowWriter::put/delete` 改调普通 put/delete）、`file_bytes_row.rs`、`btree/engine.rs`（删除四个函数）、`btree/table.rs`（删 flat 桩）。
+- 测试：`tests/ls4_a13_addr.rs`、`addr_map_write.rs`/`file_bytes_row.rs` 内联测试、`AddressMapA13WriteTest`、`FileBytesA13CreateTest`。
+
+### 四、残余
+
+- **C11 12 参改造暂缓**：审计 #5 的 request/result struct 不在本批；C11 仍 append-only。
+- **Java 侧未本地编译**：本沙箱无 JDK/Gradle，Java 改动以 CI base-tests 18/0/0/0 为证据。
+- A13 W3b 仍未启动、开关默认 `false`（DA207 不变）；A13 仍属部分收口/阻塞。
+- T2 冻结点版本 bump 见 DA209。
+
+## DA209 T2 ABI #2/#4：`gn_mem_sources` 48B struct，版本检查 `minor>=6`（2026-12-18）
+
+### 一、事实
+
+- `gn_mem_bind_sources` 改为单 struct 指针：`ghidra_native_db.h:2523-2533` 定义 `gn_mem_sources`（`size` 偏移 0、总 48 字节、8 字节对齐），`:2535-2536` 为 `(gn_handle, const gn_mem_sources*)`。
+- 字段顺序/偏移：`size` 0、`subs_root` 4、`file_bytes_root` 8、`addr_blob_len` 12、`addr_blob` 16、`space_ids_len` 24、`special_ids_len` 28、`space_ids` 32、`special_ids` 40。
+- 旧 8 参导出**删除**，不保留双版本；Rust `ffi_mem.rs` 与 Java `NativeMemBindings.java:40-51/135-145` 同步改为 struct；`NativeImageSources`/`MemoryMapDBAdapterV3Base` 调用点不变。
+- 版本：`GN_ABI_VERSION` 仍 `0x0001_0006`（`lib.rs:64`）；`NativeMemoryView` 与 `NativeA13Write` 改为 `major==1 && minor>=6`（`NativeMemoryView.java:106-110/817`、`NativeA13Write.java:69/513`）；build-id 仍是混合构建硬守卫。
+- CI：同 DA208 的 run（base-tests `50259124431`、thin-shell `50259124362`；`GN_ABI_VERSION=0x0001_0006`）。
+
+### 二、裁定
+
+- **采用 size-versioned struct**：以后加 source 字段只追加尾部并抬 `size`，不再开 `_v2` 导出或继续加参数。
+- **删除旧签名**：T2 前 ABI 可变，仓库内调用点已全部迁移；不保留 wrapper。
+- **T2 前不按每次改动 bump**：build-id 为兼容主守卫；T2 冻结点升 `0x0001_0007` 并改精确匹配。
+
+### 三、证据
+
+- 头文件：`ghidra_native_db.h:2523-2536`。
+- Java：`NativeMemBindings.java:40-51/135-145`；版本检查 `NativeMemoryView.java:106-110/817`、`NativeA13Write.java:69/513`。
+- Rust：`ffi_mem.rs`（struct 解包、`size>=48` 校验）；`tests/c11_add_block_no_jvm.rs`、`tests/mem_c2h_derived_no_jvm.rs` 已改 struct。
+- CI：base-tests `50259124431`、thin-shell `50259124362`。
+
+### 四、残余
+
+- **T2 冻结点**：`GN_ABI_VERSION` 升 `0x0001_0007`，`EXPECTED_MINOR=7`，`minor >=` 改精确 `minor ==`；冻结点后破坏性/追加 bump minor，行为修复只更新 build-id。
+- **Java 侧未本地编译**：以 CI 为证据。
+- C11 12 参改造仍暂缓（同 DA208）。
+- `gn_mem_sources` 未来字段只能追加；旧内核按 `size` 忽略尾部。
