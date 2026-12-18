@@ -1170,3 +1170,52 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - `GN_ABI_VERSION` 不变 ⇒ 装载层不以此拒配，破坏性由 build-id 守卫兜底；T2 冻结点按 DA209 升 `0x0001_0007`。
 - C11 接口此后按 size-versioned struct 演进（追加尾部 + 抬 `size`），不开 `_v2`、不继续加参数。
 - 本条只落 C11 结构体改造的决策与证据；不改 DA203（A02 登记）、DA208/DA209（T2 ABI）与 DA211（W3b）的既有结论，不动代码、不改证据报告。
+
+## DA213 LS-5c 签名簇收口：M1/M2/M3 关账、A2/B1/C1/D1 接线裁定与五条出口实测（2026-12-19）
+
+### 一、范围与结论
+
+- **子片范围**：`LS-5c`（DA170 发号）= DataType 域签名簇三表——`Function Definitions`（Long key `0x03`）、`Function Parameters`（Long key `0x03`）、`Calling Conventions`（Byte key `0x00`）；设计 `docs/programdb/design/l2-slice-datatype-signature-design.md`，出口判据其 §5 五条。
+- **`M1` 内核骨架（PR #6 合并 `b071a782`）**：三表行编解码下沉内核、独立开关 `ghidra.db.nativeDataTypeSignatureRowCodec.enabled` 默认关；长键两表复用 a/b 形态；`Calling Conventions` 补「定宽键 + 变长记录」分支（`FkMode::FixedVar` → `insert_fixed_var_key`，复用既有 `gn_table_put_fieldkey`，不新增导出）；`ByteField` 的 `KeyOrder 0x00` 改有符号（§7.1.3）。边界：type-6 满叶分裂未实现、变长记录超约 1014 字节内联上限被拒。
+- **`M1c` 构造负载夹具（PR #7 合并 `405eeb23`）**：`SignatureClusterRecordDiffTest` 在 M2 接线之前以夹具级绑定做两腿编码；修复 `nonKeyFieldTypes()` 多切一列导致 `Calling Conventions` 拿到空字段类型 → 内核选 `Fixed{0}` → `-101`（失败跑 `50358191732`，改为直接返回 `Schema.getEncodedFieldTypes()`）；证据 `evidence/ls5c-signature/20261219-m1c`。
+- **`M2` 产品接线（PR #8 合并 `ae92e19d`）**：`CallingConventionDBAdapterV0` 经 `Table.putRecordNativeFieldKey` 写 CC 行，开关关/原生不可用时回退 Java `putRecord`（裁定见 §二）。
+- **`M3` 出口取证（PR #9 合并 `bf5db8a8`，分支 tip `4f68d891`；父 `ae92e19d` + `4f68d891`）**：`SignatureClusterProductWiringDiffTest` 走产品接线双腿，落盘 `.gbf` 供 Java 与 `dbdump` 共读；五条出口实测全绿（§三）；证据 `docs/programdb/evidence/ls5c-signature/20261219-m3/`。
+- **结论**：`LS-5c` 关账。签名开关**仍默认关**，翻默认另立单；`LS-5a`（DT 开关）与 `LS-5b`（叶开关）的翻默认同样仍是独立单，本条不代为完成。
+
+### 二、M2 接线四项裁定（A2/B1/C1/D1）及理由
+
+1. **A2：签名开关不改变长键两表的存储路径。** `Function Definitions` / `Function Parameters` 已由全局 `ghidra.db.nativeTable.*` 开关覆盖，签名开关只做分类；不选 A1（开关关时强制回 Java，与「关闭时行为与现状完全一致」冲突），不选 A3（新增内核 body 编解码会扩 ABI 面）。**措辞校正**：这两表由内核拥有的是**内核行写**（native table put），body 仍由 Java `DBRecordCodec` 编码，不写成「native 编码」。
+2. **B1：`Calling Conventions` 走 `db.Table` 内部写缝。** 新增 `Table.putRecordNativeFieldKey(DBRecord)`（`Ghidra/Framework/DB/src/main/java/db/Table.java:1507`）：内部完成 `DBRecordCodec` 编 body、`NativeFieldKeyTable.put`、root 与 recordCount 回写，全部在 `DBHandle` 锁内；adapter 只做开关判断与 Java 回退（`CallingConventionDBAdapterV0.java:167-173`）；不做整表 `TableStorage` 下沉（B3）。
+3. **C1：只补 recordCount。** 与 Java `putFieldKeyRecord` 等价（插入 +1、替换不变）；`maxKey` **不记**，登记为既有语义差异（Java field-key 路径本身不跟踪 maxKey）。
+4. **D1：活性自证用计数。** CC 计 `NativeFieldKeyTable.puts()`（经 `Table.nativeFieldKeyWriterPutsForTest()`），长键两表计 `NativeTableStorage.rowWrites()`；表述为「内核行写生效」，不声称内核 body 编码。
+
+### 三、M3 证据与五条出口结论
+
+1. **行等价**：构造负载（3 CC + 3 FD + 3 FP，含 `Call Conv ID` 回指与 `Parent ID` 父子）在 Java 腿与内核腿 digest `6fbd7611…a434`，`digest.match=true`；rowCounts `[3,3,3]`；CC id `[2,3,4]`（adapter 自 `FIRST_CALLING_CONVENTION_ID` 顺序分配）；D1 `kernelFieldKeyPuts` Java 0 / 内核 3。
+2. **零行兜底**：三表两语料 `-noanalysis` 均 0 行，故只验空表形状（`version`/`keyType`/`fieldTypes`/`iteratorRows`/`mirrorCount`；`root` 是分配器状态，只记录不比较），**不声称行等价**；行等价由第 1 条构造负载背。
+3. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump --verify` 同值。
+4. **无 JVM 读**：`dbdump --verify` 两腿各 `RESULT: PASS`，三表各 `count=3`，与 Java oracle（`TableRawRowDigest.java` 形状：长键 8 字节大端、短键原字节、body 按列长度前缀）一致。复用既有 `dbdump` 能力，未新增导出、未扩 ABI。
+5. **非退化（native 口径，口径同基线）**：`:DB:test` **630/46/30**（失败集 `new=0 gone=0`：`DBFixedKeyIndexedTableTest` 22 + `DBIndexedTableTest` 22 + `DBFixedKeySparseIndexedTableTest#testFixedKeySparseIndex` 1 + `NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 1）；`:SoftwareModeling:test` **1188/1/3**（唯一失败 `UnionDBTest#testDeleteMany`，`new=0`；仍为 native-only 待复核项，不计新增噪声）。
+
+### 四、偏差与限制（如实登记）
+
+- **落盘形态偏差**：M3 用 `DBHandle.saveAs` 产出真实 `.gbf`（由 Java 与 `dbdump` 共读）代替设计 §7.1.4 原定的 analyzeHeadless 临时工程壳；**已裁定接受**。差别是无工程副本与 headless 调用，但保留「同一份落盘库被两引擎共读」的实质。
+- **夹具钉死**：`Function Definitions` 的 `Source Data Type ID` / `Source Sync Time` / `Last Change Time` 在夹具中钉常量；产品 `DataTypeManagerDB` 路径走 `UniversalIdGenerator.nextID()`（时间基）与 `System.currentTimeMillis()`，跨进程必然不同。钉值只为让跨腿逐字节比较有意义，**不改写路径**。
+- **产品路径写不出 `0xff` 键**：`CallingConventionDBAdapterV0.removeFirstAvailableKey` 只分配到 `Byte.MAX_VALUE`；有符号键序由 M0（读，`ls5c_high:255`）与 M1c（写 + 读）覆盖，M3 不重复插 `0xff` 行。
+- **M1 边界未覆盖**：type-6 满叶分裂未实现；变长记录超过约 1014 字节内联上限被拒；本片三行短名不触发。
+- **`maxKey` 不记**：C1 只补 count；按 Java field-key 路径既有语义（不跟踪 maxKey）保留为登记差异。
+
+### 五、基线重钉
+
+- `:SoftwareModeling:test` native 口径 `takes` 1176 → **1188**：1176（run `50337185678` 基线）+ 7（`DataTypeSignatureNativeRowSwitchTest`，M1/PR #6）+ 1（`SignatureClusterRecordDiffTest`，M1c/PR #7）+ 3（`SignatureClusterNativeRowWiringTest`，M2/PR #8）+ 1（`SignatureClusterProductWiringDiffTest`，M3/PR #9）= 1188；failures 1、skipped 3 与失败集均不变。
+- `:DB:test` `takes` **630 不变**：626（基线）+ 4（`NativeFieldKeyRowWiringTest`，M2/PR #8），已含在 630 内。
+- 口径未变：`cargo build --release` + 模块 `ghidra_native.dll` + `native-mem.init.gradle` + `native-table-module.init.gradle`；换构建/init/run 口径须先重钉。
+- 裸口径不重钉：M3 用例 native 门不过即跳过（SM skipped 3 → 4），裸口径失败集仍为环境缺失，不作基线。
+
+### 六、提交、影响与残余
+
+- 合并链：PR #6 `b071a782`（M1 内核）→ PR #7 `405eeb23`（M1c 夹具）→ PR #8 `ae92e19d`（M2 接线）→ PR #9 `bf5db8a8`（M3 取证，head `4f68d891`）。
+- 对外接口：未新增导出、未改 `GN_ABI_VERSION`、未改 `.gbf` 布局、未改开关默认值（签名开关仍 `false`）。
+- 翻默认（签名开关）另立单，与 `LS-5a` 的 DT 开关、`LS-5b` 的叶开关同；本条不把 a/b 标完成。
+- 证据目录 `docs/programdb/evidence/ls5c-signature/20261219-m3/`（`report.md` / `store-manifest.json` / `source-hashes.json`；`.gbf` 只落 `build/`，不入库）。
+- 本条只落收口台账与裁定/读数引用；不改产品代码、不改 ABI/版本号、不改证据报告数字。
