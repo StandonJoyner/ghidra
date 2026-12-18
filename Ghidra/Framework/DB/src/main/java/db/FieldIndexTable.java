@@ -371,6 +371,7 @@ public class FieldIndexTable extends IndexTable {
 	 * the backing table is reset; a handle whose root no longer matches is
 	 * retired before reuse, never used against a different root.
 	 */
+	@Override
 	void releaseNativeHandles() {
 		closeNativeWriter();
 		closeNativePointQueryTable();
