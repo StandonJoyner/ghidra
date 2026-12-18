@@ -1219,3 +1219,52 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - 翻默认（签名开关）另立单，与 `LS-5a` 的 DT 开关、`LS-5b` 的叶开关同；本条不把 a/b 标完成。
 - 证据目录 `docs/programdb/evidence/ls5c-signature/20261219-m3/`（`report.md` / `store-manifest.json` / `source-hashes.json`；`.gbf` 只落 `build/`，不入库）。
 - 本条只落收口台账与裁定/读数引用；不改产品代码、不改 ABI/版本号、不改证据报告数字。
+
+## DA214 LS-5 余项 R3 解除：二级索引内核句柄跨 undo/redo 失效（native-only）修复与红→绿证明（2026-12-19）
+
+**裁定**：R3 解除。`UnionDBTest#testDeleteMany` 在 native 口径下「undo→redo 后组件清单读空」的根因是**二级索引缓存的 native 句柄在 undo/redo 后仍指向已被释放的表 root**，与页层无关。修复为 `Table` 三条 native-storage reset 路径统一释放索引句柄（4 文件 +142，含 1 个回归用例），PR #10 merge `842752c0`。R4/R5 与各开关翻默认仍未做；本条不改任何开关默认值、不改 ABI、不改 `.gbf` 布局。
+
+### 一、症状与最小复刻
+
+- 现象：native 口径（只开 `ghidra.db.nativeBufferMgr.enabled`）下，`UnionDBTest#testDeleteMany` 在 `endTransaction(true)` → `undo()` → `redo()` → 新事务之后，`getDefinedComponents()` 为空、`toString()` 输出 `Union TestUnion { }`，而 `getLength()==2` 正确；纯 Java 腿全绿。
+- 最小复刻（`UnionDBDeleteProbeTest-strict`，run `50391254791`）：undo 与 redo 之间**不做任何读** → `AFTER_REDO_COMPONENTS=0`；中间读一次 `getDefinedComponents()` → 3；纯 Java 两式皆 3。中间读会先把游离 union 记录标 deleted、之后走内存组件列表返回旧值，属**假通过**，故回归用例按 strict 形态写（`UnionDBIndexHandleUndoRedoTest:85-99`）。
+
+### 二、根因（两层，缺一不成立）
+
+1. 内核层：`reset_tables_on_bmgr`（`native/ghidra-native/src/db/btree/engine.rs:418`）在 undo 释放 root buffer 时把 `engine.root` 置 `-1`（函数注释原文：the table reads empty until the shell re-binds it）；`gn_bmgr_redo`（`native/ghidra-native/src/db/ffi_bmgr.rs:861`）之后也只做同样的重校验，**不恢复 root**。
+2. Java 层：`Table` 的三条 native-storage reset 路径（`Table.java:239` reset / `:260` close / `:423` 失效处置）只把主表 `nativeStorage` 置空重选；二级索引不是 `Table`，`DBHandle.reloadTables()` 的重绑遍历到不了它们。`FieldIndexTable.releaseNativeHandles()`（`FieldIndexTable.java:375`）此前既无 `@Override` 也无任何调用点，其缓存的 writer / point-query 内核句柄继续挂在 root `-1` 上 → `ParentId` 点查询静默返回 0 行。
+- 为什么 `Length` 是对的：`Length` 来自 union 主记录（主表），只有组件列表走 `ParentId` 二级索引。
+
+### 三、诊断链（七轮 CI，逐层排除）
+
+| run | 目的 | 结论 |
+|---|---|---|
+| `50378927687` | R3 复现（同 run 内 Java-only / native 对照） | Java 31/0/0/0 全绿、native 31/1 仅 `testDeleteMany` 红；失败是断言 `Composite mismatch`，组件 dump 为空 |
+| `50380153488` | 开关二分（四份显式 init 脚本） | 只开 `nativeBufferMgr` 即复现；只开 `nativeTable` 时该开关在结构上不生效（`NativeTableStorage.java:516-519` 要求三开关同开），退化为纯 Java 并全绿；managed 非必要 |
+| `50383742263` | Rust 探针 v1（缓存淘汰） | created 变体卡在探针自身的淘汰前置（`target page 6 was not evicted`），H1 未判 |
+| `50384496947` | Rust 探针 v2（强制淘汰） | 4 条全过：强制卸载后 `probe_cache_slot` 的 id/empty/字节与两条读路径（复制、零拷贝 view）均返回提交字节 → **页层证伪** |
+| `50385506726` / `50386874170` / `50388663989` | Java 探针 v1/v3/访问器 | 两腿（只 bmgr / 纯 Java）逐行相同；`getDefinedComponents`/`getComponents`/`toString`/`getComponent(i)` 全部 3 组件 → 访问器层证伪 |
+| `50390037647` | 单方法 vs 整类 | 单方法运行即红（1/1）→ 同 JVM 顺序/共享状态假设排除 |
+| `50391254791` | strict vs 中间读 | 「undo/redo 之间不读就丢」确认，复现姿势最小化到两条方法 |
+
+### 四、修复（4 文件 +142）
+
+- `db/IndexTable.java`：新增包内 `releaseNativeHandles()` 默认 no-op，注释写明「句柄不能比它打开的 root 活得久；仅按 root id 作键不够，因为 undo/redo 可能恢复同一 root id 而异物」。
+- `db/FieldIndexTable.java`：给既有 `releaseNativeHandles()` 补 `@Override`（关闭 native writer / point-query 句柄）。
+- `db/Table.java`：新增私有 `releaseNativeIndexHandles()`，遍历 `secondaryIndexes` 调各索引的释放，并在三条 reset/close/invalidate 路径调用。
+- 新增 `UnionDBIndexHandleUndoRedoTest`（strict：删除组件 → 整事务提交 → undo → **不读** → redo → 新事务 → 断言 Length 2 / 组件 3）。
+
+### 五、红→绿与基线重钉
+
+- 红：只放新测试、不打产品修复（native DLL、只开 `nativeBufferMgr`），run `50394966730` → `{'tests': 1, 'failures': 1, 'errors': 0, 'skipped': 0}`，`java.lang.AssertionError: expected:<3> but was:<0>`，`UnionDBIndexHandleUndoRedoTest.java:97`。
+- 绿（PR #10 三 check）：`thin-shell-gate` success（run `50395023659`）；`mem-regression` success 且 `151/0/0/0`（`classes: 22`）；`Build Ghidra`（`build (ubuntu-latest)`）success；`base-tests` 亦 success。
+- native 全量（run `50395109847`，标准 recipe：`cargo build --release` + 模块 DLL + `native-mem.init.gradle` + `native-table-module.init.gradle`）：`:DB:test` **630/46/30**（`classes=52`，46 条与 `failures-r2-final.txt` 逐条一致，`new=0 gone=0`）；`:SoftwareModeling:test` **1189/0/3**（`classes=133`，`new=0`，`gone=1`＝`UnionDBTest#testDeleteMany` 转绿）；`SignatureClusterProductWiringDiffTest` 1/0/0/0、`UnionDBIndexHandleUndoRedoTest` 1/0/0/0。
+- 与 DA213 预钉的 `1189/1/3` 差 1 条即上述 `gone`：2026-12-19 用户裁决「认可 gone=1（SM 1189/0/3 正确，`testDeleteMany` 被修好）」。
+- 基线重钉：`:SoftwareModeling:test` native 口径 **1188/1/3 → 1189/0/3**（+1 用例、1 条失败转绿）；`:DB:test` **630/46/30 不变**；口径与 DA213 相同，换口径须先重钉。
+
+### 六、提交、影响与残余
+
+- 合并：PR #10（head `43a0bf7a`）merge commit `842752c0`，父 `96b58d72` + `43a0bf7a`。
+- 对外接口：未新增导出、未改 `GN_ABI_VERSION`、未改 `.gbf` 布局、未改开关默认值（`ghidra.db.nativeBufferMgr.enabled` 仍默认关）。
+- 副作用面：`releaseNativeHandles()` 由「无调用者」变为三条 reset 路径调用，其余索引实现走基类 no-op；未改 `NativeIndexFieldIterator` 的取值流。
+- 残余：**R4/R5 未启动**；`nativeBufferMgr`、LS-5a DT、LS-5b 叶、LS-5c 签名、A13、`nativeL2IndexRow` 的翻默认仍各自独立单，本条不动。
