@@ -138,3 +138,14 @@
 - Owner/Reason：owner=`LS-4 A13 W2`（Rust 写入工程师）；reason=W2 的 `NativeA13Write.isRequested()` 是同包内新增的写路径开关守卫，终态随 A13 W2 写路径内核化/开关退役删除；无 public/protected 新增、不进 manifest/ABI、不改 `.gbf`。
 - 条目形状：基线机器键只有 `file|owner|rule`，`role` 只出现在扫描报告里，**不写入条目**；条目字段为 `file/owner/rule/count/terminal/releaseCondition`，`terminal`/`releaseCondition` 是自由文本债务说明，脚本只按键与计数做棘轮。
 - 复跑：`pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json`。
+
+## 2026-12-18 T2 ABI 清理（DA208/DA209）
+
+- 基线：集成分支 `6c9887ba`；master `f70fbda7`。
+- #1 A13 `out_root`：`gn_addr_map_put_entries`/`gn_addr_map_append_entry`/`gn_fb_append_row` 末尾加 `int64_t *out_root`（`ghidra_native_db.h:2836/2847/2876`）；删除 `put_body_persisting_root`、`delete_key_persisting_root`、`persist_master_root`、`patch_root`（f70 坐标 `engine.rs:1037/2676/3369/3457`，集成树已无命中）；Java 在 `check` 前 `adoptRoot`（`NativeA13Write.java:397-399`）经 `Table.updateRootBufferIdFromNative`（`Table.java:317-321`）写回。
+- #3 错误码：新增 `-12 GN_E_DUPLICATE_KEY`、`-13 GN_E_NOT_EMPTY`、`-14 GN_E_ROW_INVALID`、`-15 GN_E_INVALID_KEY`（`ghidra_native_db.h:122-135`）；Java 映射见 `NativeA13Write.java:76-79/411-416`、`NativeTableStorage.java:133-136/1820-1836`。
+- #2 `gn_mem_sources`：48 字节 size-versioned struct（`size` 0、`subs_root` 4、`file_bytes_root` 8、`addr_blob_len` 12、`addr_blob` 16、`space_ids_len` 24、`special_ids_len` 28、`space_ids` 32、`special_ids` 40；`ghidra_native_db.h:2523-2533`）；导出改为 `(gn_handle, const gn_mem_sources*)`（`:2535-2536`）；旧 8 参删除；Java `NativeMemBindings.java:40-51/135-145`。
+- #4 版本：`GN_ABI_VERSION` 仍 `0x0001_0006`（`lib.rs:64`）；`NativeMemoryView`/`NativeA13Write` 使用 `major==1 && minor>=6`（`NativeMemoryView.java:106-110/817`、`NativeA13Write.java:69/513`）；build-id 仍是混合构建硬守卫；T2 冻结点升 `0x0001_0007` 并改精确匹配。
+- 新读数（集成 SHA `6c9887ba`）：base-tests `18/0/0/0`、3 类（run `50259124431`）；thin-shell-gate `cargo test 662 passed / 0 failed`、Ratchet `new=0 grown=0 stale=0 unexempted=928 baseline=573`、ScopeA/Generated/R8 全过（run `50259124362`）；mem-regression `151/0/0/0`、22 类（同 run）。
+- 未跑/未验证：本沙箱无 JDK/Gradle，Java 侧未本地编译；C11 12 参 request/result struct 改造暂缓；A13 W3b 未启动、开关默认 `false`（DA207 不变）。
+- 证据：`decision-log-da153-slices.md` DA208/DA209；`docs/programdb/evidence/t2-abi/**`（本次未生成独立目录时，以本段 + CI run 为准）。
