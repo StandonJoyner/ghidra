@@ -94,7 +94,7 @@ result `gn_mem_add_block_res`：16 字节 / align 8
 | `cargo check --all-targets --offline` | exit 0，`Finished dev profile`（仅仓库既有 warning） |
 | `cargo test --offline --test c11_add_block_no_jvm` | **失败于链接**：`error: linker \`cc\` not found`（沙箱无链接器，测试未运行） |
 | `which cc gcc ld` | 均无输出（不存在） |
-| `which java javac` | 均无输出（无 JDK） |
+| `which java javac` | 均无输出（无 JDK；§8 修复时临时下载 JDK 25 仅做独立 VarHandle 探针） |
 | `which pwsh gradle` | 均无输出（无 pwsh/Gradle） |
 
 **未跑/未验证**：
@@ -122,3 +122,24 @@ result `gn_mem_add_block_res`：16 字节 / align 8
 - A13 / `NativeA13Write` / W3b 未触碰。
 - `putBlockRow`/`putSubRow` 的既有裸偏移未重写。
 - 未 push、未建远程分支、未改全局 git 配置。
+
+## 8. PR #5 `mem-regression` 回归修复（2026-12-18）
+
+现象：CI `mem-regression` 151 例中 17 例失败，全部 `java.lang.invoke.WrongMethodTypeException`；基线 `24efd3ac` 为 151/0/0/0。
+
+根因（文件 + 行号）：
+
+- `Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java` 的 `addBlockNative` 中，req/res 的 15 个 `VarHandle.set/get` 调用只传了 `(segment, value)`。
+- JDK 24+ 起，`MemoryLayout` 派生的 VarHandle 访问模式类型带一个前导 `long` 偏移坐标：`(MemorySegment, long, carrier)`（`get` 为 `(MemorySegment, long)carrier`）。实测 JDK 25.0.5.1+2：
+  `ADD_BLOCK_REQ_SIZE.accessModeType(SET) = (MemorySegment,long,int)void`。
+- 因此 `vh.set(req, value)` 与 `(MemorySegment,int)void` 不匹配，运行时抛 `WrongMethodTypeException`。该异常不是 `IllegalStateException`，不会被 `addBlockNative` 的兜底 catch 吞掉，直接冒泡到测试的建块步骤。仓库内既有正确用法可对照：`ghidra/pty/unix/UnixErr.java:51` 与 `ghidra/pty/windows/Win32Err.java:69` 都是 `ERRNO.get(cs, 0)`，带前导 `0` 偏移坐标。
+- 影响面：所有走 `MemoryMapDBAdapterV3Base.createBlockRowsThroughKernel` → `addBlockNative` 的建块路径（`createInitializedBlock`/`createUninitializedBlock`/mapped 建块等）。17 个失败用例正是这些在 `open()`/测试体内建块的用例；不建块的 134 例不受影响。
+
+修复：所有 req/res VarHandle 访问改为 `set(segment, 0L, value)` / `get(segment, 0L)`（结构体基址 0），并在调用处加注释说明该坐标。未改布局、签名、Rust 侧或 ABI。
+
+验证（可复现的最小探针，JDK 25.0.5.1+2，目录 `/tmp/vh`）：
+
+- 复刻 88/16 布局 + 全部 15 个 VarHandle，旧调用形式复现
+  `WrongMethodTypeException: cannot convert MethodHandle(VarHandle,MemorySegment,long,int)void to (VarHandle,MemorySegment,int)void`。
+- 加 `0L` 后：13 个 req set、res size set、2 个 res get 全部通过；`block_id@4`、`sub_count@8` 与 VarHandle 读值一致。
+- 该探针只验证 FFM 布局/VarHandle 语义；完整 Gradle 测试套件仍未在本地运行（见 §5）。

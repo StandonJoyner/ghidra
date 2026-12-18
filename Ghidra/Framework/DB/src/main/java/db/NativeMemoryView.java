@@ -3154,28 +3154,31 @@ public final class NativeMemoryView {
 				MemorySegment keyOut = subCount == 0 ? MemorySegment.NULL
 						: arena.allocate((long) subCount * Long.BYTES, Long.BYTES);
 				MemorySegment req = arena.allocate(ADD_BLOCK_REQ_LAYOUT);
-				ADD_BLOCK_REQ_SIZE.set(req, ADD_BLOCK_REQ_BYTES);
-				ADD_BLOCK_REQ_SUB_COUNT.set(req, subCount);
-				ADD_BLOCK_REQ_BLOCKS_TABLE.set(req, blocksTable);
-				ADD_BLOCK_REQ_SUBS_TABLE.set(req, subsTable);
-				ADD_BLOCK_REQ_ADDR_MAP_TABLE.set(req, addrMapTable);
-				ADD_BLOCK_REQ_ADDR_MAP.set(req, addrMap);
-				ADD_BLOCK_REQ_ROW.set(req, row);
-				ADD_BLOCK_REQ_SUBS.set(req, subRows);
-				ADD_BLOCK_REQ_BLOCK_KEY.set(req, 0L);
-				ADD_BLOCK_REQ_SUB_KEYS.set(req, MemorySegment.NULL);
-				ADD_BLOCK_REQ_SUB_KEYS_OUT.set(req, keyOut);
-				ADD_BLOCK_REQ_SUB_KEYS_CAPACITY.set(req, subCount);
-				ADD_BLOCK_REQ_RESERVED.set(req, 0);
+				// A layout-derived VarHandle takes a leading long offset coordinate
+				// (JDK 24+ access mode type: (MemorySegment, long, carrier)); the
+				// struct base is 0, so every access passes 0L.
+				ADD_BLOCK_REQ_SIZE.set(req, 0L, ADD_BLOCK_REQ_BYTES);
+				ADD_BLOCK_REQ_SUB_COUNT.set(req, 0L, subCount);
+				ADD_BLOCK_REQ_BLOCKS_TABLE.set(req, 0L, blocksTable);
+				ADD_BLOCK_REQ_SUBS_TABLE.set(req, 0L, subsTable);
+				ADD_BLOCK_REQ_ADDR_MAP_TABLE.set(req, 0L, addrMapTable);
+				ADD_BLOCK_REQ_ADDR_MAP.set(req, 0L, addrMap);
+				ADD_BLOCK_REQ_ROW.set(req, 0L, row);
+				ADD_BLOCK_REQ_SUBS.set(req, 0L, subRows);
+				ADD_BLOCK_REQ_BLOCK_KEY.set(req, 0L, 0L);
+				ADD_BLOCK_REQ_SUB_KEYS.set(req, 0L, MemorySegment.NULL);
+				ADD_BLOCK_REQ_SUB_KEYS_OUT.set(req, 0L, keyOut);
+				ADD_BLOCK_REQ_SUB_KEYS_CAPACITY.set(req, 0L, subCount);
+				ADD_BLOCK_REQ_RESERVED.set(req, 0L, 0);
 				MemorySegment res = arena.allocate(ADD_BLOCK_RES_LAYOUT);
-				ADD_BLOCK_RES_SIZE.set(res, ADD_BLOCK_RES_BYTES);
+				ADD_BLOCK_RES_SIZE.set(res, 0L, ADD_BLOCK_RES_BYTES);
 				int status = callStructAddBlock(manager, req, res);
 				if (status != GN_OK) {
 					failFromKernel(status);
 					return new AddBlock(status, -1, new long[0]);
 				}
-				int blockId = (int) ADD_BLOCK_RES_BLOCK_ID.get(res);
-				int written = (int) ADD_BLOCK_RES_SUB_COUNT.get(res);
+				int blockId = (int) ADD_BLOCK_RES_BLOCK_ID.get(res, 0L);
+				int written = (int) ADD_BLOCK_RES_SUB_COUNT.get(res, 0L);
 				long[] keys = new long[written];
 				for (int i = 0; i < keys.length; i++) {
 					keys[i] = keyOut.get(ValueLayout.JAVA_LONG_UNALIGNED, (long) i * Long.BYTES);
