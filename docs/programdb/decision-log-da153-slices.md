@@ -901,3 +901,28 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - **重建分支**：`ls2/closeout-r2`（从 `827c7dcc` 建，不覆盖远端 `trae/…`，未 force）。重建提交：DA203/DA204 台账、`recordCount` 采纳 + 镜像夹 0 + 7 例、C11 建块行写切内核、E0 drain 空 poll 修复 + 生产形状 5/5 回归 + drain 上限、门禁与证据。
 - **历史形状损失**：快照 `827c7dcc` 本身是 squash root，且**已包含** W2 的 `FieldkeyTxn::abort` 修复与 0x35 键序代码（`engine.rs:1168-1193`、`tests/binary_indexed_key_ffi.rs`）。因此“把 W2 拆成 abort 独立提交 + 键序提交”在不制造回退-重放假提交、或不重写已发布 ref 的前提下**无法重建**；按“不硬凑”原则不做人工回退提交。语义与用例在快照中保留，此处登记为**历史形状损失**。
 - **影响**：重建版本与原版本不保证逐字节一致；语义、断言与门禁口径保持一致（重建后四元组见 §二）。
+
+---
+
+## 复核更正（2026-12-18，master `726bea6a`）
+
+本节只更正 `DA204` / `DA205` 的**证据状态**，不改写原裁决原文；原条目数字与结论保留原样。**本更正只影响证据状态，不改 `LS-2` 的范围裁决**。
+
+### 一、DA204 证据复核
+
+- **成立**：三处缺陷的代码位置与原文一致（`code/StringDiffUtils.java:174-179` 的 `start = line.start;`、`code/CommentHistoryAdapterV0.java:95-97` 的主键区间删除、`:86` 的 `AddressKeyRecordIterator` 遍历行号主键表）。
+- **不成立（用例载体）**：`CommentHistoryAdapterTest` 在 master 不存在；`StringDiffTest` 存在（15 个 `@Test`，方法名全部为 `testGetDiffLines_*` / `testGetLineDiffs_*` / `testReplace` / `testTheBiggness_NoOptimization`），但没有 `testRoundTrip_MultiLineReorder`、`testRoundTrip_CrlfToLf` 这两个方法，也没有 `@Ignore`。原文「`StringDiffTest`（2 个 `@Ignore`）、`CommentHistoryAdapterTest`（2 个 `@Ignore` + 7 个 `Assume`）」在 master 无法对应。
+- **不成立（读数）**：`ghidra/program/database/code` 测试目录 `@Ignore` 计数为 **0**（`Ghidra/Framework/DB/src/test/java/db/code` 目录不存在），故 `70/0/0/18` 的 18 skip 缺少载体；该读数也未留 JUnit XML / 时间戳，**无法复现**。
+- **结论**：缺陷登记本身维持原样，但三条**解除条件不成立**（对应测试不存在或未跳过），故 DA204 **不能作为已闭环依据**；解除前须先补回可复现的用例载体。
+
+### 二、DA205 证据复核
+
+- **成立**：`evidence/rust-core/m5/db-full/failures-r2-final.txt` 与 `failures-baseline-827c7dcc.txt` 逐行 diff 为空（各 46 行），名单级一致成立。
+- **不成立（证据等级）**：两文件只有失败名单，没有原始 JUnit XML、运行时间戳与失败消息；也未逐条归因。故只能称「**名单级一致**」，不能据此称失败集合逐例同因、更不等于「0 新增失败」已被独立复核。
+- **待裁决**：`NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths`（`Ghidra/Framework/DB/src/test/java/db/NativeCodeRowCodecTest.java:166`）属 code 表范围，而 DA205 §三 自己写的条件句是「若最终判为 `LS-2` 范围，需回滚本收口结论」；该条件**未解除**，因此「不阻塞 `LS-2`」对条目不成立，标记**待裁决**。
+- **DA201 归因需重做**：DA201 把 `DBIndexedTableTest` 22/24 的根因记为「`key_shape` 不支持 Binary indexed key `0x35`（`-4`）」；而 master 的 `native/ghidra-native/src/db/btree/fieldkey.rs` 恰恰**支持** `0x35`——`key_shape()` 在 `:96-127` 对 `indexed == BINARY` 返回 `KeyShape::Var { pk_len: Some(primary_length) }`，单测 `:314` 断言 `key_shape(0x35) == Ok(KeyShape::Var { pk_len: Some(8) })`。结论与旧归因相反，需重跑带失败消息的用例重新定性，不能沿用 DA201 的旧归因。
+
+### 三、影响面
+
+- 受影响项：DA204 的解除条件、DA205 的证据等级与「不阻塞」适用性、DA201 的 `0x35` 根因表述。
+- 不受影响项：`DA203` 与 `DA205` 除上述条目外的其余裁决、`LS-2` 五表范围收口结论、重建事实（§四）与门禁读数。

@@ -110,7 +110,7 @@ jobs:
           fi
           echo "R8 PASS: no public oracle hook in product source"
 
-  # M5/C9: the LS-1 memory regression set. 21 classes / 147 tests with the native kernel active,
+  # M5/C9: the LS-1 memory regression set. 22 classes / 151 tests with the native kernel active,
   # one JVM per class (gradle/javaTestProject.gradle sets forkEvery = 1). The count assertion
   # keeps a missing native library from turning class-level assumptions into a vacuous green.
   mem-regression:
@@ -152,14 +152,14 @@ jobs:
       # native-table-module.init.gradle turns ghidra.db.nativeTable.enabled on over the same
       # module copy. Without the table engine the split/join/delete structure operations fail with
       # "native structure runtime is not available (table projection missing)".
-      - name: Java mem regression (21 classes)
+      - name: Java mem regression (22 classes)
         run: >-
           ./gradlew :SoftwareModeling:test
           -I docs/programdb/tools/native-mem.init.gradle
           -I docs/programdb/tools/native-table-module.init.gradle
           --tests 'ghidra.program.database.mem.*'
 
-      - name: Assert 147 tests with zero failures, errors and skips
+      - name: Assert 151 tests with zero failures, errors and skips
         shell: bash
         run: |
           set -euo pipefail
@@ -177,6 +177,6 @@ jobs:
               for key in totals:
                   totals[key] += int(root.get(key, 0))
           print('mem-regression totals:', totals, 'classes:', len(files))
-          if totals != {'tests': 147, 'failures': 0, 'errors': 0, 'skipped': 0}:
-              sys.exit('expected 147/0/0/0, got %r' % (totals,))
+          if totals != {'tests': 151, 'failures': 0, 'errors': 0, 'skipped': 0}:
+              sys.exit('expected 151/0/0/0, got %r' % (totals,))
           PY

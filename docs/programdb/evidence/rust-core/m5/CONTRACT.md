@@ -32,6 +32,8 @@
 
 基线元数据：`schema=t1-thin-shell-baseline/1`、`unit=LS-1 C9/M5`、`entryCount=561`、`note` 记录 owner 与增量原因；旧条目的 `terminal`/`releaseCondition` 按 `file|owner|rule` 保留。
 
+> **已被 2026-12-18 段取代**：本节 `561` 系 2026-12-17 读数，仅作历史对照保留；现行读数见文末「2026-12-18 收口重建（沙箱回滚后）门禁读数」。
+
 ## 3. 合成红绿用例（临时 `-Root` 沙盘，未触碰产品树）
 
 沙盘 `/tmp/m5-synth` 用文件级符号链接复刻扫描集合；基线用绝对路径传入。
@@ -63,6 +65,8 @@
 ## 6. Java mem 回归
 
 21 类 / 147 tests / 0 failures / 0 errors / 0 skipped（2026-12-17 M4 收口同一产品字节码，每类独立 JVM；M5 未改产品代码，故未重复跑）。CI 侧新增同集合作业与计数断言。
+
+> **已被 2026-12-18 段取代**：本节读数（含 §5 步骤描述里的 `tests=147` 断言）系 2026-12-17 读数，仅作历史对照保留；现行读数为 **22 类 / 151 / 0 / 0 / 0**（见文末「2026-12-18 收口重建」段与 `.github/workflows/thin-shell-gate.yml`）。
 
 ## 7. 残余
 
@@ -103,6 +107,8 @@
 | Ratchet（回归） | `-Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json` | exit 0：`new=0 grown=0 stale=0 unexempted=911 baseline=561 scopeA=0` |
 
 基线变更：**无**。生成物本就不在产品扫描集合（`mem/**/*.java` + 3 个 DB 桥类 + `db.Table`）内，故 `thin-shell-baseline.json` 的 561 条中 0 条来自生成物；本次只是把「排除」从隐含改为显式（前缀过滤 + 独立模式），未重生成基线，`entryCount` 保持 561。
+
+> **已被 2026-12-18 段取代**：本节 `561` 与上面实跑表的 `baseline=561` 系 2026-12-17 读数，仅作历史对照保留；现行 Ratchet 读数为 `new=0 grown=0 stale=0 unexempted=927 baseline=572`（见文末「2026-12-18 收口重建」段）。
 
 
 ## 2026-12-18 收口重建（沙箱回滚后）门禁读数
