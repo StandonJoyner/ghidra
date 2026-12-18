@@ -13,6 +13,13 @@
 //! * rollback: a failed batch deletes the rows it wrote in reverse, so the
 //!   upgrade path never leaves a half table.
 //!
+//! Root persistence (A12/A03): this writer bypasses `Table.putRecord`, so no
+//! Java caller consumes `gn_table_put`'s `out_root`. The writes therefore go
+//! through [`table::put_body_persisting_root`] / [`table::delete_key_persisting_root`],
+//! which rewrite the bound master record's root column in the same transaction;
+//! otherwise undo would reset the engine root to `-1` and redo/reopen could not
+//! find the tree.
+//!
 //! What stays in Java: the `Deleted_<name>[_<segment>]` naming rule, the
 //! `segment != 0` suffix and `deleted -> segment = 0` normalisation, the
 //! `Address` construction, the base-address array bookkeeping and every
@@ -32,9 +39,8 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 
-use super::ffi_table::{
-    gn_table_delete, gn_table_get_shape, gn_table_has, gn_table_put, GnTableShape,
-};
+use super::ffi_table::{gn_table_get_shape, gn_table_has, GnTableShape};
+use super::table;
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 /// `AddressMapDBAdapterV1.setEntries` refuses a non-empty table with
@@ -116,30 +122,19 @@ impl RowTable for HandleTable {
     }
 
     fn put(&self, key: i64, body: &[u8]) -> Result<bool, i32> {
-        let mut root = -1i32;
-        let mut inserted = 0u8;
-        let rc = gn_table_put(
-            self.0,
-            key,
-            body.as_ptr(),
-            body.len() as i32,
-            &mut root,
-            &mut inserted,
-        );
-        if rc != GN_OK {
-            return Err(rc);
-        }
-        Ok(inserted != 0)
+        // `gn_table_put` reports `out_root` for its Java caller to write into
+        // the master record. This writer has no such caller (A13), so use the
+        // kernel-side put that persists the root itself (A03 pattern); otherwise
+        // undo frees the leaf and redo/reopen cannot find the tree.
+        let (_root, inserted) = table::put_body_persisting_root(self.0, key, body)?;
+        Ok(inserted)
     }
 
     fn delete(&self, key: i64) -> Result<(), i32> {
-        let mut root = -1i32;
-        let mut deleted = 0u8;
-        let rc = gn_table_delete(self.0, key, &mut root, &mut deleted);
-        if rc != GN_OK {
-            return Err(rc);
-        }
-        if deleted == 0 {
+        // Rollback deletes must persist their root too (`-1` when the last row
+        // goes away), for the same undo/redo reason as `put`.
+        let (_root, deleted) = table::delete_key_persisting_root(self.0, key)?;
+        if !deleted {
             return Err(GN_E_INTERNAL);
         }
         Ok(())

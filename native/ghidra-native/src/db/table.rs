@@ -573,6 +573,16 @@ mod memory {
         put_body_observed(table, key, body, &mut |_| Ok(()))
     }
 
+    /// A13 root persistence is a persistent-engine concern (bound master
+    /// record). The flat engine has no master, so this is the ordinary put.
+    pub(crate) fn put_body_persisting_root(
+        table: u64,
+        key: i64,
+        body: &[u8],
+    ) -> Result<(i32, bool), i32> {
+        put_body(table, key, body)
+    }
+
     /// Flat-engine stub (DA132): field-key tables exist only on the
     /// persistent engine; the memory engine is long-key only.
     pub(crate) fn put_fieldkey_body(
@@ -732,6 +742,12 @@ mod memory {
             refresh_root_snapshot(data);
             Ok((root_of(data), deleted))
         })
+    }
+
+    /// Flat-engine counterpart of the persistent root-persisting delete: there
+    /// is no master record, so the ordinary delete is already complete.
+    pub(crate) fn delete_key_persisting_root(table: u64, key: i64) -> Result<(i32, bool), i32> {
+        delete_key(table, key)
     }
 
     pub(crate) fn open_cursor(table: u64, bounds: Bounds) -> Result<u64, i32> {

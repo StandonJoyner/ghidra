@@ -1022,6 +1022,47 @@ pub(crate) fn put_body(table: u64, key: i64, body: &[u8]) -> Result<(i32, bool),
     put_body_observed(table, key, body, &mut |_| Ok(()))
 }
 
+/// Put for a kernel-only row writer that has no `out_root` consumer (A13's
+/// address-map rows): persist the root this write produced into the bound
+/// master record, in the same transaction as the put.
+///
+/// `gn_table_put` leaves that rewrite to its Java caller
+/// (`db/Table.java:1502-1505`), but a call that bypasses `Table.putRecord` never
+/// gets the root back. Without this, undo resets the engine root to `-1` (the
+/// leaf was freed) and redo/reopen starts from the stale master root — the A03
+/// failure mode. This is the caller-key twin of
+/// [`put_body_with_allocated_key`], which does the same for A13's File Bytes
+/// creates.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn put_body_persisting_root(
+    table: u64,
+    key: i64,
+    body: &[u8],
+) -> Result<(i32, bool), i32> {
+    with_engine_mut(table, |engine| {
+        // G6 (A13): same production point as `put_body_observed`.
+        let table_num = table_number(engine);
+        let bm = Arc::clone(&engine.bm);
+        crate::db::events::emit(
+            &bm,
+            crate::db::events::GN_EV_PUT,
+            table_num,
+            key,
+            body.len() as i32,
+        );
+        let old_root = engine.root;
+        let (root, inserted) = put_body_observed_in(engine, key, body, &mut |_| Ok(()))?;
+        // G1: a successful put raises the high-water mark.
+        note_key_used(engine, key)?;
+        if root != old_root {
+            if let Some((master_root, table_num)) = engine.master {
+                persist_master_root(engine, master_root, table_num, root)?;
+            }
+        }
+        Ok((root, inserted))
+    })
+}
+
 /// Put with an observer invoked inside the located leaf, before the record is
 /// replaced or inserted. `Some(body)` is the record being replaced; `None` is an
 /// insert. This replaces a second Java-initiated descent that fetched the old
@@ -2624,6 +2665,25 @@ fn balance_child(
 
 pub(crate) fn delete_key(table: u64, key: i64) -> Result<(i32, bool), i32> {
     with_engine_mut(table, |engine| delete_key_in(engine, key))
+}
+
+/// Delete for a kernel-only row writer that has no `out_root` consumer (A13's
+/// address-map rollback): persist the root the delete produced, including `-1`
+/// when the last row is removed, exactly as Java does at
+/// `db/Table.java:1642-1652`. Without it an undo/redo after a rolled-back batch
+/// leaves the master naming a freed root.
+#[cfg_attr(any(test, feature = "test-table-engine"), allow(dead_code))]
+pub(crate) fn delete_key_persisting_root(table: u64, key: i64) -> Result<(i32, bool), i32> {
+    with_engine_mut(table, |engine| {
+        let old_root = engine.root;
+        let (root, deleted) = delete_key_in(engine, key)?;
+        if root != old_root {
+            if let Some((master_root, table_num)) = engine.master {
+                persist_master_root(engine, master_root, table_num, root)?;
+            }
+        }
+        Ok((root, deleted))
+    })
 }
 
 fn delete_key_in(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
