@@ -238,7 +238,16 @@ final class NativeFieldKeyTable implements AutoCloseable {
 			Loader loader = load();
 			if (loader != null && table != 0) {
 				try {
-					loader.closeH.invokeExact(table);
+					// gn_table_close returns int32_t (ghidra_native_db.h:951).
+					// Capturing the result is required: invoking the (long)int
+					// handle in statement position instantiates a (long)void
+					// call site and throws WrongMethodTypeException before the
+					// native close runs.
+					int rc = (int) loader.closeH.invokeExact(table);
+					if (rc != GN_OK) {
+						Msg.debug(NativeFieldKeyTable.class,
+							"gn_table_close (field-key) refused: " + loader.message(rc));
+					}
 				}
 				catch (Throwable t) {
 					Msg.debug(NativeFieldKeyTable.class,
@@ -331,6 +340,7 @@ final class NativeFieldKeyTable implements AutoCloseable {
 				FunctionDescriptor.of(ptr));
 			this.openH = NativeDll.bind(symbols, "gn_table_open",
 				FunctionDescriptor.of(i32, i64, i32, u8, i32, ptr, i32, ptr));
+			// int32_t gn_table_close(gn_handle); never bind or call as void.
 			this.closeH = NativeDll.bind(symbols, "gn_table_close",
 				FunctionDescriptor.of(i32, i64));
 			this.putFieldkeyH = NativeDll.bind(symbols, "gn_table_put_fieldkey",
