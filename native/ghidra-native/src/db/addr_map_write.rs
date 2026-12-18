@@ -747,7 +747,15 @@ mod tests {
             row(b"ov", 0, false),
             row(b"gone", 0, true),
         ];
-        assert_eq!(put_batch(&table, &rows), (Err(GN_E_INTERNAL), -1));
+        // The rollback deletes key 1 (rows still hold key 0, so the engine
+        // reports MOCK_ROOT) and then fails on key 0: the table really is left
+        // with row 0, so the last known root - not -1 - describes it. -1 would
+        // claim an empty tree while a stray row remains.
+        assert_eq!(
+            put_batch(&table, &rows),
+            (Err(GN_E_INTERNAL), MOCK_ROOT),
+            "a failed rollback reports the last root the engine gave"
+        );
         assert_eq!(table.delete_order(), vec![1, 0]);
     }
 
