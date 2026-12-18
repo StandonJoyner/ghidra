@@ -189,6 +189,7 @@
 | DA204 | LS-2b 三缺陷登记：`createDelete` 起点、历史删除键型、历史全量键型存疑（2026-12-18，重建版） | [decision-log-da153-slices](decision-log-da153-slices.md) | 只登记不修；W3 `70/0/0/18` 的 18 skip＝沙箱无 native runtime，非失败 |
 | DA205 | LS-2 code 表范围收口；46 条既有 `:DB:test` 失败登记为残项；沙箱回滚与重建留痕（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 与 `827c7dcc` 逐行一致、0 新增；归属表引擎/DBK；W2 拆分属历史形状损失；重建分支 `ls2/closeout-r2` |
 | DA206 | LS-2 收口状态改为带条件：`NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 归 LS-2 范围（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 基线/收口两份名单均在列、0 新增；DA205「46 条均不阻塞」对该条回滚；解除=该用例转绿或经用户确认降级，否则排 `LS-2b`/后续 lane |
+| DA207 | LS-4 A13 写侧收口：W1/W2 合入 master、W3b 未下沉（删除不释放）（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | PR #1 merge `0f300c92`（父 `52d63c3f`/`05500852`）；CI #13/#14 绿、Ratchet baseline 573；ABI `0x0001_0006` 不变；W3a 判不释放、删除仍 Java；A13 部分收口/阻塞 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

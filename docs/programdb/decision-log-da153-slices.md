@@ -950,3 +950,39 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 
 - 该用例**转绿**；或明确**降级**并给出理由且**经用户确认**。
 - 在上述任一条件达成前，该条目排入 `LS-2b` / 后续 lane 处理，不计入已交付。
+
+---
+
+## DA207 LS-4 A13 写侧收口：W1/W2 合入 master，W3b 未下沉（2026-12-18）
+
+### 一、事实
+
+- PR #1 以 merge commit `0f300c92` 合入 master；父提交为 `52d63c3f`（master）与 `05500852`（`ls4/a13-integration` tip）；分支保留在 `05500852`。
+- A13 提交链：`1846336b`（W1 `ADDRESS MAP` V1 行写）、`f85aa290`（W2 FileBytes 创建测试/接线）、`26e2b546`（fmt 排序）、`66672632`（W2 测试/实现修复）、`05500852`（Scope-B 基线刷新）；W1/W2 的合并提交为 `94a3cb6e`/`3b87383e`。
+- ABI：`GN_ABI_VERSION` 仍为 `0x0001_0006`；新增导出按 append-only 追加：`gn_addr_map_put_entries`、`gn_addr_map_append_entry`、`gn_fb_append_row`，不改既有 struct/导出/错误码。
+- 开关：`ghidra.db.nativeA13Write.enabled`，默认 `false`；开关关时走 Java 行写，开关开但 DLL/build-id/ABI/符号不可用时抛 `UnsupportedOperationException`，不静默回退。
+- CI（PR 与 master 各一轮）：
+  - PR run `50234436947`（thin-shell-gate #13）：success；`proxygen --check` drift=0、ScopeA 0、生成物零容忍 PASS、Ratchet `new=0 grown=0 stale=0 unexempted=928 baseline=573`、R8 PASS；`cargo test --offline --lib` 662 passed / 0 failed。
+  - master run `50235686940`（thin-shell-gate #14）：success；Ratchet 同上；`mem-regression` 151/0/0/0。
+  - `Build Ghidra` #48/#49 仍失败在既有 `:DB:ip`（`SymbolRowDump.java` / `IndexStreamTiming.java` 缺 IP 头），与 A13 无关。
+- W3a：`FileBytesAdapterV0.deleteFileBytes`（merge 树 `:163-171`）只做 `table.deleteRecord` / `invalidate`，不调用 `DBBuffer.delete()` / `BufferMgr.releaseBuffer()`；删除后 original/layered 两条链缓冲不回收，W3b 因此未启动，删除路径仍走 Java。
+
+### 二、裁定
+
+- A13 的 **W1/W2 已合入 master `0f300c92`**；写侧行创建/键分配/列编码校验已下沉。
+- A13 **W3b 未下沉**（删除不释放），删除路径继续 Java；**A13 仍属部分收口/阻塞，不宣称完成**。
+- 开关默认 `false`，产品写路径在默认配置下仍走 Java；A13 写侧下沉尚未成为默认产品路径。
+- 本条为追加收口记录，不改 `DA179` / `DA203` 原文；ABI 维持 `0x0001_0006`，不 bump。
+
+### 三、证据
+
+- 收口证据：`docs/programdb/evidence/ls4-a13/20261218-closeout/report.md`（commit / run id / 读数）。
+- 门禁基线：`docs/programdb/tools/thin-shell-baseline.json` `entryCount=573`；`FileBytesAdapterV0.java|createFileBytes|R1` 由 `05500852` 入账。
+- W3a：`FileBytesAdapterV0.java:163-171`（merge 树）只删行；`DBBuffer.delete()` 是释放 API 但该路径未调用。
+
+### 四、残余与解除条件
+
+- **W3b（删除下沉）**：以 W3a 结论为闸门；当前判“不释放”。解除条件（任一）：① 用户明确接受“删除不释放”并签字，W3b 只下沉删行；② 另立 DA 修缓冲释放并取证后再下沉。未达成前删除路径停 Java，不计入已交付。
+- **开关默认 false**：A13 写侧下沉在默认配置下未启用。解除条件：两语料写后读回/对拍证据齐 + 用户批准 → 灰度翻默认 `true`；出问题可 `-Dghidra.db.nativeA13Write.enabled=false` 退回 Java（行字节一致，无数据迁移）。
+- **A13 片级关闭**：需 W3b 决策 + 开关灰度结论 + CI 无新增失败 + 用户签收；在此之前 `STAGE-INDEX` 标“部分收口/阻塞”。
+- `Build Ghidra` 的 `:DB:ip` 属既有失败，不因本条解除；作为环境残项另行跟踪。
