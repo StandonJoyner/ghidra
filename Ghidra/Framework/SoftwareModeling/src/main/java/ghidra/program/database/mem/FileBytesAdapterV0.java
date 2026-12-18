@@ -85,13 +85,28 @@ class FileBytesAdapterV0 extends FileBytesAdapter {
 		NativeWriteCounters.recordCreate(size, buffers.length, layeredBuffers.length);
 		int[] bufIds = getIds(buffers);
 		int[] layeredBufIds = getIds(layeredBuffers);
-		DBRecord record = SCHEMA.createRecord(table.getKey());
-		record.setString(V0_FILENAME_COL, filename);
-		record.setLongValue(V0_OFFSET_COL, offset);
-		record.setLongValue(V0_SIZE_COL, size);
-		record.setField(V0_BUF_IDS_COL, new BinaryCodedField(bufIds));
-		record.setField(V0_LAYERED_BUF_IDS_COL, new BinaryCodedField(layeredBufIds));
-		table.putRecord(record);
+		DBRecord record;
+		if (NativeA13Write.isRequested()) {
+			// LS-4 A13 W2: the kernel allocates the key and writes the five
+			// columns; the row is read back so FileBytes keeps its existing
+			// DBRecord-based construction.
+			long key = NativeA13Write.appendFileBytes(table, filename, offset, size, bufIds,
+				layeredBufIds);
+			record = table.getRecord(key);
+			if (record == null) {
+				throw new IOException(
+					"native File Bytes row " + key + " is missing after append");
+			}
+		}
+		else {
+			record = SCHEMA.createRecord(table.getKey());
+			record.setString(V0_FILENAME_COL, filename);
+			record.setLongValue(V0_OFFSET_COL, offset);
+			record.setLongValue(V0_SIZE_COL, size);
+			record.setField(V0_BUF_IDS_COL, new BinaryCodedField(bufIds));
+			record.setField(V0_LAYERED_BUF_IDS_COL, new BinaryCodedField(layeredBufIds));
+			table.putRecord(record);
+		}
 		FileBytes fileBytes = new FileBytes(this, record);
 		fileBytesList.add(fileBytes);
 		return fileBytes;

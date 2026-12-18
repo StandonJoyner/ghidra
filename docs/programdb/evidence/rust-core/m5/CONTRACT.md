@@ -129,3 +129,12 @@
 
 红/绿：把 drain 的 `batch.size() < EVENT_POLL_CAP` 断点临时恢复后，`NativeBlockAddedDispatchTest` 报
 `creation 1 (buffered): the drain must consume every fact (the pre-fix short-batch break left 13 queued) expected:<0> but was:<13>`；恢复后 151/0/0/0。
+
+## 2026-12-18 LS-4 A13 基线刷新（W2 `createFileBytes` 壳侧守卫）
+
+- 触发：`ls4/a13-integration` 的 W2 在 `FileBytesAdapterV0.createFileBytes` 增加 `NativeA13Write.isRequested()` 守卫（R1，角色 `l0-guard`，`FileBytesAdapterV0.java:89`）；Ratchet 首次读数 `new=1 grown=0 stale=0 unexempted=928 baseline=572`。
+- 机制：走 **Scope-B ratchet**，新增 `FileBytesAdapterV0.java|createFileBytes|R1`、`count=1`，`entryCount` 572→573；**不**走 `thin-shell-exemptions.md`。理由：该表只登记既有 C2 通道（C2-06..C2-09），并明写“新增代码不得套用本表”；A13 守卫是可退役的临时薄壳分支，属于需逐片烧掉的债务，不是永久 C2 通道。
+- 刷新后读数：`new=0 grown=0 stale=0 unexempted=928 baseline=573`；`scopeA=0 / unclassified=0 / r8=0`。`unexempted` 928 = 原基线计数和 927 + 新增 1，算术自洽。
+- Owner/Reason：owner=`LS-4 A13 W2`（Rust 写入工程师）；reason=W2 的 `NativeA13Write.isRequested()` 是同包内新增的写路径开关守卫，终态随 A13 W2 写路径内核化/开关退役删除；无 public/protected 新增、不进 manifest/ABI、不改 `.gbf`。
+- 条目形状：基线机器键只有 `file|owner|rule`，`role` 只出现在扫描报告里，**不写入条目**；条目字段为 `file/owner/rule/count/terminal/releaseCondition`，`terminal`/`releaseCondition` 是自由文本债务说明，脚本只按键与计数做棘轮。
+- 复跑：`pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json`。
