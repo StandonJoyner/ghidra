@@ -52,7 +52,7 @@ jobs:
 
       # javacc is a :Base build-configuration dependency used by :Base:buildCPPParser, so it is
       # resolved only when :Base is actually compiled; fetchDependencies alone does not cache it.
-      # Compile online first to populate the Gradle cache, then keep the test step offline.
+      # Compile online first to populate the Gradle cache and surface Java errors early.
       - name: Compile Base test sources online (resolve javacc)
         run: >-
           ./gradlew :Base:compileTestJava
@@ -60,6 +60,9 @@ jobs:
           -I docs/programdb/tools/native-table-module.init.gradle
           --console=plain
 
+      # The jacoco agent is resolved only by the :Base:test task's jacocoAgent configuration;
+      # the compile warm-up does not cache it, so this step must run online. Test filters and
+      # both init scripts are unchanged.
       - name: Run W4 Base tests
         run: >-
           ./gradlew :Base:test
@@ -67,7 +70,7 @@ jobs:
           --tests '*FileBytesA13CreateTest'
           -I docs/programdb/tools/native-mem.init.gradle
           -I docs/programdb/tools/native-table-module.init.gradle
-          --offline --console=plain
+          --console=plain
 
       - name: Assert 13 tests with zero failures, errors and skips
         shell: bash
