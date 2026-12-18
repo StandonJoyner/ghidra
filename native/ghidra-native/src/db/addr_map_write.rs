@@ -13,12 +13,13 @@
 //! * rollback: a failed batch deletes the rows it wrote in reverse, so the
 //!   upgrade path never leaves a half table.
 //!
-//! Root persistence (A12/A03): this writer bypasses `Table.putRecord`, so no
-//! Java caller consumes `gn_table_put`'s `out_root`. The writes therefore go
-//! through [`table::put_body_persisting_root`] / [`table::delete_key_persisting_root`],
-//! which rewrite the bound master record's root column in the same transaction;
-//! otherwise undo would reset the engine root to `-1` and redo/reopen could not
-//! find the tree.
+//! Root publication (T2 #1): this writer bypasses `Table.putRecord`, so no
+//! Java caller of `gn_table_put` sees its `out_root`. The three exports now
+//! report the root their last write produced through a mandatory
+//! `int64_t *out_root`; Java writes it into the master `TableRecord` before it
+//! maps the return code (see `db/NativeA13Write.java`). The kernel no longer
+//! rewrites the master record itself, so the A03 failure mode is handled at the
+//! caller that owns the record.
 //!
 //! What stays in Java: the `Deleted_<name>[_<segment>]` naming rule, the
 //! `segment != 0` suffix and `deleted -> segment = 0` normalisation, the
@@ -28,11 +29,13 @@
 //! `gn_table_get_shape.record_count`: the append key is supplied by the
 //! caller, and the count is only the "table is empty" test of `setEntries`.
 //!
-//! Append-only (DA192 precedent): the header gains two new symbols and one new
-//! struct; no existing export, struct layout or error code changes and
-//! `GN_ABI_VERSION` is not bumped. Errors reuse `GN_E_ILLEGAL_ARG` (-4),
-//! `GN_E_ILLEGAL_STATE` (-7), the table engine's `GN_E_BAD_HANDLE` (-100) and
-//! `GN_E_INTERNAL` (-101).
+//! Errors (T2 #3): `GN_E_NOT_EMPTY` (-13) for `setEntries` on a non-empty
+//! table, `GN_E_DUPLICATE_KEY` (-12) for a key that is already present,
+//! `GN_E_ROW_INVALID` (-14) for a column the codec refuses and
+//! `GN_E_INVALID_KEY` (-15) for a negative append key. `GN_E_ILLEGAL_ARG`
+//! (-4) stays for pure descriptor errors (null array, negative count, null out
+//! pointer), and `GN_E_INTERNAL` (-101) for a rollback that can not delete.
+//! `GN_ABI_VERSION` is not bumped.
 
 #![allow(unused_unsafe)]
 
@@ -44,9 +47,19 @@ use super::table;
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 /// `AddressMapDBAdapterV1.setEntries` refuses a non-empty table with
-/// `IllegalStateException`; `addBaseAddress` computes the key as
-/// `addresses.length`, so an existing key is the same illegal state.
-const GN_E_ILLEGAL_STATE: i32 = -7;
+/// `IllegalStateException`; the kernel reports the dedicated `GN_E_NOT_EMPTY`
+/// so the shell can map it without reading the message.
+const GN_E_NOT_EMPTY: i32 = -13;
+
+/// A dense key of `setEntries` or an explicit append key is already present.
+const GN_E_DUPLICATE_KEY: i32 = -12;
+
+/// A column value the row codec refuses (empty/over-long name, `deleted`
+/// outside 0/1).
+const GN_E_ROW_INVALID: i32 = -14;
+
+/// `addBaseAddress`'s explicit key is negative.
+const GN_E_INVALID_KEY: i32 = -15;
 
 /// The `StringField` length is a signed big-endian `int`; the kernel keeps the
 /// Java-side practical ceiling the design names (16-bit name).
@@ -81,15 +94,22 @@ struct RowInput<'a> {
     deleted: bool,
 }
 
-/// The four table operations this unit needs. The production implementation
+/// The five table operations this unit needs. The production implementation
 /// wraps a `gn_handle`; the unit tests drive a process-local mock so the
 /// rollback order and the "no half table" rule are pinned without a linker.
+///
+/// Every write returns the root buffer id it produced (T2 #1), so the FFI
+/// layer can publish it through `out_root` on both the success and the
+/// rollback path.
 trait RowTable {
     fn record_count(&self) -> Result<i64, i32>;
     fn has(&self, key: i64) -> Result<bool, i32>;
-    /// Insert or replace; `true` when the key was absent.
-    fn put(&self, key: i64, body: &[u8]) -> Result<bool, i32>;
-    fn delete(&self, key: i64) -> Result<(), i32>;
+    /// Root buffer id of the current tree, `-1` while the table is empty.
+    fn root(&self) -> Result<i32, i32>;
+    /// Insert or replace; `(root after the write, true when the key was absent)`.
+    fn put(&self, key: i64, body: &[u8]) -> Result<(i32, bool), i32>;
+    /// Delete; `(root after the delete, true when a row was removed)`.
+    fn delete(&self, key: i64) -> Result<(i32, bool), i32>;
 }
 
 /// The production [`RowTable`] over the engine's table handle.
@@ -121,23 +141,20 @@ impl RowTable for HandleTable {
         Ok(found != 0)
     }
 
-    fn put(&self, key: i64, body: &[u8]) -> Result<bool, i32> {
-        // `gn_table_put` reports `out_root` for its Java caller to write into
-        // the master record. This writer has no such caller (A13), so use the
-        // kernel-side put that persists the root itself (A03 pattern); otherwise
-        // undo frees the leaf and redo/reopen cannot find the tree.
-        let (_root, inserted) = table::put_body_persisting_root(self.0, key, body)?;
-        Ok(inserted)
+    fn root(&self) -> Result<i32, i32> {
+        table::current_root(self.0)
     }
 
-    fn delete(&self, key: i64) -> Result<(), i32> {
-        // Rollback deletes must persist their root too (`-1` when the last row
-        // goes away), for the same undo/redo reason as `put`.
-        let (_root, deleted) = table::delete_key_persisting_root(self.0, key)?;
-        if !deleted {
-            return Err(GN_E_INTERNAL);
-        }
-        Ok(())
+    fn put(&self, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
+        // T2 #1: the root this put produced goes back to the caller through
+        // `out_root`; Java writes it into the master `TableRecord`.
+        table::put_body(self.0, key, body)
+    }
+
+    fn delete(&self, key: i64) -> Result<(i32, bool), i32> {
+        // A rollback delete's root is the last one `out_root` reports, so the
+        // master ends up naming the rolled-back tree and never a freed leaf.
+        table::delete_key(self.0, key)
     }
 }
 
@@ -146,9 +163,24 @@ fn illegal(message: &str) -> i32 {
     GN_E_ILLEGAL_ARG
 }
 
-fn illegal_state(message: &str) -> i32 {
-    set_err(message, GN_E_ILLEGAL_STATE);
-    GN_E_ILLEGAL_STATE
+fn not_empty(message: &str) -> i32 {
+    set_err(message, GN_E_NOT_EMPTY);
+    GN_E_NOT_EMPTY
+}
+
+fn duplicate(message: &str) -> i32 {
+    set_err(message, GN_E_DUPLICATE_KEY);
+    GN_E_DUPLICATE_KEY
+}
+
+fn row_invalid(message: &str) -> i32 {
+    set_err(message, GN_E_ROW_INVALID);
+    GN_E_ROW_INVALID
+}
+
+fn invalid_key(message: &str) -> i32 {
+    set_err(message, GN_E_INVALID_KEY);
+    GN_E_INVALID_KEY
 }
 
 fn internal(message: &str) -> i32 {
@@ -169,10 +201,10 @@ fn encode_row(row: &RowInput<'_>) -> Vec<u8> {
 
 fn validate_row(row: &RowInput<'_>) -> Result<(), i32> {
     if row.space_name.is_empty() {
-        return Err(illegal("empty Space Name"));
+        return Err(row_invalid("empty Space Name"));
     }
     if row.space_name.len() > MAX_SPACE_NAME_LEN as usize {
-        return Err(illegal("Space Name exceeds 65535 bytes"));
+        return Err(row_invalid("Space Name exceeds 65535 bytes"));
     }
     Ok(())
 }
@@ -181,17 +213,26 @@ fn parse_deleted(raw: u8) -> Result<bool, i32> {
     match raw {
         0 => Ok(false),
         1 => Ok(true),
-        _ => Err(illegal("deleted must be 0 or 1")),
+        _ => Err(row_invalid("deleted must be 0 or 1")),
     }
 }
 
 /// Undo the rows a failed batch wrote, newest first.
-fn rollback<T: RowTable>(table: &T, written: &[i64]) -> Result<(), i32> {
+///
+/// `out_root` keeps the root each delete produced, so a rollback that fails
+/// half way still hands the caller the last root the engine reported rather
+/// than a stale pre-call value.
+fn rollback<T: RowTable>(table: &T, written: &[i64], out_root: &mut i32) -> Result<(), i32> {
     for key in written.iter().rev() {
-        if table.delete(*key).is_err() {
-            return Err(internal(
-                "Address Map rollback failed; a partly written table remains",
-            ));
+        match table.delete(*key) {
+            Ok((root, true)) => *out_root = root,
+            Ok((root, false)) => {
+                *out_root = root;
+                return Err(internal(
+                    "Address Map rollback failed; a partly written table remains",
+                ));
+            }
+            Err(code) => return Err(code),
         }
     }
     Ok(())
@@ -202,9 +243,18 @@ fn rollback<T: RowTable>(table: &T, written: &[i64]) -> Result<(), i32> {
 /// Every row is validated and its body encoded before the first write, so a
 /// bad name or an already-present key costs nothing. A write failure deletes
 /// the rows this call wrote in reverse and reports the original code.
-fn put_entries_with<T: RowTable>(table: &T, rows: &[RowInput<'_>]) -> Result<i32, i32> {
+///
+/// `out_root` must already hold the root the table had on entry (the FFI layer
+/// seeds it); every successful put and every rollback delete overwrites it with
+/// the root it produced. That way a refusal that wrote nothing still reports
+/// the unchanged tree.
+fn put_entries_with<T: RowTable>(
+    table: &T,
+    rows: &[RowInput<'_>],
+    out_root: &mut i32,
+) -> Result<i32, i32> {
     if table.record_count()? != 0 {
-        return Err(illegal_state("the Address Map table is not empty"));
+        return Err(not_empty("the Address Map table is not empty"));
     }
     let mut bodies = Vec::with_capacity(rows.len());
     for row in rows {
@@ -213,22 +263,26 @@ fn put_entries_with<T: RowTable>(table: &T, rows: &[RowInput<'_>]) -> Result<i32
     }
     for index in 0..rows.len() {
         if table.has(index as i64)? {
-            return Err(illegal_state("the Address Map key is already present"));
+            return Err(duplicate("the Address Map key is already present"));
         }
     }
     let mut written: Vec<i64> = Vec::with_capacity(rows.len());
     for (index, body) in bodies.iter().enumerate() {
         let key = index as i64;
         match table.put(key, body) {
-            Ok(true) => written.push(key),
-            Ok(false) => {
+            Ok((root, true)) => {
+                *out_root = root;
+                written.push(key);
+            }
+            Ok((root, false)) => {
                 // The key appeared after the presence check. The replaced row
                 // is not this call's, so only the earlier rows are rolled back.
-                rollback(table, &written)?;
-                return Err(illegal_state("the Address Map key is already present"));
+                *out_root = root;
+                rollback(table, &written, out_root)?;
+                return Err(duplicate("the Address Map key is already present"));
             }
             Err(code) => {
-                rollback(table, &written)?;
+                rollback(table, &written, out_root)?;
                 return Err(code);
             }
         }
@@ -241,19 +295,34 @@ fn put_entries_with<T: RowTable>(table: &T, rows: &[RowInput<'_>]) -> Result<i32
 /// The caller (Java) supplies `key = addresses.length`; the kernel validates
 /// it and never derives it from the table shape, whose record count is a
 /// committed-state view and may lag inside a transaction.
-fn append_with<T: RowTable>(table: &T, key: i64, row: &RowInput<'_>) -> Result<(), i32> {
+///
+/// `out_root` must already hold the entry root (seeded by the FFI layer): a
+/// refusal below wrote nothing, so the caller must be able to rewrite the
+/// master record with the root it already had.
+fn append_with<T: RowTable>(
+    table: &T,
+    key: i64,
+    row: &RowInput<'_>,
+    out_root: &mut i32,
+) -> Result<(), i32> {
     if key < 0 {
-        return Err(illegal("negative Address Map key"));
+        return Err(invalid_key("negative Address Map key"));
     }
     validate_row(row)?;
     if table.has(key)? {
-        return Err(illegal_state("the Address Map key is already present"));
+        return Err(duplicate("the Address Map key is already present"));
     }
     let body = encode_row(row);
-    if !table.put(key, &body)? {
-        return Err(illegal_state("the Address Map key is already present"));
+    match table.put(key, &body)? {
+        (root, true) => {
+            *out_root = root;
+            Ok(())
+        }
+        (root, false) => {
+            *out_root = root;
+            Err(duplicate("the Address Map key is already present"))
+        }
     }
-    Ok(())
 }
 
 macro_rules! ffi_body {
@@ -273,19 +342,34 @@ fn require_out<T>(pointer: *mut T, what: &str) -> Result<*mut T, i32> {
     }
 }
 
+/// Publish the root the table has right now and return it.
+///
+/// Called after the descriptor checks and before any row is examined, so every
+/// later refusal (a bad row, an invalid key, an existing key) hands Java the
+/// tree it already has instead of a stale value. A bad handle returns its code
+/// and leaves the fail-closed `-1` in `*out_root`.
+fn seed_root(table: u64, out_root: *mut i64) -> Result<i32, i32> {
+    let root = HandleTable(table).root()?;
+    // Safety: every caller null-checks `out_root` before calling.
+    unsafe { *out_root = i64::from(root) };
+    Ok(root)
+}
+
 /// Copy one ABI row into a borrowed [`RowInput`], validating every field that
 /// does not need the table.
 fn read_row<'a>(row: &'a GnAddrMapRowV1) -> Result<RowInput<'a>, i32> {
     if row.space_name_len < 0 {
-        return Err(illegal("negative Space Name length"));
+        return Err(row_invalid("negative Space Name length"));
     }
     if row.space_name_len == 0 {
-        return Err(illegal("empty Space Name"));
+        return Err(row_invalid("empty Space Name"));
     }
     if row.space_name_len > MAX_SPACE_NAME_LEN {
-        return Err(illegal("Space Name exceeds 65535 bytes"));
+        return Err(row_invalid("Space Name exceeds 65535 bytes"));
     }
     if row.space_name_utf8.is_null() {
+        // A null pointer with a positive length is a descriptor error, not a
+        // column value, so it keeps the pure-argument code.
         return Err(illegal("null Space Name pointer"));
     }
     // Safety: the caller guarantees `space_name_len` readable bytes.
@@ -302,19 +386,30 @@ fn read_row<'a>(row: &'a GnAddrMapRowV1) -> Result<RowInput<'a>, i32> {
 /// `gn_addr_map_put_entries`: write a dense `0..count-1` batch into an empty
 /// `ADDRESS MAP` table. On any failure the rows written by this call are
 /// deleted in reverse and `*out_written` is 0.
+///
+/// `*out_root` is mandatory (T2 #1). It starts at `-1` (fail-closed) and then
+/// carries the root every write - including each rollback delete - produced;
+/// a refusal that wrote nothing carries the root the table had on entry.
 #[no_mangle]
 pub extern "C" fn gn_addr_map_put_entries(
     table: u64,
     rows: *const GnAddrMapRowV1,
     count: i32,
     out_written: *mut i32,
+    out_root: *mut i64,
 ) -> i32 {
     ffi_body!({
         if let Err(code) = require_out(out_written, "null out_written pointer") {
             return code;
         }
+        if let Err(code) = require_out(out_root, "null out_root pointer") {
+            return code;
+        }
         // Safety: checked above.
-        unsafe { *out_written = 0 };
+        unsafe {
+            *out_written = 0;
+            *out_root = -1;
+        }
         if count < 0 {
             return illegal("negative address map row count");
         }
@@ -324,16 +419,26 @@ pub extern "C" fn gn_addr_map_put_entries(
         if count > 0 && rows.is_null() {
             return illegal("null address map row array");
         }
+        let mut root = match seed_root(table, out_root) {
+            Ok(root) => root,
+            Err(code) => return code,
+        };
         let mut inputs = Vec::with_capacity(count as usize);
         for index in 0..count as usize {
             // Safety: checked non-null above; the caller passes `count` rows.
             let row = unsafe { &*rows.add(index) };
             match read_row(row) {
                 Ok(input) => inputs.push(input),
+                // Safety: `*out_root` already holds the entry root.
                 Err(code) => return code,
             }
         }
-        match put_entries_with(&HandleTable(table), &inputs) {
+        let outcome = put_entries_with(&HandleTable(table), &inputs, &mut root);
+        // Safety: checked above. Written for success and for every failure that
+        // reached the table, so Java can keep the master in step even when the
+        // call fails after writing.
+        unsafe { *out_root = i64::from(root) };
+        match outcome {
             Ok(written) => {
                 // Safety: checked above.
                 unsafe { *out_written = written };
@@ -345,7 +450,7 @@ pub extern "C" fn gn_addr_map_put_entries(
 }
 
 /// `gn_addr_map_append_entry`: append one row under the caller's key.
-/// `*out_inserted` is 1 on success; an existing key is `GN_E_ILLEGAL_STATE`.
+/// `*out_inserted` is 1 on success; an existing key is `GN_E_DUPLICATE_KEY`.
 #[no_mangle]
 pub extern "C" fn gn_addr_map_append_entry(
     table: u64,
@@ -353,6 +458,7 @@ pub extern "C" fn gn_addr_map_append_entry(
     key: i64,
     out_key: *mut i64,
     out_inserted: *mut u8,
+    out_root: *mut i64,
 ) -> i32 {
     ffi_body!({
         if let Err(code) = require_out(out_key, "null out_key pointer") {
@@ -361,24 +467,34 @@ pub extern "C" fn gn_addr_map_append_entry(
         if let Err(code) = require_out(out_inserted, "null out_inserted pointer") {
             return code;
         }
+        if let Err(code) = require_out(out_root, "null out_root pointer") {
+            return code;
+        }
         // Safety: checked above.
         unsafe {
             *out_key = 0;
             *out_inserted = 0;
-        }
-        if key < 0 {
-            return illegal("negative Address Map key");
+            *out_root = -1;
         }
         if row.is_null() {
             return illegal("null address map row");
         }
+        let mut root = match seed_root(table, out_root) {
+            Ok(root) => root,
+            Err(code) => return code,
+        };
         // Safety: checked non-null above.
         let row = unsafe { &*row };
         let input = match read_row(row) {
             Ok(input) => input,
+            // Safety: `*out_root` already holds the entry root.
             Err(code) => return code,
         };
-        match append_with(&HandleTable(table), key, &input) {
+        let outcome = append_with(&HandleTable(table), key, &input, &mut root);
+        // Safety: checked above; a refusal that wrote nothing reports the root
+        // the table had on entry.
+        unsafe { *out_root = i64::from(root) };
+        match outcome {
             Ok(()) => {
                 // Safety: checked above.
                 unsafe {
@@ -400,6 +516,9 @@ mod tests {
     use super::*;
 
     /// Process-local [`RowTable`] with an injectable write failure.
+    ///
+    /// The mock reports the same root convention as the engines: `-1` while it
+    /// holds no row, `MOCK_ROOT` once it holds one.
     struct MockTable {
         rows: Mutex<BTreeMap<i64, Vec<u8>>>,
         reported_count: Option<i64>,
@@ -408,6 +527,8 @@ mod tests {
         fail_delete_at: Option<i64>,
         deletes: Mutex<Vec<i64>>,
     }
+
+    const MOCK_ROOT: i32 = 7;
 
     impl MockTable {
         fn new() -> Self {
@@ -436,6 +557,15 @@ mod tests {
         fn delete_order(&self) -> Vec<i64> {
             self.deletes.lock().unwrap().clone()
         }
+
+        /// Root of the mock's current contents (empty table is `-1`).
+        fn root_now(&self) -> i32 {
+            if self.rows.lock().unwrap().is_empty() {
+                -1
+            } else {
+                MOCK_ROOT
+            }
+        }
     }
 
     impl RowTable for MockTable {
@@ -449,21 +579,25 @@ mod tests {
             Ok(self.rows.lock().unwrap().contains_key(&key))
         }
 
-        fn put(&self, key: i64, body: &[u8]) -> Result<bool, i32> {
+        fn root(&self) -> Result<i32, i32> {
+            Ok(self.root_now())
+        }
+
+        fn put(&self, key: i64, body: &[u8]) -> Result<(i32, bool), i32> {
             if self.fail_put_at == Some(key) {
                 return Err(self.fail_put_code);
             }
             let previous = self.rows.lock().unwrap().insert(key, body.to_vec());
-            Ok(previous.is_none())
+            Ok((self.root_now(), previous.is_none()))
         }
 
-        fn delete(&self, key: i64) -> Result<(), i32> {
+        fn delete(&self, key: i64) -> Result<(i32, bool), i32> {
             self.deletes.lock().unwrap().push(key);
             if self.fail_delete_at == Some(key) {
                 return Err(GN_E_INTERNAL);
             }
-            self.rows.lock().unwrap().remove(&key);
-            Ok(())
+            let deleted = self.rows.lock().unwrap().remove(&key).is_some();
+            Ok((self.root_now(), deleted))
         }
     }
 
@@ -473,6 +607,20 @@ mod tests {
             segment,
             deleted,
         }
+    }
+
+    /// Drive one batch the way the export does: seed `out_root` with the entry
+    /// root, then report both the outcome and the root left in `out_root`.
+    fn put_batch(table: &MockTable, rows: &[RowInput<'_>]) -> (Result<i32, i32>, i32) {
+        let mut root = table.root_now();
+        let outcome = put_entries_with(table, rows, &mut root);
+        (outcome, root)
+    }
+
+    fn append_one(table: &MockTable, key: i64, row: &RowInput<'_>) -> (Result<(), i32>, i32) {
+        let mut root = table.root_now();
+        let outcome = append_with(table, key, row, &mut root);
+        (outcome, root)
     }
 
     #[test]
@@ -493,7 +641,7 @@ mod tests {
             row(b"ov", 2, false),
             row(b"gone", 0, true),
         ];
-        assert_eq!(put_entries_with(&table, &rows), Ok(3));
+        assert_eq!(put_batch(&table, &rows), (Ok(3), MOCK_ROOT));
         assert_eq!(table.keys(), vec![0, 1, 2]);
         assert_eq!(
             table.rows.lock().unwrap().get(&1).unwrap(),
@@ -504,7 +652,8 @@ mod tests {
     #[test]
     fn ls4_a13_addr_put_entries_accepts_an_empty_batch() {
         let table = MockTable::new();
-        assert_eq!(put_entries_with(&table, &[]), Ok(0));
+        // The root of an empty table is -1, and an empty batch reports it.
+        assert_eq!(put_batch(&table, &[]), (Ok(0), -1));
         assert!(table.keys().is_empty());
     }
 
@@ -512,7 +661,9 @@ mod tests {
     fn ls4_a13_addr_put_entries_rejects_a_non_empty_table() {
         let table = MockTable::with_keys(&[0]);
         let rows = [row(b"ram", 0, false)];
-        assert_eq!(put_entries_with(&table, &rows), Err(GN_E_ILLEGAL_STATE));
+        // The refusal leaves the tree alone, so it reports the entry root and
+        // Java rewrites the master record with the value it already had.
+        assert_eq!(put_batch(&table, &rows), (Err(GN_E_NOT_EMPTY), MOCK_ROOT));
         assert_eq!(table.keys(), vec![0], "nothing is written or deleted");
         assert!(table.delete_order().is_empty());
     }
@@ -526,7 +677,10 @@ mod tests {
         table.rows.lock().unwrap().insert(1, b"seed".to_vec());
         table.reported_count = Some(0);
         let rows = [row(b"ram", 0, false), row(b"ov", 0, false)];
-        assert_eq!(put_entries_with(&table, &rows), Err(GN_E_ILLEGAL_STATE));
+        assert_eq!(
+            put_batch(&table, &rows),
+            (Err(GN_E_DUPLICATE_KEY), MOCK_ROOT)
+        );
         assert_eq!(table.keys(), vec![1], "no row of this call was written");
         assert!(table.delete_order().is_empty());
     }
@@ -537,15 +691,19 @@ mod tests {
         // The replaced row is not this call's, so only earlier rows are undone.
         let mut table = MockTable::new();
         table.fail_put_at = Some(1);
-        table.fail_put_code = GN_E_ILLEGAL_STATE;
+        table.fail_put_code = GN_E_DUPLICATE_KEY;
         let rows = [
             row(b"ram", 0, false),
             row(b"ov", 0, false),
             row(b"x", 0, false),
         ];
-        assert_eq!(put_entries_with(&table, &rows), Err(GN_E_ILLEGAL_STATE));
+        let (outcome, root) = put_batch(&table, &rows);
+        assert_eq!(outcome, Err(GN_E_DUPLICATE_KEY));
         assert_eq!(table.keys(), Vec::<i64>::new());
         assert_eq!(table.delete_order(), vec![0]);
+        // The rollback removed the only row, so the reported root is the empty
+        // tree's -1, never the root the failed write had minted.
+        assert_eq!(root, -1);
     }
 
     #[test]
@@ -559,7 +717,7 @@ mod tests {
             row(b"gone", 0, true),
             row(b"late", 0, false),
         ];
-        assert_eq!(put_entries_with(&table, &rows), Err(-1));
+        assert_eq!(put_batch(&table, &rows), (Err(-1), -1));
         assert_eq!(table.keys(), Vec::<i64>::new(), "no half table remains");
         assert_eq!(table.delete_order(), vec![1, 0], "rolled back newest first");
     }
@@ -568,14 +726,14 @@ mod tests {
     fn ls4_a13_addr_put_entries_rejects_a_bad_row_before_writing() {
         let table = MockTable::new();
         let rows = [row(b"ram", 0, false), row(b"", 0, false)];
-        assert_eq!(put_entries_with(&table, &rows), Err(GN_E_ILLEGAL_ARG));
+        assert_eq!(put_batch(&table, &rows), (Err(GN_E_ROW_INVALID), -1));
         assert!(table.keys().is_empty());
         assert!(table.delete_order().is_empty());
 
         let table = MockTable::new();
         let long = vec![b'a'; MAX_SPACE_NAME_LEN as usize + 1];
         let rows = [row(&long, 0, false)];
-        assert_eq!(put_entries_with(&table, &rows), Err(GN_E_ILLEGAL_ARG));
+        assert_eq!(put_batch(&table, &rows), (Err(GN_E_ROW_INVALID), -1));
         assert!(table.keys().is_empty());
     }
 
@@ -589,14 +747,17 @@ mod tests {
             row(b"ov", 0, false),
             row(b"gone", 0, true),
         ];
-        assert_eq!(put_entries_with(&table, &rows), Err(GN_E_INTERNAL));
+        assert_eq!(put_batch(&table, &rows), (Err(GN_E_INTERNAL), -1));
         assert_eq!(table.delete_order(), vec![1, 0]);
     }
 
     #[test]
     fn ls4_a13_addr_append_accepts_a_new_explicit_key() {
         let table = MockTable::new();
-        assert_eq!(append_with(&table, 7, &row(b"ram", 3, false)), Ok(()));
+        assert_eq!(
+            append_one(&table, 7, &row(b"ram", 3, false)),
+            (Ok(()), MOCK_ROOT)
+        );
         assert_eq!(table.keys(), vec![7]);
         assert_eq!(
             table.rows.lock().unwrap().get(&7).unwrap(),
@@ -608,12 +769,12 @@ mod tests {
     fn ls4_a13_addr_append_rejects_negative_and_existing_keys() {
         let table = MockTable::with_keys(&[0, 1]);
         assert_eq!(
-            append_with(&table, -1, &row(b"ram", 0, false)),
-            Err(GN_E_ILLEGAL_ARG)
+            append_one(&table, -1, &row(b"ram", 0, false)),
+            (Err(GN_E_INVALID_KEY), MOCK_ROOT)
         );
         assert_eq!(
-            append_with(&table, 1, &row(b"ram", 0, false)),
-            Err(GN_E_ILLEGAL_STATE)
+            append_one(&table, 1, &row(b"ram", 0, false)),
+            (Err(GN_E_DUPLICATE_KEY), MOCK_ROOT)
         );
         assert_eq!(table.keys(), vec![0, 1], "nothing is written");
     }
@@ -622,8 +783,8 @@ mod tests {
     fn ls4_a13_addr_deleted_accepts_only_zero_and_one() {
         assert_eq!(parse_deleted(0), Ok(false));
         assert_eq!(parse_deleted(1), Ok(true));
-        assert_eq!(parse_deleted(2), Err(GN_E_ILLEGAL_ARG));
-        assert_eq!(parse_deleted(255), Err(GN_E_ILLEGAL_ARG));
+        assert_eq!(parse_deleted(2), Err(GN_E_ROW_INVALID));
+        assert_eq!(parse_deleted(255), Err(GN_E_ROW_INVALID));
     }
 
     #[test]
@@ -635,52 +796,56 @@ mod tests {
             deleted: 0,
         };
         let mut written = -1i32;
+        let mut root = 9i64;
         assert_eq!(
-            gn_addr_map_put_entries(0, std::ptr::null(), -1, &mut written),
+            gn_addr_map_put_entries(0, std::ptr::null(), -1, &mut written, &mut root),
             GN_E_ILLEGAL_ARG
         );
-        assert_eq!(written, 0);
+        assert_eq!((written, root), (0, -1));
         assert_eq!(
-            gn_addr_map_put_entries(0, std::ptr::null(), 1, &mut written),
+            gn_addr_map_put_entries(0, std::ptr::null(), 1, &mut written, &mut root),
             GN_E_ILLEGAL_ARG
         );
         assert_eq!(
-            gn_addr_map_put_entries(0, &row, 1, std::ptr::null_mut()),
+            gn_addr_map_put_entries(0, &row, 1, std::ptr::null_mut(), &mut root),
             GN_E_ILLEGAL_ARG
         );
-        let bad = GnAddrMapRowV1 { deleted: 2, ..row };
         assert_eq!(
-            gn_addr_map_put_entries(0, &bad, 1, &mut written),
+            gn_addr_map_put_entries(0, &row, 1, &mut written, std::ptr::null_mut()),
             GN_E_ILLEGAL_ARG,
-            "deleted=2 is refused before the table is touched"
+            "out_root is mandatory"
         );
-        let empty = GnAddrMapRowV1 {
-            space_name_len: 0,
-            ..row
-        };
-        assert_eq!(
-            gn_addr_map_put_entries(0, &empty, 1, &mut written),
-            GN_E_ILLEGAL_ARG
-        );
+        // A row-content refusal is reported after the root probe, so it needs a
+        // usable handle and is pinned by the handle-based integration test
+        // (`ls4_a13_addr_ffi_rejects_bad_arguments_before_writing`) and by the
+        // `put_entries_with` tests above.
 
         let mut key = 0i64;
         let mut inserted = 1u8;
         assert_eq!(
-            gn_addr_map_append_entry(0, std::ptr::null(), 0, &mut key, &mut inserted),
+            gn_addr_map_append_entry(0, std::ptr::null(), 0, &mut key, &mut inserted, &mut root),
             GN_E_ILLEGAL_ARG
         );
-        assert_eq!((key, inserted), (0, 0));
+        assert_eq!((key, inserted, root), (0, 0, -1));
         assert_eq!(
-            gn_addr_map_append_entry(0, &row, -1, &mut key, &mut inserted),
-            GN_E_ILLEGAL_ARG
-        );
-        assert_eq!(
-            gn_addr_map_append_entry(0, &row, 0, std::ptr::null_mut(), &mut inserted),
+            gn_addr_map_append_entry(0, &row, 0, std::ptr::null_mut(), &mut inserted, &mut root),
             GN_E_ILLEGAL_ARG
         );
         assert_eq!(
-            gn_addr_map_append_entry(0, &row, 0, &mut key, std::ptr::null_mut()),
+            gn_addr_map_append_entry(0, &row, 0, &mut key, std::ptr::null_mut(), &mut root),
             GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_addr_map_append_entry(0, &row, 0, &mut key, &mut inserted, std::ptr::null_mut()),
+            GN_E_ILLEGAL_ARG,
+            "out_root is mandatory"
+        );
+        // A negative key is checked after the root probe, so an unusable
+        // handle reports its own code first; `-15` is pinned by the
+        // handle-based integration test (`ls4_a13_addr_ffi_*`).
+        assert_eq!(
+            gn_addr_map_append_entry(0, &row, -1, &mut key, &mut inserted, &mut root),
+            -100
         );
     }
 
@@ -693,16 +858,18 @@ mod tests {
             deleted: 0,
         };
         let mut written = -1i32;
+        let mut root = 9i64;
         assert_eq!(
-            gn_addr_map_put_entries(u64::MAX, &row, 1, &mut written),
+            gn_addr_map_put_entries(u64::MAX, &row, 1, &mut written, &mut root),
             -100
         );
-        assert_eq!(written, 0);
+        assert_eq!((written, root), (0, -1), "a bad handle is fail-closed");
         let mut key = 0i64;
         let mut inserted = 0u8;
         assert_eq!(
-            gn_addr_map_append_entry(u64::MAX, &row, 4, &mut key, &mut inserted),
+            gn_addr_map_append_entry(u64::MAX, &row, 4, &mut key, &mut inserted, &mut root),
             -100
         );
+        assert_eq!(root, -1);
     }
 }
