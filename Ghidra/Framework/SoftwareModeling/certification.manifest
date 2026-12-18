@@ -29,6 +29,15 @@ src/main/antlr/ghidra/sleigh/grammar/SleighEcho.g||GHIDRA||||END|
 src/main/antlr/ghidra/sleigh/grammar/SleighLexer.g||GHIDRA||||END|
 src/main/antlr/ghidra/sleigh/grammar/SleighParser.g||GHIDRA||||END|
 src/main/java/ghidra/program/database/databaseTables.txt||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryBlockDB.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryBlockDBWire.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryBlockHandle.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryMapAdapterHandle.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryMapDB.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3Wire.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryMapDBWire.java||GHIDRA||||END|
+src/main/java/ghidra/program/database/mem/MemoryMapHandle.java||GHIDRA||||END|
 src/main/java/ghidra/program/database/package.html||GHIDRA||||END|
 src/main/java/ghidra/program/model/address/package.html||GHIDRA||||END|
 src/main/java/ghidra/program/model/block/package.html||GHIDRA||||END|
