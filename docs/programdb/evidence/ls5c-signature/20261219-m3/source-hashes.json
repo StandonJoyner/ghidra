@@ -1,0 +1,23 @@
+{
+  "algorithm": "sha256",
+  "files": {
+    "Ghidra/Framework/DB/src/main/java/db/DBHandle.java": "42aee6a6f3424a6b52be579347a4186c71cd55162787bb843cc74e4383354d98",
+    "Ghidra/Framework/DB/src/main/java/db/DBRecordCodec.java": "70a3fb4445ecd10ba3299268869e683bb54e7ba5808544fe84eb1d4566f7b37c",
+    "Ghidra/Framework/DB/src/main/java/db/NativeFieldKeyTable.java": "ec26ce76a8eee3f007c6b36825ca69658ddca81d7736d0a0e49d1b560c6520fe",
+    "Ghidra/Framework/DB/src/main/java/db/Table.java": "507b1a234a9021e01ddba7bea1bf1ddacee06a08ff5a72e4b9deae0714f2cebe",
+    "Ghidra/Framework/DB/src/main/java/db/buffers/LocalBufferFile.java": "d69f6073d9f9493063e3ca18c9dc141b67646f323f4cd8c6a9fe43ab86e8dd10",
+    "Ghidra/Framework/DB/ghidra_scripts/TableRawRowDigest.java": "efff0f47d31238af87fe6bb42462ffc83a4d67c6908e40192de2a018cdb4ca12",
+    "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/CallingConventionDBAdapterV0.java": "0e18b0c1de228a7a36b2dcb8cbbbcb212f2e9643280999b6848d3bc6f7f6fdad",
+    "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/DataTypeSignatureNativeRowSwitch.java": "a00c63ac9918544d30806bc5485aeca7bd24c58d79310273bdc560f903796a0f",
+    "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/FunctionDefinitionDBAdapterV2.java": "0ff203f5b0a801d9bffdff6aee6a3b4de7d3065547a4beb9ba714b80d7e667d3",
+    "Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/data/FunctionParameterAdapterV1.java": "858b01af8836965d46a8ffbdfb08ad5bb16458e1e242fde22bfead24024416d6",
+    "Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/data/SignatureClusterProductWiringDiffTest.java": "7985af6aebdc4c032b48bc610209b475fa505163ae9d16f791fa6db590d83ab7",
+    "Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/data/SignatureClusterRecordDiffTest.java": "d1f0c42aaabf34779e296bf90c3f8244e410938cf06df6639c1634bb1e11c97e",
+    "docs/programdb/tools/native-mem.init.gradle": "1646bb6cc72cc9c5d3a2d13ca3b92fe2a3428812c4d6ee925353533c12dcb581",
+    "docs/programdb/tools/native-table-module.init.gradle": "4f98b5fe81d38fc0831c491d9b2c2c8c610ad65f414f6121cdb395c2b0fdaddf",
+    "native/ghidra-native/src/dbdump.rs": "5293f3f60f80fcd0c7b7d1910385e8e1a0b944178374d990f2fc0ab2a24dac24",
+    "native/ghidra-native/src/db/native_reader.rs": "bd1d16ac4c6b9877704cd170ff30b11e94eb5d9c7bc88761e19d06ec24e10ac0"
+  },
+  "baselineCommit": "ae92e19df06a12fd590808d3127fa96bab79249b",
+  "generated": "2026-12-19"
+}

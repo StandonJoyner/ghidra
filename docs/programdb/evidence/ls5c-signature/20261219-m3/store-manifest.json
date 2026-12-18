@@ -1,0 +1,85 @@
+{
+  "slice": "LS-5c",
+  "stage": "M3",
+  "status": "pending CI (see summary.txt)",
+  "store": "build/ls5c-signature/m3/<leg>/signature-<leg>.gbf (written by the test; never committed)",
+  "switch": "ghidra.db.nativeDataTypeSignatureRowCodec.enabled",
+  "productWiring": {
+    "callingConventions": "CallingConventionDBAdapterV0#getCallingConventionId -> Table.putRecordNativeFieldKey (switch on) | Table.putRecord (switch off)",
+    "longKeyTables": "Table.putRecord (path owned by ghidra.db.nativeTable.*, ruling A2; the signature switch only classifies)",
+    "activityProof": "Table#nativeFieldKeyWriterPutsForTest() = 3 (native leg) / 0 (java leg)"
+  },
+  "tables": [
+    {
+      "name": "Function Definitions",
+      "schemaVersion": 2,
+      "keyType": "0x03",
+      "fieldTypes": ["0x04", "0x04", "0x03", "0x03", "0x00", "0x00", "0x03", "0x03", "0x03", "0x03"],
+      "rows": [
+        {"key": "1", "name": "f1", "comment": "first", "callConvId": "2", "flags": "0x00"},
+        {"key": "2", "name": "f2", "comment": null, "callConvId": "3", "flags": "0x01"},
+        {"key": "3", "name": "f3", "comment": "third", "callConvId": "4", "flags": "0x03"}
+      ],
+      "pinned": {
+        "Source Data Type ID": "= key (1/2/3)",
+        "Source Sync Time": "1700000000000 + key",
+        "Last Change Time": "1700000000100 + key"
+      }
+    },
+    {
+      "name": "Function Parameters",
+      "schemaVersion": 1,
+      "keyType": "0x03",
+      "fieldTypes": ["0x03", "0x03", "0x04", "0x04", "0x02", "0x02"],
+      "rows": [
+        {"key": "1", "parentId": "1", "dataTypeId": "100", "name": "p1", "comment": null, "ordinal": "0", "dataTypeLength": "-1"},
+        {"key": "2", "parentId": "1", "dataTypeId": "101", "name": "p2", "comment": "second", "ordinal": "1", "dataTypeLength": "4"},
+        {"key": "3", "parentId": "2", "dataTypeId": "102", "name": "p3", "comment": null, "ordinal": "0", "dataTypeLength": "8"}
+      ]
+    },
+    {
+      "name": "Calling Conventions",
+      "schemaVersion": 0,
+      "keyType": "0x00",
+      "fieldTypes": ["0x04"],
+      "rows": [
+        {"key": "02", "name": "ls5c_cdecl"},
+        {"key": "03", "name": "ls5c_stdcall"},
+        {"key": "04", "name": "ls5c_fastcall"}
+      ],
+      "allocation": "CallingConventionDBAdapterV0.removeFirstAvailableKey from FIRST_CALLING_CONVENTION_ID=2; ids 2..127 only"
+    }
+  ],
+  "rowCounts": {
+    "Function Definitions": 3,
+    "Function Parameters": 3,
+    "Calling Conventions": 3
+  },
+  "legs": {
+    "java": {
+      "switches": "signature=off, nativeTable=off, nativeBufferMgr=off, nativeManaged=off",
+      "store": "build/ls5c-signature/m3/java/signature-java.gbf",
+      "note": "rows/digest in rows-java.txt, digest-java.txt; oracle in oracle-java.txt; dbdump output in nojvm-java.txt"
+    },
+    "native": {
+      "switches": "signature=on, nativeTable=on, nativeBufferMgr=on, nativeManaged=on",
+      "store": "build/ls5c-signature/m3/native/signature-native.gbf",
+      "note": "rows/digest in rows-native.txt, digest-native.txt; oracle in oracle-native.txt; dbdump output in nojvm-native.txt"
+    }
+  },
+  "ccKeyOrder": ["02", "03", "04"],
+  "emptyShape": {
+    "compared": ["version", "keyType", "fieldTypes", "iteratorRows", "mirrorCount"],
+    "excluded": ["root"],
+    "reason": "buffer ids are allocator state, not row shape; a 0-row table proves no row equivalence"
+  },
+  "references": {
+    "Function Definitions.Call Conv ID": "Calling Conventions.ID (adapter-allocated ids 2/3/4)",
+    "Function Parameters.Parent ID": "Function Definitions.Data Type ID"
+  },
+  "boundaries": {
+    "highKey0xff": "not producible through the product adapter (ids stop at Byte.MAX_VALUE); signed key order stays with M0 and M1c",
+    "type6FullLeafSplit": "not exercised (3 short rows fit one leaf)",
+    "variableRecordInlineLimit": "not exercised (each body < 1000 bytes)"
+  }
+}
