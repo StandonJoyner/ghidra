@@ -91,6 +91,8 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 			assumeNativeTable(fixture);
 			appendThree(fixture);
 			nativeRows = rowsOf(fixture);
+			assertTrue("the kernel must publish a root for the appended rows",
+				fixture.table.getRootBufferIdForNative() >= 0);
 		}
 
 		assertEquals("addBaseAddress rows must be identical either way", javaRows, nativeRows);
@@ -114,6 +116,8 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 			assumeNativeTable(fixture);
 			fixture.adapter.setEntries(entries());
 			nativeRows = rowsOf(fixture);
+			assertTrue("the kernel must publish a root for the dense batch",
+				fixture.table.getRootBufferIdForNative() >= 0);
 		}
 
 		assertEquals("setEntries rows must be identical either way", javaRows, nativeRows);
@@ -129,6 +133,9 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 	 * storage re-opens at the root the master record now names. The last step is
 	 * the root-persistence check: a write that ignores its {@code out_root} would
 	 * leave the master pointing at the pre-write root, so redo/reopen reads empty.
+	 * <p>
+	 * T2 (#1): the table's root buffer id is asserted at each step - published by
+	 * the write, back to {@code -1} on undo, and the same value again on redo.
 	 */
 	@Test
 	public void setEntriesUndoRedoSurvivesReload() throws Exception {
@@ -136,20 +143,27 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 			assumeNativeTable(fixture);
 			fixture.adapter.setEntries(entries());
 			assertEquals("the rows must be written", 3, fixture.table.getRecordCount());
+			int writtenRoot = fixture.table.getRootBufferIdForNative();
+			assertTrue("the kernel write must publish a root", writtenRoot >= 0);
 			fixture.commit();
 
 			assertTrue("undo must remove the kernel-written rows", fixture.handle.undo());
 			assertEquals("the record count must return to the pre-write value", 0,
 				fixture.table.getRecordCount());
+			assertEquals("undo must reset the root", -1,
+				fixture.table.getRootBufferIdForNative());
 			assertTrue(rowsOf(fixture).isEmpty());
 
 			assertTrue("redo must restore the kernel-written rows", fixture.handle.redo());
 			assertEquals(3, fixture.table.getRecordCount());
+			assertEquals("redo must restore the persisted root", writtenRoot,
+				fixture.table.getRootBufferIdForNative());
 			assertEquals(setEntriesRows(), rowsOf(fixture));
 
 			fixture.reloadNativeStorage();
 			assertEquals("a fresh open at the persisted root must still see the rows", 3,
 				fixture.table.getRecordCount());
+			assertEquals(writtenRoot, fixture.table.getRootBufferIdForNative());
 			assertEquals(setEntriesRows(), rowsOf(fixture));
 		}
 	}
@@ -165,20 +179,27 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 			assumeNativeTable(fixture);
 			appendThree(fixture);
 			assertEquals("the rows must be written", 3, fixture.table.getRecordCount());
+			int writtenRoot = fixture.table.getRootBufferIdForNative();
+			assertTrue("the kernel append must publish a root", writtenRoot >= 0);
 			fixture.commit();
 
 			assertTrue("undo must remove the kernel-appended rows", fixture.handle.undo());
 			assertEquals("the record count must return to the pre-write value", 0,
 				fixture.table.getRecordCount());
+			assertEquals("undo must reset the root", -1,
+				fixture.table.getRootBufferIdForNative());
 			assertTrue(rowsOf(fixture).isEmpty());
 
 			assertTrue("redo must restore the kernel-appended rows", fixture.handle.redo());
 			assertEquals(3, fixture.table.getRecordCount());
+			assertEquals("redo must restore the persisted root", writtenRoot,
+				fixture.table.getRootBufferIdForNative());
 			assertEquals(appendRows(), rowsOf(fixture));
 
 			fixture.reloadNativeStorage();
 			assertEquals("a fresh open at the persisted root must still see the rows", 3,
 				fixture.table.getRecordCount());
+			assertEquals(writtenRoot, fixture.table.getRootBufferIdForNative());
 			assertEquals(appendRows(), rowsOf(fixture));
 		}
 	}
@@ -188,19 +209,30 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 		try (Fixture fixture = new Fixture(true)) {
 			assumeNativeTable(fixture);
 			fixture.adapter.setEntries(entries());
+			int writtenRoot = fixture.table.getRootBufferIdForNative();
 
 			// The adapter's own precondition (same as the Java path).
 			assertThrows(IllegalStateException.class, () -> fixture.adapter.setEntries(entries()));
 
-			// The kernel's non-empty-table rule, reached through the binding.
-			assertThrows(IllegalStateException.class,
+			// The kernel's non-empty-table rule (-13), reached through the binding.
+			IllegalStateException notEmpty = assertThrows(IllegalStateException.class,
 				() -> NativeA13Write.get()
 						.putEntries(fixture.table, new String[] { "ram" }, new int[] { 0 },
 							new boolean[] { false }));
+			assertTrue("the non-empty refusal must carry -13: " + notEmpty.getMessage(),
+				notEmpty.getMessage().contains("-13"));
 
-			// addBaseAddress key = addresses.length, so this key exists.
-			assertThrows(IllegalStateException.class,
+			// addBaseAddress key = addresses.length, so this key exists (-12).
+			IllegalStateException duplicate = assertThrows(IllegalStateException.class,
 				() -> NativeA13Write.get().appendEntry(fixture.table, 0, "ram", 0, false));
+			assertTrue("the duplicate refusal must carry -12: " + duplicate.getMessage(),
+				duplicate.getMessage().contains("-12"));
+
+			// A negative key is the kernel's -15, mapped to IllegalArgumentException.
+			IllegalArgumentException invalidKey = assertThrows(IllegalArgumentException.class,
+				() -> NativeA13Write.get().appendEntry(fixture.table, -1, "ram", 0, false));
+			assertTrue("the invalid-key refusal must carry -15: " + invalidKey.getMessage(),
+				invalidKey.getMessage().contains("-15"));
 
 			String overLong = "a".repeat(65536);
 			assertThrows(IllegalArgumentException.class,
@@ -214,6 +246,8 @@ public class AddressMapA13WriteTest extends AbstractGenericTest {
 
 			assertEquals("a refused call leaves the three rows in place", 3,
 				fixture.table.getRecordCount());
+			assertEquals("a refused call must not move the root", writtenRoot,
+				fixture.table.getRootBufferIdForNative());
 		}
 	}
 

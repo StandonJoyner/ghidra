@@ -28,6 +28,17 @@
 //! buffer creation/chunking and every address-arithmetic helper stay in Java.
 //! The C declaration for this export is owned by W1 and is not part of this
 //! file; the symbol name and signature follow the W0 sheet verbatim.
+//!
+//! Root publication (T2 #1): the create bypasses `Table.putRecord`, so it
+//! reports the root its write produced through the mandatory
+//! `int64_t *out_root`; Java writes it into the master `TableRecord` before it
+//! maps the return code. A refusal that wrote nothing reports the root the
+//! table had on entry, and a bad handle leaves the fail-closed `-1`.
+//!
+//! Errors (T2 #3): a column the codec refuses is `GN_E_ROW_INVALID` (-14) and
+//! a key that already exists is `GN_E_DUPLICATE_KEY` (-12); pure descriptor
+//! errors (null out pointer, null row, null id array with a positive count)
+//! stay `GN_E_ILLEGAL_ARG` (-4).
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
@@ -35,8 +46,9 @@ use std::slice;
 use crate::db::table;
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
-/// Returned when the engine refuses the write (the row engine's own code).
-const GN_E_ILLEGAL_STATE: i32 = -7;
+/// A column value the row codec refuses (name length, `size`, id counts or id
+/// values).
+const GN_E_ROW_INVALID: i32 = -14;
 
 /// Upper bound for either id array, matching the W0 sheet's `1 << 20`.
 const MAX_IDS: i32 = 1 << 20;
@@ -66,6 +78,11 @@ fn illegal(message: &str) -> i32 {
     GN_E_ILLEGAL_ARG
 }
 
+fn row_invalid(message: &str) -> i32 {
+    set_err(message, GN_E_ROW_INVALID);
+    GN_E_ROW_INVALID
+}
+
 fn push_be4(out: &mut Vec<u8>, value: i32) {
     out.extend_from_slice(&value.to_be_bytes());
 }
@@ -88,7 +105,7 @@ fn push_int_array(out: &mut Vec<u8>, ids: &[i32]) {
 /// refused before any read, so a bad descriptor can not walk foreign memory.
 fn read_name(pointer: *const u8, len: i32) -> Result<&'static [u8], i32> {
     if !(0..=MAX_NAME_LEN).contains(&len) {
-        return Err(illegal("file bytes filename length out of range"));
+        return Err(row_invalid("file bytes filename length out of range"));
     }
     if len == 0 {
         return Ok(&[]);
@@ -104,7 +121,7 @@ fn read_name(pointer: *const u8, len: i32) -> Result<&'static [u8], i32> {
 /// Copy one caller-owned `int[]`, enforcing the count and id policies.
 fn read_ids(pointer: *const i32, count: i32, what: &str) -> Result<&'static [i32], i32> {
     if !(0..=MAX_IDS).contains(&count) {
-        return Err(illegal(match what {
+        return Err(row_invalid(match what {
             "chain" => "file bytes chain id count out of range",
             _ => "file bytes layered id count out of range",
         }));
@@ -127,17 +144,17 @@ fn read_ids(pointer: *const i32, count: i32, what: &str) -> Result<&'static [i32
 fn encode_row(row: &GnFileBytesRowV0) -> Result<Vec<u8>, i32> {
     let name = read_name(row.filename_utf8, row.filename_len)?;
     if row.size < 0 {
-        return Err(illegal("negative file bytes size"));
+        return Err(row_invalid("negative file bytes size"));
     }
     if row.chain_count != row.layered_count {
-        return Err(illegal(
+        return Err(row_invalid(
             "chain and layered id counts must be equal (one layered buffer per original)",
         ));
     }
     let chain = read_ids(row.chain_ids, row.chain_count, "chain")?;
     let layered = read_ids(row.layered_ids, row.layered_count, "layered")?;
     if chain.iter().chain(layered.iter()).any(|id| *id <= 0) {
-        return Err(illegal("buffer ids must be positive"));
+        return Err(row_invalid("buffer ids must be positive"));
     }
 
     let mut body = Vec::with_capacity(4 + name.len() + 16 + 2 * (4 + 2 + 4 * chain.len()));
@@ -155,21 +172,25 @@ fn encode_row(row: &GnFileBytesRowV0) -> Result<Vec<u8>, i32> {
 /// * `row` - the five column values; ranges are validated before any write.
 /// * `out_key` - the allocated record key (0 on failure).
 /// * `out_inserted` - 1 on success; a create never replaces, so 0 is the
-///   `GN_E_ILLEGAL_STATE` collision path.
+///   `GN_E_DUPLICATE_KEY` collision path.
+/// * `out_root` - mandatory (T2 #1): the root after this write, the entry root
+///   when nothing was written, `-1` for a bad handle.
 ///
-/// Errors: `GN_E_ILLEGAL_ARG` (-4) on a bad descriptor, `GN_E_ILLEGAL_STATE`
-/// (-7) when the peeked key already exists or the engine reports a replace,
-/// `GN_E_BAD_HANDLE` (-100) for a dead table handle, the engine's own code for
-/// a lower-layer write failure.
+/// Errors: `GN_E_ILLEGAL_ARG` (-4) on a bad descriptor (null out pointer, null
+/// row, null id array with a positive count), `GN_E_ROW_INVALID` (-14) on a
+/// column the codec refuses, `GN_E_DUPLICATE_KEY` (-12) when the peeked key
+/// already exists or the engine reports a replace, `GN_E_BAD_HANDLE` (-100) for
+/// a dead table handle, the engine's own code for a lower-layer write failure.
 #[no_mangle]
 pub extern "C" fn gn_fb_append_row(
     table_handle: u64,
     row: *const GnFileBytesRowV0,
     out_key: *mut i64,
     out_inserted: *mut u8,
+    out_root: *mut i64,
 ) -> i32 {
     match catch_unwind(AssertUnwindSafe(|| {
-        append_impl(table_handle, row, out_key, out_inserted)
+        append_impl(table_handle, row, out_key, out_inserted, out_root)
     })) {
         Ok(code) => code,
         Err(_) => {
@@ -184,21 +205,31 @@ fn append_impl(
     row: *const GnFileBytesRowV0,
     out_key: *mut i64,
     out_inserted: *mut u8,
+    out_root: *mut i64,
 ) -> i32 {
     // Fail-closed outputs first: a bad *row* still reports 0/0, so Java never
     // sees a stale key on an error path. This is the order W1's sibling export
     // uses (`gn_addr_map_append_entry`), and the contract behind
-    // "out_inserted = 0 is GN_E_ILLEGAL_STATE" in the W0 sheet.
-    if out_key.is_null() || out_inserted.is_null() {
+    // "out_inserted = 0 is GN_E_DUPLICATE_KEY" in the W0 sheet.
+    if out_key.is_null() || out_inserted.is_null() || out_root.is_null() {
         return illegal("null out pointer");
     }
-    // Safety: both out pointers were null-checked above.
+    // Safety: all out pointers were null-checked above.
     unsafe {
         *out_key = 0;
         *out_inserted = 0;
+        *out_root = -1;
     }
     if row.is_null() {
         return illegal("null file bytes row");
+    }
+    // Seed the root before the row is encoded: a content refusal wrote nothing,
+    // so Java must rewrite the master record with the tree it already has.
+    match table::current_root(table_handle) {
+        // Safety: `out_root` was null-checked above.
+        Ok(root) => unsafe { *out_root = i64::from(root) },
+        // A bad handle keeps the fail-closed -1 and reports its own code.
+        Err(code) => return code,
     }
     // Safety: `row` is non-NULL and points at one caller-owned struct.
     let row = unsafe { &*row };
@@ -207,20 +238,25 @@ fn append_impl(
         Err(code) => return code,
     };
     match table::put_body_with_allocated_key(table_handle, &body) {
-        Ok((key, _root, true)) => {
-            // Safety: both pointers were null-checked above.
+        Ok((key, written_root, true)) => {
+            // Safety: all three pointers were null-checked above.
             unsafe {
                 *out_key = key;
                 *out_inserted = 1;
+                *out_root = i64::from(written_root);
             }
             GN_OK
         }
-        Ok((_key, _root, false)) => {
+        Ok((_key, written_root, false)) => {
             // A create must never replace; the engine checks absence first, so
             // this is only reachable if that contract changes.
-            set_err("record key already exists", GN_E_ILLEGAL_STATE);
-            GN_E_ILLEGAL_STATE
+            set_err("record key already exists", table::GN_E_DUPLICATE_KEY);
+            // Safety: checked above; the replace left the tree at this root.
+            unsafe { *out_root = i64::from(written_root) };
+            table::GN_E_DUPLICATE_KEY
         }
+        // The collision and the lower-layer refusals wrote nothing, so
+        // `*out_root` already carries the entry root.
         Err(code) => code,
     }
 }
@@ -236,6 +272,8 @@ mod tests {
     use std::ffi::CStr;
 
     const GN_E_BAD_HANDLE: i32 = -100;
+    /// T2 (#3): the collision code, owned by the table module.
+    const GN_E_DUPLICATE_KEY: i32 = -12;
     const LONG_KEY: u8 = 3;
     /// The real V0 schema: String, Long, Long, Binary, Binary.
     const FILE_BYTES_FIELDS: [u8; 5] = [4, 3, 3, 5, 5];
@@ -336,11 +374,12 @@ mod tests {
         }
     }
 
-    fn append(table: u64, row: &GnFileBytesRowV0) -> (i32, i64, u8) {
+    fn append(table: u64, row: &GnFileBytesRowV0) -> (i32, i64, u8, i64) {
         let mut key = -1i64;
         let mut inserted = 9u8;
-        let rc = gn_fb_append_row(table, row, &mut key, &mut inserted);
-        (rc, key, inserted)
+        let mut root = -9i64;
+        let rc = gn_fb_append_row(table, row, &mut key, &mut inserted, &mut root);
+        (rc, key, inserted, root)
     }
 
     /// The encoded body must be exactly what Java's `DBRecord.write` produces.
@@ -350,9 +389,10 @@ mod tests {
         let name = b"sample.bin";
         let row = row(name, 0x1122_3344_5566_7788, 3, &[5, 6], &[7, 8]);
 
-        let (rc, key, inserted) = append(fixture.table, &row);
+        let (rc, key, inserted, root) = append(fixture.table, &row);
         assert_eq!(rc, GN_OK, "append failed: {}", last_error());
         assert_eq!((key, inserted), (0, 1));
+        assert!(root >= 0, "a successful create publishes a real root");
 
         let mut expected = Vec::new();
         expected.extend_from_slice(&(name.len() as i32).to_be_bytes());
@@ -379,17 +419,19 @@ mod tests {
         let fixture = Fixture::new();
         let name = "π.bin".as_bytes();
         let first = row(name, 0, 1, &[1], &[2]);
-        let (rc, key, _) = append(fixture.table, &first);
+        let (rc, key, _, root) = append(fixture.table, &first);
         assert_eq!(rc, GN_OK, "append failed: {}", last_error());
         assert_eq!(key, 0);
+        assert!(root >= 0, "the first create publishes a root");
         let body = fixture.get(0);
         assert_eq!(&body[..4], &(name.len() as i32).to_be_bytes());
         assert_eq!(&body[4..4 + name.len()], name);
 
         let empty = row(&[], 0, 0, &[], &[]);
-        let (rc, key, _) = append(fixture.table, &empty);
+        let (rc, key, _, root) = append(fixture.table, &empty);
         assert_eq!(rc, GN_OK, "empty name failed: {}", last_error());
         assert_eq!(key, 1);
+        assert!(root >= 0, "the second create publishes a root");
         let body = fixture.get(1);
         // An empty name only zeroes the name prefix; the row still carries the
         // Offset/Size columns and two empty BinaryCodedField prefixes.
@@ -412,13 +454,14 @@ mod tests {
         let first = row(b"one", 0, 1, &[1], &[2]);
         let second = row(b"two", 0, 2, &[3], &[4]);
         assert_eq!(append(fixture.table, &first).0, GN_OK);
-        let (rc, key, inserted) = append(fixture.table, &second);
+        let (rc, key, inserted, root) = append(fixture.table, &second);
         assert_eq!(rc, GN_OK, "second append failed: {}", last_error());
         assert_eq!((key, inserted), (1, 1));
+        assert!(root >= 0, "the second create publishes a root");
         assert_eq!(fixture.row_count(), 2);
     }
 
-    /// A peek that names a live key is refused with -7 and writes nothing.
+    /// A peek that names a live key is refused with -12 and writes nothing.
     #[test]
     fn ls4_a13_fb_existing_key_is_refused_without_writing() {
         let fixture = Fixture::new();
@@ -437,10 +480,18 @@ mod tests {
         assert_eq!(inserted, 1);
         assert_eq!(gn_table_clear_keys(fixture.table), GN_OK);
 
+        let entry_root = table::current_root(fixture.table).expect("root of a live table");
+        assert!(entry_root >= 0);
+
         let row = row(b"collision", 0, 1, &[1], &[2]);
-        let (rc, key, inserted) = append(fixture.table, &row);
-        assert_eq!(rc, GN_E_ILLEGAL_STATE, "{}", last_error());
+        let (rc, key, inserted, root) = append(fixture.table, &row);
+        assert_eq!(rc, GN_E_DUPLICATE_KEY, "{}", last_error());
         assert_eq!((key, inserted), (0, 0));
+        assert_eq!(
+            root,
+            i64::from(entry_root),
+            "a refused create reports the unchanged root"
+        );
         assert_eq!(fixture.row_count(), 1, "the refused row must not be added");
         let mut found = 9u8;
         assert_eq!(gn_table_has(fixture.table, 0, &mut found), GN_OK);
@@ -452,17 +503,18 @@ mod tests {
     fn ls4_a13_fb_bad_handle_is_reported() {
         let fixture = Fixture::new();
         let row = row(b"x", 0, 1, &[1], &[2]);
-        let (rc, key, inserted) = append(0xDEAD_BEEF, &row);
+        let (rc, key, inserted, root) = append(0xDEAD_BEEF, &row);
         assert_eq!(rc, GN_E_BAD_HANDLE, "{}", last_error());
-        assert_eq!((key, inserted), (0, 0));
+        assert_eq!((key, inserted, root), (0, 0, -1), "fail-closed");
 
         assert_eq!(gn_table_close(fixture.table), GN_OK);
-        let (rc, key, inserted) = append(fixture.table, &row);
+        let (rc, key, inserted, root) = append(fixture.table, &row);
         assert!(rc < 0, "a closed table must be refused, got {rc}");
         assert_eq!((key, inserted), (0, 0));
+        assert_eq!(root, -1);
     }
 
-    /// Every descriptor problem is -4 and leaves the table untouched.
+    /// Every descriptor problem is -4 or -14 and leaves the table untouched.
     #[test]
     fn ls4_a13_fb_malformed_descriptors_are_rejected_before_any_write() {
         let fixture = Fixture::new();
@@ -470,36 +522,68 @@ mod tests {
 
         let mut key = 7i64;
         let mut inserted = 9u8;
+        let mut root = 9i64;
         assert_eq!(
-            gn_fb_append_row(fixture.table, std::ptr::null(), &mut key, &mut inserted),
+            gn_fb_append_row(
+                fixture.table,
+                std::ptr::null(),
+                &mut key,
+                &mut inserted,
+                &mut root
+            ),
             GN_E_ILLEGAL_ARG
         );
-        assert_eq!((key, inserted), (0, 0));
+        assert_eq!((key, inserted, root), (0, 0, -1));
         assert_eq!(
-            gn_fb_append_row(fixture.table, &good, std::ptr::null_mut(), &mut inserted),
+            gn_fb_append_row(
+                fixture.table,
+                &good,
+                std::ptr::null_mut(),
+                &mut inserted,
+                &mut root
+            ),
             GN_E_ILLEGAL_ARG
         );
         assert_eq!(
-            gn_fb_append_row(fixture.table, &good, &mut key, std::ptr::null_mut()),
+            gn_fb_append_row(
+                fixture.table,
+                &good,
+                &mut key,
+                std::ptr::null_mut(),
+                &mut root
+            ),
             GN_E_ILLEGAL_ARG
+        );
+        assert_eq!(
+            gn_fb_append_row(
+                fixture.table,
+                &good,
+                &mut key,
+                &mut inserted,
+                std::ptr::null_mut()
+            ),
+            GN_E_ILLEGAL_ARG,
+            "out_root is mandatory"
         );
 
+        // Column values are -14; a null pointer that goes with a positive
+        // count is a descriptor problem and stays -4.
         let negative_size = row(b"ok", 0, -1, &[1], &[2]);
-        assert_eq!(append(fixture.table, &negative_size).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &negative_size).0, GN_E_ROW_INVALID);
 
         let mut mismatched = good;
         mismatched.layered_count = 2;
-        assert_eq!(append(fixture.table, &mismatched).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &mismatched).0, GN_E_ROW_INVALID);
 
         let zero_id = [0i32];
         let mut zero = good;
         zero.chain_ids = zero_id.as_ptr();
-        assert_eq!(append(fixture.table, &zero).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &zero).0, GN_E_ROW_INVALID);
 
         let negative_id = [-3i32];
         let mut negative = good;
         negative.layered_ids = negative_id.as_ptr();
-        assert_eq!(append(fixture.table, &negative).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &negative).0, GN_E_ROW_INVALID);
 
         let mut null_ids = good;
         null_ids.chain_ids = std::ptr::null();
@@ -508,12 +592,12 @@ mod tests {
         let mut too_many = good;
         too_many.chain_count = MAX_IDS + 1;
         too_many.layered_count = MAX_IDS + 1;
-        assert_eq!(append(fixture.table, &too_many).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &too_many).0, GN_E_ROW_INVALID);
 
         let mut negative_count = good;
         negative_count.chain_count = -1;
         negative_count.layered_count = -1;
-        assert_eq!(append(fixture.table, &negative_count).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &negative_count).0, GN_E_ROW_INVALID);
 
         let mut null_name = good;
         null_name.filename_utf8 = std::ptr::null();
@@ -521,15 +605,17 @@ mod tests {
 
         let mut long_name = good;
         long_name.filename_len = MAX_NAME_LEN + 1;
-        assert_eq!(append(fixture.table, &long_name).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &long_name).0, GN_E_ROW_INVALID);
 
         let mut negative_name = good;
         negative_name.filename_len = -1;
-        assert_eq!(append(fixture.table, &negative_name).0, GN_E_ILLEGAL_ARG);
+        assert_eq!(append(fixture.table, &negative_name).0, GN_E_ROW_INVALID);
 
         assert_eq!(fixture.row_count(), 0, "no refusal may leave a row behind");
         // The same table still accepts a valid row afterwards.
-        assert_eq!(append(fixture.table, &good).0, GN_OK, "{}", last_error());
+        let (rc, _, _, root) = append(fixture.table, &good);
+        assert_eq!(rc, GN_OK, "{}", last_error());
+        assert!(root >= 0);
         assert_eq!(fixture.row_count(), 1);
     }
 
@@ -540,12 +626,13 @@ mod tests {
         // LONG-only fixed 8-byte schema: the encoded File Bytes body is longer.
         let fixture = Fixture::with_fields(&[3]);
         let row = row(b"too-long", 0, 1, &[1], &[2]);
-        let (rc, key, inserted) = append(fixture.table, &row);
+        let (rc, key, inserted, root) = append(fixture.table, &row);
         assert!(
             rc < 0,
             "a body the engine refuses must surface its code, got {rc}"
         );
         assert_eq!((key, inserted), (0, 0));
+        assert_eq!(root, -1, "an empty table still reports -1");
         assert_eq!(fixture.row_count(), 0);
     }
 }

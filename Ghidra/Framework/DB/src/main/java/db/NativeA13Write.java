@@ -60,12 +60,23 @@ public final class NativeA13Write {
 	private static final String ENABLED_PROP = "ghidra.db.nativeA13Write.enabled";
 	private static final String BUILD_ID_RESOURCE = "/ghidra_native_build.properties";
 	private static final int EXPECTED_MAJOR = 1;
+	/**
+	 * Minor the A13 signatures need. T2 (#1) appended {@code out_root} to all
+	 * three exports at minor 6 without bumping {@code GN_ABI_VERSION}, so the
+	 * check is a floor ({@code minor >= 6}), not equality: a later append-only
+	 * minor stays compatible as long as the build id matches.
+	 */
+	private static final int EXPECTED_MINOR = 6;
 
 	private static final int GN_OK = 0;
 	private static final int GN_E_IO = -1;
 	private static final int GN_E_CLOSED = -3;
 	private static final int GN_E_ILLEGAL_ARG = -4;
 	private static final int GN_E_ILLEGAL_STATE = -7;
+	private static final int GN_E_DUPLICATE_KEY = -12;
+	private static final int GN_E_NOT_EMPTY = -13;
+	private static final int GN_E_ROW_INVALID = -14;
+	private static final int GN_E_INVALID_KEY = -15;
 	private static final int GN_E_BAD_HANDLE = -100;
 	private static final int GN_E_INTERNAL = -101;
 	private static final int GN_E_ABI = -102;
@@ -171,12 +182,18 @@ public final class NativeA13Write {
 	/**
 	 * Write one dense {@code 0..count-1} batch into an empty {@code ADDRESS MAP}
 	 * table ({@code AddressMapDBAdapterV1.setEntries}).
+	 * <p>
+	 * The kernel's {@code out_root} is adopted by the table <em>before</em>
+	 * {@code check} so that even a failed call leaves the master record naming
+	 * the tree the kernel actually has (a rolled-back batch reports its
+	 * post-rollback root).
 	 * @param table the address-map table
 	 * @param names {@code Space Name} values, one per row
 	 * @param segments {@code Segment} values, one per row
 	 * @param deleted {@code Deleted} values, one per row
-	 * @throws IllegalArgumentException a null or over-long name, or a kernel -4
-	 * @throws IllegalStateException the table is not empty, or a key exists (-7)
+	 * @throws IllegalArgumentException a null or over-long name, or a kernel -4/-14
+	 * @throws IllegalStateException the table is not empty (-13) or a key exists
+	 *         (-12)
 	 * @throws java.io.IOException a bad handle, a low-level write failure or a
 	 *         failed rollback
 	 */
@@ -193,7 +210,11 @@ public final class NativeA13Write {
 				writeRow(arena, rows, i * ROW_STRIDE, names[i], segments[i], deleted[i]);
 			}
 			MemorySegment outWritten = arena.allocate(ValueLayout.JAVA_INT);
-			int rc = (int) putEntriesH.invokeExact(tableHandle, rows, names.length, outWritten);
+			MemorySegment outRoot = arena.allocate(ValueLayout.JAVA_LONG);
+			int rc =
+				(int) putEntriesH.invokeExact(tableHandle, rows, names.length, outWritten,
+					outRoot);
+			adoptRoot(table, rc, outRoot);
 			check(rc, "gn_addr_map_put_entries");
 		}
 		catch (java.io.IOException | RuntimeException e) {
@@ -213,8 +234,9 @@ public final class NativeA13Write {
 	 * @param segment {@code Segment}
 	 * @param deleted {@code Deleted}
 	 * @return the stored key
-	 * @throws IllegalArgumentException a negative key, a null or over-long name
-	 * @throws IllegalStateException the key already exists (-7)
+	 * @throws IllegalArgumentException a negative key (-15), a null or over-long
+	 *         name, or a kernel -4/-14
+	 * @throws IllegalStateException the key already exists (-12)
 	 * @throws java.io.IOException a bad handle or a low-level write failure
 	 */
 	public long appendEntry(Table table, long key, String name, int segment, boolean deleted)
@@ -225,7 +247,10 @@ public final class NativeA13Write {
 			writeRow(arena, row, 0, name, segment, deleted);
 			MemorySegment outKey = arena.allocate(ValueLayout.JAVA_LONG);
 			MemorySegment outInserted = arena.allocate(ValueLayout.JAVA_BYTE);
-			int rc = (int) appendEntryH.invokeExact(tableHandle, row, key, outKey, outInserted);
+			MemorySegment outRoot = arena.allocate(ValueLayout.JAVA_LONG);
+			int rc = (int) appendEntryH.invokeExact(tableHandle, row, key, outKey, outInserted,
+				outRoot);
+			adoptRoot(table, rc, outRoot);
 			check(rc, "gn_addr_map_append_entry");
 			return outKey.get(ValueLayout.JAVA_LONG, 0);
 		}
@@ -249,7 +274,9 @@ public final class NativeA13Write {
 	 * @throws IOException if the table is not native, the write fails or the row
 	 *           can not be read back
 	 * @throws IllegalArgumentException for a descriptor the kernel refuses
-	 * @throws IllegalStateException for a key collision (a create never replaces)
+	 *           (-4) or a column it refuses (-14)
+	 * @throws IllegalStateException for a key collision (-12; a create never
+	 *           replaces)
 	 * @throws UnsupportedOperationException when the switch is on but the kernel
 	 *           is unavailable
 	 */
@@ -296,13 +323,16 @@ public final class NativeA13Write {
 
 			MemorySegment outKey = arena.allocate(ValueLayout.JAVA_LONG);
 			MemorySegment outInserted = arena.allocate(ValueLayout.JAVA_BYTE);
+			MemorySegment outRoot = arena.allocate(ValueLayout.JAVA_LONG);
 			int rc;
 			try {
-				rc = (int) loader.append.invokeExact(tableHandle, row, outKey, outInserted);
+				rc = (int) loader.append.invokeExact(tableHandle, row, outKey, outInserted,
+					outRoot);
 			}
 			catch (Throwable t) {
 				throw new IOException("gn_fb_append_row failed: " + t, t);
 			}
+			adoptRoot(table, rc, outRoot);
 			check(rc, loader, "gn_fb_append_row");
 			if (outInserted.get(ValueLayout.JAVA_BYTE, 0) != 1) {
 				throw new IllegalStateException("gn_fb_append_row reported a replace, not a create");
@@ -353,6 +383,23 @@ public final class NativeA13Write {
 		return segment;
 	}
 
+	/**
+	 * Adopt the root the kernel published through {@code out_root}.
+	 * <p>
+	 * Called before {@code check} on purpose: a call that failed after writing
+	 * (a rolled-back batch) reports the post-rollback root, so the master record
+	 * must follow it even though the call throws. A bad handle is fail-closed
+	 * with {@code -1} and is not adopted; a bad ABI never reaches a call.
+	 * @param table the table the write belongs to
+	 * @param rc the kernel return code
+	 * @param outRoot the {@code int64_t *out_root} cell
+	 */
+	private static void adoptRoot(Table table, int rc, MemorySegment outRoot) {
+		if (rc != GN_E_BAD_HANDLE && rc != GN_E_ABI) {
+			table.updateRootBufferIdFromNative((int) outRoot.get(ValueLayout.JAVA_LONG, 0));
+		}
+	}
+
 	private void check(int rc, String symbol) throws java.io.IOException {
 		if (rc == GN_OK) {
 			return;
@@ -361,8 +408,12 @@ public final class NativeA13Write {
 			(lastError().isEmpty() ? "" : ": " + lastError());
 		switch (rc) {
 			case GN_E_ILLEGAL_ARG:
+			case GN_E_ROW_INVALID:
+			case GN_E_INVALID_KEY:
 				throw new IllegalArgumentException(message);
 			case GN_E_ILLEGAL_STATE:
+			case GN_E_DUPLICATE_KEY:
+			case GN_E_NOT_EMPTY:
 				throw new IllegalStateException(message);
 			default:
 				throw new java.io.IOException(message);
@@ -374,8 +425,12 @@ public final class NativeA13Write {
 			case GN_OK:
 				return;
 			case GN_E_ILLEGAL_ARG:
+			case GN_E_ROW_INVALID:
+			case GN_E_INVALID_KEY:
 				throw new IllegalArgumentException(operation + " rejected: " + loader.lastError());
 			case GN_E_ILLEGAL_STATE:
+			case GN_E_DUPLICATE_KEY:
+			case GN_E_NOT_EMPTY:
 				throw new IllegalStateException(operation + " rejected: " + loader.lastError());
 			case GN_E_IO:
 			case GN_E_CLOSED:
@@ -453,7 +508,9 @@ public final class NativeA13Write {
 			MethodHandle abiH = NativeDll.bind(symbols, "gn_abi_version",
 				FunctionDescriptor.of(ValueLayout.JAVA_INT));
 			int abi = (int) abiH.invokeExact();
-			if ((abi >>> 16) != EXPECTED_MAJOR) {
+			int major = abi >>> 16;
+			int minor = abi & 0xffff;
+			if (major != EXPECTED_MAJOR || minor < EXPECTED_MINOR) {
 				loadFailure = "wrong ABI 0x" + Integer.toHexString(abi) + " in " + dll;
 				Msg.debug(NativeA13Write.class, "native A13 write: wrong ABI 0x" +
 					Integer.toHexString(abi) + " in " + dll);
@@ -463,14 +520,16 @@ public final class NativeA13Write {
 			Loader loaded = new Loader(arena,
 				NativeDll.bind(symbols, "gn_addr_map_put_entries",
 					FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
-						ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
+						ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+						ValueLayout.ADDRESS)),
 				NativeDll.bind(symbols, "gn_addr_map_append_entry",
 					FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 						ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
-						ValueLayout.ADDRESS)),
+						ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
 				NativeDll.bind(symbols, "gn_fb_append_row",
 					FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
-						ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+						ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+						ValueLayout.ADDRESS)),
 				NativeDll.bind(symbols, "gn_last_error",
 					FunctionDescriptor.of(ValueLayout.ADDRESS)));
 			Msg.info(NativeA13Write.class, "native A13 write ACTIVE dll=" +
