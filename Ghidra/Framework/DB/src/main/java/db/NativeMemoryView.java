@@ -103,8 +103,9 @@ public final class NativeMemoryView {
 	 * statuses, reusing GnCrossReadResult). Minor 6 appended the mapped sub-block ABI (C5a-C5c:
 	 * GnMemMappedSub, gn_mem_mapped_* exports, gn_mem_sub_block_plan_mapped, negative codes
 	 * -20..-23; DA187 M-DEC-2).
-	 * The version stays compared exactly, so a stale DLL is refused at load instead of
-	 * decoding a shifted entry.
+	 * The version is compared as {@code major == EXPECTED_MAJOR && minor >= EXPECTED_MINOR}:
+	 * a newer minor only means appended ABI, and the build-id check in front of it
+	 * is still the hard guard against pairing this Java tree with a different DLL.
 	 */
 	private static final int EXPECTED_MINOR = 6;
 	private static final int MAX_TEXT_BYTES = 4096;
@@ -813,9 +814,9 @@ public final class NativeMemoryView {
 			int abi = (int) abiH.invokeExact();
 			int major = abi >>> 16;
 			int minor = abi & 0xffff;
-			if (major != EXPECTED_MAJOR || minor != EXPECTED_MINOR) {
+			if (major != EXPECTED_MAJOR || minor < EXPECTED_MINOR) {
 				Msg.debug(NativeMemoryView.class, "L1 native memory view: ABI 0x" +
-					Integer.toHexString(abi) + " is not 0x" + Integer.toHexString(
+					Integer.toHexString(abi) + " is older than 0x" + Integer.toHexString(
 						(EXPECTED_MAJOR << 16) | EXPECTED_MINOR) + " in " + dll);
 				arena.close();
 				return null;

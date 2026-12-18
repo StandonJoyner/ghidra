@@ -2490,14 +2490,30 @@ GN_API int32_t gn_mem_set_file_bytes_chains(
  * mapped sub-block records itself when an image is committed (attach/reload),
  * replacing the shell's two pushes.  The special id array has exactly seven
  * entries in the order VARIABLE, REGISTER, STACK, EXTERNAL, HASH, NO_ADDRESS,
- * EXT_FROM (-1 for an absent space).  Returns GN_OK, -1 for a bad handle and
+ * EXT_FROM (-1 for an absent space).  A NULL `sources` or a `size` below
+ * sizeof(gn_mem_sources) is also -2; only min(size, 48) bytes are ever read.
+ * Returns GN_OK, -1 for a bad handle and
  * -2 for a malformed argument or snapshot; a refused bind leaves the previous
  * binding in place. */
-GN_API int32_t gn_mem_bind_sources(
-    gn_handle bm, int32_t subs_root, int32_t file_bytes_root,
-    const uint8_t *addr_blob, int32_t addr_blob_len,
-    const int32_t *space_ids, int32_t space_ids_len,
-    const int32_t *special_ids, int32_t special_ids_len);
+/* Size-versioned source binding for gn_mem_bind_sources.
+ * `size` must be >= sizeof(gn_mem_sources). Fields after `size` are fixed for
+ * this version; future fields are appended and ignored by older kernels.
+ * Alignment: 8 bytes on x86_64; pointers are 8-byte aligned.  The explicit
+ * offsets keep the 48-byte layout visible; no implicit padding is relied on. */
+typedef struct gn_mem_sources {
+    uint32_t size;               /* offset 0: sizeof(gn_mem_sources) = 48 */
+    int32_t  subs_root;          /* offset 4 */
+    int32_t  file_bytes_root;    /* offset 8 */
+    int32_t  addr_blob_len;      /* offset 12 */
+    const uint8_t *addr_blob;    /* offset 16 */
+    int32_t  space_ids_len;      /* offset 24 */
+    int32_t  special_ids_len;    /* offset 28 */
+    const int32_t *space_ids;    /* offset 32 */
+    const int32_t *special_ids;  /* offset 40 */
+} gn_mem_sources;                /* sizeof = 48, align = 8 */
+
+GN_API int32_t gn_mem_bind_sources(gn_handle bm,
+                                   const gn_mem_sources *sources);
 
 /* 1 when the attached block carries layered chain records, 0 when it carries
  * none (including an unattached block), -1 for a bad handle.  Probing never
