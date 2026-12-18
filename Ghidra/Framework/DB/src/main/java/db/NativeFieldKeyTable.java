@@ -57,6 +57,10 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	private final long table;
 	private int rootBufferId;
 	private boolean closed;
+	/** Successful puts issued through this writer (D1 activity proof). */
+	private long puts;
+	/** Whether the last put inserted a new key rather than replacing one. */
+	private boolean lastInserted;
 
 	// Perfopt (third cut): reusable downcall scratch. Shared (not confined):
 	// FieldIndexTable maintenance is NOT single-threaded -- the writer is
@@ -180,8 +184,28 @@ final class NativeFieldKeyTable implements AutoCloseable {
 			throw abiFailure(loader, "gn_table_put_fieldkey", t);
 		}
 		check(loader, rc, "gn_table_put_fieldkey");
+		lastInserted = outResult.get(ValueLayout.JAVA_BYTE, 0) != 0;
+		++puts;
 		rootBufferId = outRoot.get(ValueLayout.JAVA_INT, 0);
 		return rootBufferId;
+	}
+
+	/**
+	 * Activity counter (LS-5c M2 D1): successful kernel field-key row writes
+	 * issued through this writer. Tests use it to prove the native write is live
+	 * instead of a silent Java fallback; it is not a product API.
+	 * @return number of accepted puts
+	 */
+	long puts() {
+		return puts;
+	}
+
+	/**
+	 * Whether the last successful put inserted a new key.
+	 * @return true for an insert, false for a replacement
+	 */
+	boolean lastPutInserted() {
+		return lastInserted;
 	}
 
 	/** Key scratch segment, grown on demand and reused across downcalls. */

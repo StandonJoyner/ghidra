@@ -95,8 +95,8 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | `M0` | 内核前置：非长键表「打开 + 读对」取证（§2），Java 原始键行 oracle + 构造语料 + 双语料对拍 | **完成（DA170）** |
-| `M1` | c 三表行编解码下沉内核骨架：独立开关（默认关）、`Function Definitions`/`Function Parameters` 长键路径复用 a/b 形态、`Calling Conventions` 单字节键编码/解码 + 键序裁定落地（§2.3） | 未开工 |
-| `M2` | 接线与回归：Java 壳 + Rust codec + `NativeTableStorage` 缝、`encodes()` 活性自证、`:DB:test`/`:SoftwareModeling:test` 非退化 | 未开工 |
+| `M1` | c 三表行编解码下沉内核骨架：独立开关（默认关）、`Function Definitions`/`Function Parameters` 长键路径复用 a/b 形态、`Calling Conventions` 单字节键编码/解码 + 键序裁定落地（§2.3） | **完成（2026-12-19，PR #6 合并 `b071a782`；M1c 夹具双腿证据 `evidence/ls5c-signature/20261219-m1c`，PR #7 合并 `405eeb23`）** |
+| `M2` | 接线与回归：Java 壳 + Rust codec + `NativeTableStorage` 缝、`encodes()` 活性自证、`:DB:test`/`:SoftwareModeling:test` 非退化 | **实现已落（2026-12-19，裁定 A2/B1/C1/D1 见 §7.2），待 CI native 跑非退化验证** |
 | `M3` | 出口取证：三表构造负载 digest 差分对（0 行兜底）、跨引擎互读、trace、无 JVM 读、开关双腿 | 未开工 |
 
 ## 5 出口判据（M3 验收）与停车
@@ -185,6 +185,21 @@ Conventions` 行编解码需要扩 ABI（新增键形状以外的语义）；③
 - 落点/命名：`docs/programdb/evidence/ls5c-signature/2026MMDD-<tag>/<leg>/`，`<tag>`=`npp|shell32`，`<leg>`=`java|native`；每腿 `verify.txt`、`rawtable-oracle.txt`、`report.md`；工作副本落 `build/ls5c-signature/<tag>/project/`（build 下，不入库）。沿用 `evidence/ls5c-prereq/20261214-rawtable/{npp,shell32}/` 与 `evidence/ls5b-leaf-digest/20261214-m3/legA-<corpus>/` 的目录形态。
 - 留档要求（按 `evidence/README.md:9-18`）：只提交判据产物与溯源；`.gbf`/`project/`/`corpus/` 是可再生捕获，已被 `.gitignore:97-113` 忽略，不入库。`verify.txt` 必须带 provenance 头（tag/source-project/database/db-sha256/db-bytes/corpus/tables/dbdump/command/oracle kept+dropped/exit），由既有脚本 `run-ls5c-rawtable-pair.ps1:146-171` 生成。另提交 `store-manifest.json`（每腿库文件名、bytes、FNV-1a64、SHA256、三表行数、corpus key/name 映射）与 `source-hashes.json`（脚本/Java/Rust 源哈希）以及 `*.log.cmd`（命令行）；`report.md` 写结论（PASS/FAIL + 差异）。
 - 基线：已按 native-enabled 口径钉死（run `50337185678`），见 §5 第 5 条；M1 出口的非退化对比必须与该口径一致。
+
+### 7.2 `M2` 产品接线四项裁定（2026-12-19，用户裁定 A2/B1/C1/D1，基线 `405eeb23`）
+
+1. **A2：签名开关不改变长键两表的存储路径。** `Function Definitions` / `Function Parameters` 已由全局
+   `ghidra.db.nativeTable.*` 开关覆盖，签名开关只做分类，不做 A1（开关关时强制回 Java B+ 树，与「关闭时行为与现状
+   完全一致」冲突），也不做 A3（新增内核 body 编解码会扩 ABI 面）。**措辞校正**：这两表由内核拥有的是
+   **内核行写**（native table put），body 仍由 Java `DBRecordCodec` 编码；不得写成「native 编码」。
+2. **B1：`Calling Conventions` 走 `db.Table` 内部写缝。** 新增
+   `Table.putRecordNativeFieldKey(DBRecord)`：内部完成 `DBRecordCodec` 编 body、`NativeFieldKeyTable.put`、
+   root 与 recordCount 回写，全部在 `DBHandle` 锁内；adapter 只做开关判断与 Java 回退。不做整表 `TableStorage`
+   下沉（B3）。CC append-only（§7.1.2），本阶段只接 put，不接 delete/update。
+3. **C1：只补 recordCount。** 与 Java `putFieldKeyRecord` 等价（插入 +1、替换不变）；`maxKey` 不记，
+   登记为既有语义差异（Java field-key 路径本身不跟踪 maxKey）。
+4. **D1：活性自证用计数。** CC 计 `NativeFieldKeyTable.puts()`（经 `Table.nativeFieldKeyWriterPutsForTest()`），
+   长键两表计 `NativeTableStorage.rowWrites()`；表述为「内核行写生效」，不声称内核 body 编码。
 
 ## 8 侦察（M0 已完成，登记备查）
 

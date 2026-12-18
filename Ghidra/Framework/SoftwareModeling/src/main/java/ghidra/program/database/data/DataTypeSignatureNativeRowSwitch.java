@@ -23,26 +23,30 @@ import db.Schema;
 import db.StringField;
 
 /**
- * LS-5c M1 feature switch for the native signature-cluster row codec
+ * LS-5c feature switch for the native signature-cluster row path
  * ({@code ghidra.db.nativeDataTypeSignatureRowCodec.enabled}, default off).
  * <p>
- * M1 ships this switch and its binding point only: no signature-cluster codec
- * is wired anywhere yet, so the stock Java read/write path is always taken
- * regardless of the switch. M2 binds the three tables to the kernel through
- * this single seam (contract §10.5 rollback clause: turning the switch off must
- * reproduce the Java path byte-for-byte, because the slice never changes the
- * file layout).
+ * M1 shipped the switch and the schema classifier only. M2 (2026-12-19 ruling
+ * A2/B1) binds {@code Calling Conventions} only: when the switch is on,
+ * {@code CallingConventionDBAdapterV0} writes through the kernel field-key
+ * writer ({@link db.Table#putRecordNativeFieldKey(db.DBRecord)}); when it is
+ * off, or the kernel writer is unavailable, the stock Java B+ tree takes the
+ * write, so the product default is unchanged (contract §10.5 rollback clause).
  * <p>
- * The two long-key tables keep the LS-5a/LS-5b row shape, so M2 reuses the
- * existing long-key storage/codec path without inventing a new body format.
- * {@code Calling Conventions} is the only byte-key table and will use the
- * field-key seam ({@code FkMode::FixedVar}) instead.
+ * The two long-key tables ({@code Function Definitions} and
+ * {@code Function Parameters}) are already served by the global
+ * {@code ghidra.db.nativeTable.*} switches, so this switch deliberately does
+ * not change their storage path (ruling A2: routing them here on switch-off
+ * would contradict "switch off behaves exactly as today"). Their body codec
+ * also stays the Java {@code DBRecordCodec}; what the kernel owns for them is
+ * the <b>kernel row write</b> (the native table put), not a native body encoder.
+ * That wording is the one used by the M2 evidence and tests.
  */
 final class DataTypeSignatureNativeRowSwitch {
 
 	static final String ENABLED_PROP = "ghidra.db.nativeDataTypeSignatureRowCodec.enabled";
 
-	/** The three signature-cluster tables and their M2 row path. */
+	/** The three signature-cluster tables and their row path (M2 ruling A2). */
 	enum Table {
 		FUNCTION_DEFINITIONS(true),
 		FUNCTION_PARAMETERS(true),
@@ -55,8 +59,9 @@ final class DataTypeSignatureNativeRowSwitch {
 		}
 
 		/**
-		 * True when this table keeps the LS-5a/LS-5b long-key row shape and can
-		 * reuse the existing long-key storage/codec path unchanged.
+		 * True when this table keeps the LS-5a/LS-5b long-key row shape and is
+		 * served by the global native-table switches; this signature switch only
+		 * classifies it and does not change its storage path (ruling A2).
 		 * @return true for the two long-key tables, false for the byte-key table
 		 */
 		boolean usesLongKeyRows() {
