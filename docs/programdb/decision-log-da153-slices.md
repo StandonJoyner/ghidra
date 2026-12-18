@@ -1082,3 +1082,41 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - W3b 未启动；删除路径仍走 Java，buffer 不释放。
 - A12 未开始；缺基线库/语料。
 - 本条目只登记现状，不改变 DA207/DA208/DA209 的既有裁定。
+
+## DA211 W3b 裁定：选 A，删除留 Java、A13 记「部分收口」（2026-12-18）
+
+### 一、事实
+
+- **裁定选 A**：保持 Java `FileBytesAdapterV0.deleteFileBytes` 与现状，A13 记为「部分收口」，W3b 不启动；删除路径继续走 Java。
+- **B 被否**：接受「删除不释放」并把删行下沉内核，会把该语义固化成内核契约，且并不修复 original/layered 链的 DataBuffer 泄漏；后续修释放要再改一次已下沉的删除契约。
+- **C 单独立项**：先做 buffer 释放取证（所有权、引用计数、其他持有者、保存/重开、undo/redo），再谈释放与下沉；不属于 A13/W3b。
+- **坐标纠正**：本基线 `a06f6ade` 的真正删除点是 `FileBytesAdapterV0.java:163-168`；先前引用的 `:148-157` 实际是 `refresh()` 收尾与 `refreshFileBytesAfterNativeWrite()`，不是删除方法。
+- **证据留存**：决策对比原文已原样复制为 `docs/programdb/evidence/ls4-a13/20261218-closeout/w3b-decision.md`（sha256 `fea374d695c0d892948ebd38e735cdb100d15e9eda9425368f2182da7d17a9d2`）。
+- **已验证（静态）**：`deleteFileBytes` 只 `table.deleteRecord` + `invalidate`（`FileBytesAdapterV0.java:163-168`）；`invalidate` 只置 `invalid=true`（`FileBytes.java:271-273`）；`DBBuffer.delete()` 才释放底层（`DBBuffer.java:268-272`），删除路径未调用。
+- **未验证**：保存/关闭/重开后未释放的 DataBuffer 是否持久保留；除 `FileBytes` 两个 `DBBuffer[]` 外是否还有其他持有者；长跑 create/delete 的增长曲线。
+
+### 二、裁定
+
+- **A 为当前唯一执行项**：不新增 `gn_fb_delete_row`，不改 ABI，不动 `deleteFileBytes`；A13 状态保持「部分收口/阻塞」，不宣称完成。
+- **B 不启动**：除非用户明确接受「删除不释放缓冲」并签字，否则不把删除语义下沉；本次未签字，故否决。
+- **C 另立 DA**：先立项做 buffer 生命周期取证，取得持有者证据后再决定是否修释放、是否下沉；不并入 A13。
+
+### 三、依据
+
+- **W0 规格默认不下沉**：W3a 判「不释放」时，默认不启动 W3b；只有用户明确接受才放行（`ls4/a13-spec.md:125-127`、`:435-445`）。
+- **B 的代价**：只搬删行、不修泄漏；把「删除不释放」写进内核后，未来修释放需要兼容旧行为或再加一层，复杂度更高。
+- **C 的影响面**：跨 `FileBytes`/`DBBuffer`/`BufferMgr`/undo/保存重开多个域，属存储层语义改造，明显超出 A13 行写范围。
+
+### 四、证据
+
+- 决策对比：`docs/programdb/evidence/ls4-a13/20261218-closeout/w3b-decision.md`（§2 对比表、§6 推荐）。
+- 代码坐标：`FileBytesAdapterV0.java:163-168`（删除）、`:181-186`（layered 创建）、`FileBytes.java:62-73`（两个 `DBBuffer[]`）、`:271-273`（invalidate）、`DBBuffer.java:268-272`（delete）、`BufferMgr.java:898/1134`（release/delete）。
+- 既有债务：`docs/programdb/design/l2-slice-index-filebytes.md:181-186`。
+- 前置台账：DA207（A13 部分收口）、DA210（W3b 登记为未启动）。
+
+### 五、残余
+
+- W3b 不启动；删除仍 Java，original/layered DataBuffer 仍不释放。
+- C 未立项；持有者/引用计数/保存重开证据均未取证。
+- 保存后是否持久保留未实测；不得据此宣称「关闭即回收」。
+- 本条目只落 W3b 裁定，不改变 DA207/DA208/DA209/DA210 的既有事实。
