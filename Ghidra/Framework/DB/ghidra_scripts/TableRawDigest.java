@@ -30,10 +30,13 @@
 // `getBinaryData(value) + getBinaryData(primaryKey)` is used unchanged, so the LS-4/A12
 // oracles stay reproducible with this same tool.
 //
-// In `storedkeys` mode the script also prints a final `RESULT: PASS|FAIL` line: every
-// requested table must produce at least one digest, and every indexed column of a requested
-// table must succeed. Callers must gate on `RESULT: PASS` because analyzeHeadless can exit
-// 0 even when a script throws.
+// In `storedkeys` mode the script also prints a final `RESULT: PASS|FAIL` line. A requested
+// table that does not exist in this import (e.g. a per-address big-reference list) is
+// reported as `ABSENT <name>` and counted in `absent=`, not treated as an error; a table
+// that exists but has no indexed column, or a real read/reflection/write failure, is an
+// error. PASS requires `errors=0` and a digest for every indexed column of every table that
+// does exist. Callers must gate on `RESULT: PASS` because analyzeHeadless can exit 0 even
+// when a script throws.
 //
 // Output: DIGEST <name>#<indexedColumn> count=<n> keyfnv=<hex16> bodyfnv=<hex16>
 //
@@ -186,6 +189,7 @@ public class TableRawDigest extends GhidraScript {
 		if (names.isEmpty()) {
 			printerr("usage: TableRawDigest.java <table[,table...]> [keys<n>] [storedkeys]");
 			if (storedKeys) {
+				println("RESULT: FAIL tables=0 digests=0 expected=0 absent=0 errors=1");
 				println("RESULT: FAIL reason=no-tables");
 			}
 			return;
@@ -193,21 +197,24 @@ public class TableRawDigest extends GhidraScript {
 		if (storedKeys) {
 			println("# storedkeys=1 encoding=db.IndexField.write");
 		}
-		List<String> failures = new ArrayList<>();
+		List<String> errors = new ArrayList<>();
 		int digests = 0;
 		int expected = 0;
+		int absent = 0;
 		Object dbh = currentProgram.getClass().getMethod("getDBHandle").invoke(currentProgram);
 		for (String name : names) {
 			Table table = ((DBHandle) dbh).getTable(name);
 			if (table == null) {
-				println("DIGEST " + name + " missing=1");
-				failures.add(name + ": missing table");
+				// Not created in this import; the caller's table list is a superset. This is
+				// not a read failure, but it also contributes no digest.
+				println("ABSENT " + name);
+				absent++;
 				continue;
 			}
 			int[] indexed = table.getIndexedColumns();
 			if (indexed.length == 0) {
-				println("INDEXES " + name + " none=1");
-				failures.add(name + ": no indexed columns");
+				println("NOINDEX " + name);
+				errors.add(name + ": no indexed columns");
 				continue;
 			}
 			expected += indexed.length;
@@ -236,19 +243,20 @@ public class TableRawDigest extends GhidraScript {
 				catch (Exception e) {
 					// Keep going so one bad column cannot hide the rest, then fail the run.
 					println("ERROR " + name + "#" + column + " " + e);
-					failures.add(name + "#" + column + ": " + e);
+					errors.add(name + "#" + column + ": " + e);
 				}
 			}
 		}
 		if (storedKeys) {
-			if (failures.isEmpty() && digests == expected && expected > 0) {
-				println("RESULT: PASS tables=" + names.size() + " digests=" + digests);
+			if (errors.isEmpty() && digests == expected && expected > 0) {
+				println("RESULT: PASS tables=" + names.size() + " digests=" + digests
+						+ " absent=" + absent);
 			}
 			else {
 				println("RESULT: FAIL tables=" + names.size() + " digests=" + digests
-						+ " expected=" + expected + " errors=" + failures.size());
-				for (String failure : failures) {
-					println("RESULT: FAIL reason=" + failure);
+						+ " expected=" + expected + " absent=" + absent + " errors=" + errors.size());
+				for (String error : errors) {
+					println("RESULT: FAIL reason=" + error);
 				}
 			}
 		}
