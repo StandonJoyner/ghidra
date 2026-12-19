@@ -61,9 +61,15 @@ import ghidra.util.Msg;
  * {@link FieldIndexTable.PrimaryKeyIterator}, so its turnarounds replay
  * cleanly (DB46 batch 2, RC-2).
  * <p>
+ * DB46 batch 5 (RC-3) adds the other use of the same replay: {@code delete()}.
+ * The native index-value stream is read-only, so the wrapper rebuilds the Java
+ * iterator the same way and repositions it on the row it last handed out before
+ * delegating the delete. No ABI is added, and "delete every record of this index
+ * value" stays Java's semantics.
+ * <p>
  * Not thread-safe, matching the non-concurrent DBFieldIterator
  * contract. The fallback factory is invoked lazily, at most once, and
- * only on failure.
+ * only on failure or on the first delete.
  */
 final class NativeFallbackFieldIterator implements DBFieldIterator {
 
@@ -150,13 +156,37 @@ final class NativeFallbackFieldIterator implements DBFieldIterator {
 		}
 	}
 
+	/**
+	 * Serve a delete through Java (DB46 RC-3).
+	 * <p>
+	 * The native index-value stream is read-only, but callers legitimately delete
+	 * the records behind the row they were just handed: {@code DBFieldIterator.delete()}
+	 * means "delete every record of this index value". The only way to keep the
+	 * position without a new kernel export is to rebuild the Java iterator for the
+	 * same query, replay the events this wrapper already handed out onto it, and
+	 * then delegate - zero ABI change, and the Java
+	 * {@link FieldIndexTable.IndexFieldIterator#delete()} owns the semantics.
+	 * <p>
+	 * The native primary-key stream implements {@code delete()} itself, and a
+	 * stream that already fell back is on Java, so both of those go straight to
+	 * the delegate.
+	 *
+	 * @return the Java iterator's answer; false when no row was handed out
+	 * @throws IOException if the Java iterator cannot be built, or the replay
+	 *             diverges from what the native stream handed out
+	 */
 	@Override
 	public boolean delete() throws IOException {
-		// No fallback: the native index iterators refuse delete() with
-		// UnsupportedOperationException and that stays. After a fallback
-		// the Java delegate's lastKey was set by the replayed
-		// next()/previous() calls, so its delete() targets the last
-		// handed-out row, exactly as the native stream would have.
+		if (delegate instanceof NativeIndexFieldIterator) {
+			// The read-only index-value stream cannot delete for itself.
+			if (handedOut.isEmpty()) {
+				// No row was handed out, so there is no index value to delete.
+				// Java answers false for the same state.
+				return false;
+			}
+			NativeIndexFieldIterator.recordDeleteServedByJava();
+			switchToJava(null);
+		}
 		return delegate.delete();
 	}
 
@@ -174,17 +204,31 @@ final class NativeFallbackFieldIterator implements DBFieldIterator {
 	 * IOException {@code e}.
 	 */
 	private void fallBackToJava(IOException e) throws IOException {
-		fellBack = true;
 		NativeIndexFieldIterator.recordFallback();
 		Msg.warn(this,
 			"native stream failed mid-scan, falling back to Java: " + e.getMessage());
+		switchToJava(e);
+	}
+
+	/**
+	 * Rebuild the Java iterator and replay the handed-out events onto it.
+	 *
+	 * @param original the native failure being recovered from, or null when the
+	 *            switch is a delete (RC-3) and there is no native failure
+	 */
+	private void switchToJava(IOException original) throws IOException {
+		fellBack = true;
+		// The native stream is abandoned here, so release its cursor before the
+		// Java iterator takes over: a delete per index value would otherwise leak
+		// one kernel cursor (and its page pins) per handed-out row.
+		closeNativeDelegate();
 
 		DBFieldIterator java;
 		try {
 			java = fallbackFactory.get();
 		}
 		catch (IOException factoryFailure) {
-			throw e;
+			throw original != null ? original : factoryFailure;
 		}
 		delegate = java;
 
@@ -194,13 +238,25 @@ final class NativeFallbackFieldIterator implements DBFieldIterator {
 				replayed = event.forward() ? java.next() : java.previous();
 			}
 			catch (IOException | NoSuchElementException replayFailure) {
-				throw e;
+				throw original != null ? original : new IOException(
+					"cannot replay the native index stream onto Java for delete", replayFailure);
 			}
 			boolean equal = event.value() == null ? replayed == null
 					: replayed != null && replayed.equals(event.value());
 			if (!equal) {
-				throw e;
+				throw original != null ? original : new IOException(
+					"native index stream diverged from Java during delete replay");
 			}
+		}
+	}
+
+	/** Release the kernel cursor of the native delegate, if it is still in place. */
+	private void closeNativeDelegate() {
+		if (delegate instanceof NativeIndexFieldIterator indexIterator) {
+			indexIterator.close();
+		}
+		else if (delegate instanceof NativePrimaryKeyIterator keyIterator) {
+			keyIterator.close();
 		}
 	}
 }

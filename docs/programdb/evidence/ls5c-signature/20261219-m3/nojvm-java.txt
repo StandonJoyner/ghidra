@@ -1,0 +1,7 @@
+exit=0
+dbdump: 3 tables in /workspace/ghidra-q2z6jn1n/build/ls5c-signature/m3/java/signature-java.gbf, usable page bytes 507
+ORACLE db=signature-java.gbf bytes=4096 fnv=cbb3411c09e65667 sha256=185e729faf8b5f2a59dbcae6555d8ddcb8afd908c031e9bd02e7a349f67bd745
+VERIFY Function Definitions PASS count=3
+VERIFY Function Parameters PASS count=3
+VERIFY Calling Conventions PASS count=3
+RESULT: PASS

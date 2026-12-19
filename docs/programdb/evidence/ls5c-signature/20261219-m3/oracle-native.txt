@@ -1,0 +1,4 @@
+# db basename=signature-native.gbf bytes=4608 sha256=245112c42c108ced30d17ff4938f398caaf81e916b67532ceac3b417ad5e1cf6 fnv=961133c7ab5ef2c3
+DIGEST Function Definitions count=3 keyfnv=c2654236a2e0585 bodyfnv=1ac5aae5f84eaa9f
+DIGEST Function Parameters count=3 keyfnv=c2654236a2e0585 bodyfnv=240f8001f812c05
+DIGEST Calling Conventions count=3 keyfnv=eaa3721875e21702 bodyfnv=da2ae79fbfee9c14

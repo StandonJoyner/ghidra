@@ -319,6 +319,20 @@ public class FieldIndexTable extends IndexTable {
 			byte[] keyBytes = writeKeyBytes(f);
 			int newRoot = put ? writer.put(keyBytes) : writer.delete(keyBytes);
 			indexTable.updateRootBufferIdFromNative(newRoot);
+			// The kernel wrote the backing tree behind the Java Table's back, so the
+			// index table's modCount must record it: a live Java B-tree iterator
+			// re-seeks only when modCount moved (DB46 batch 5, :891).
+			indexTable.noteNativeWrite();
+			// The persisted row count needs the same treatment, or isConsistent()
+			// reports stored-count=0 against a full index (RC-4, :1230).
+			if (put) {
+				if (writer.lastPutInserted()) {
+					indexTable.adjustRecordCountFromNative(1);
+				}
+			}
+			else if (writer.lastDeleteRemoved()) {
+				indexTable.adjustRecordCountFromNative(-1);
+			}
 			NativeIndexFieldIterator.recordMaintenanceWrite();
 			return true;
 		}

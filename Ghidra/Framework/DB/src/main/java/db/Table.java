@@ -353,6 +353,44 @@ public class Table {
 	}
 
 	/**
+	 * Mark this table as modified by a kernel write that bypassed the Java
+	 * B-tree (secondary-index maintenance, DA134).
+	 * <p>
+	 * Java B-tree iterators key their position off {@link #modCount}: they
+	 * re-seek the last handed-out key only when it changed. A native entry
+	 * removal that leaves the root id alone still shifts the entries inside a
+	 * leaf, so without this bump a live iterator keeps its stale key index and
+	 * skips the neighbour row (DB46 batch 5, {@code DBIndexedTableTest
+	 * #testRecordIteratorDelete}:891). Root-adoption alone is not enough
+	 * because the common case - deleting inside an existing leaf - never moves
+	 * the root.
+	 */
+	void noteNativeWrite() {
+		++modCount;
+	}
+
+	/**
+	 * Keep the persisted record count in step with a kernel write that bypassed
+	 * the Java B-tree (secondary-index maintenance, DA134).
+	 * <p>
+	 * Java's {@code putRecord}/{@code deleteRecord} own this counter; a native
+	 * index write never reaches them, so the backing index table stayed at
+	 * {@code stored-count=0} while its iterator served every row - exactly what
+	 * {@code DBHandle#isConsistent} reports for an index table (DB46 batch 5,
+	 * {@code DBIndexedTableTest#testConsistencyAndIndexRebuild}:1230).
+	 *
+	 * @param delta +1 for an inserted row, -1 for a deleted one, 0 for a
+	 *            replacement
+	 */
+	void adjustRecordCountFromNative(int delta) {
+		if (delta == 0) {
+			return;
+		}
+		recordCount += delta;
+		tableRecord.setRecordCount(recordCount);
+	}
+
+	/**
 	 * Test hook.
 	 * @return current root buffer id of this table
 	 */

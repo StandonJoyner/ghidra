@@ -1,0 +1,4 @@
+# db basename=signature-java.gbf bytes=4096 sha256=185e729faf8b5f2a59dbcae6555d8ddcb8afd908c031e9bd02e7a349f67bd745 fnv=cbb3411c09e65667
+DIGEST Function Definitions count=3 keyfnv=c2654236a2e0585 bodyfnv=1ac5aae5f84eaa9f
+DIGEST Function Parameters count=3 keyfnv=c2654236a2e0585 bodyfnv=240f8001f812c05
+DIGEST Calling Conventions count=3 keyfnv=eaa3721875e21702 bodyfnv=da2ae79fbfee9c14

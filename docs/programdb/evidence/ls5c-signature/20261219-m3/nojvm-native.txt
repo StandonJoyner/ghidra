@@ -1,0 +1,7 @@
+exit=0
+dbdump: 3 tables in /workspace/ghidra-q2z6jn1n/build/ls5c-signature/m3/native/signature-native.gbf, usable page bytes 507
+ORACLE db=signature-native.gbf bytes=4608 fnv=961133c7ab5ef2c3 sha256=245112c42c108ced30d17ff4938f398caaf81e916b67532ceac3b417ad5e1cf6
+VERIFY Function Definitions PASS count=3
+VERIFY Function Parameters PASS count=3
+VERIFY Calling Conventions PASS count=3
+RESULT: PASS
