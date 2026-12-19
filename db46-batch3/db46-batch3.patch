@@ -1,0 +1,214 @@
+From 0704fa0aeffbc59694a3a6f802a4ed06bb5193a3 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rust=20=E5=86=99=E5=85=A5=E5=B7=A5=E7=A8=8B=E5=B8=88?=
+ <agent@trae.local>
+Date: Sun, 20 Dec 2026 02:17:11 +0800
+Subject: [PATCH] DB46 batch3: gate the 0x37 key order on the native index-row
+ path
+
+`IndexField(FixedField10, Long)` (0x37) has no `KeyOrder::for_key_type`
+entry, so the kernel compares its trailing long primary key unsigned while
+Java compares it signed; the bounds also invert (Long.MIN_VALUE encodes
+above Long.MAX_VALUE bytewise), so a point query or a bounded scan matches
+no row at all. Add 0x37 to the same non-routable set as batch 1's 0x35 and
+0x70-0x76: the four native entry points refuse before touching the kernel
+and count the refusal as key_order_unmapped, and the caller keeps the Java
+B-tree.
+
+Routing table and entry-point coverage updated: 0x37 is pinned to
+IndexField(FixedField10, Long) and a new case drives all four entry points
+on one 0x37 table (+4 refusals, Java answers unchanged, no kernel rows
+served, no point query answered).
+
+No kernel, ABI, batch-1 gate or batch-2 turnaround change.
+---
+ .../DB/src/main/java/db/FieldIndexTable.java  |  7 +-
+ .../java/db/NativeIndexFieldIterator.java     | 10 +-
+ .../java/db/NativeIndexRowRoutingTest.java    | 94 ++++++++++++++++++-
+ 3 files changed, 101 insertions(+), 10 deletions(-)
+
+diff --git a/Ghidra/Framework/DB/src/main/java/db/FieldIndexTable.java b/Ghidra/Framework/DB/src/main/java/db/FieldIndexTable.java
+index ce47ef7d..92c37765 100644
+--- a/Ghidra/Framework/DB/src/main/java/db/FieldIndexTable.java
++++ b/Ghidra/Framework/DB/src/main/java/db/FieldIndexTable.java
+@@ -419,9 +419,10 @@ public class FieldIndexTable extends IndexTable {
+ 	 * Refuse an index whose key order the kernel cannot reproduce, whole.
+ 	 * <p>
+ 	 * DB46 RC-1: the kernel's key-order table has no entry for
+-	 * {@code IndexField(Binary, Long)} (0x35) or for any indexed column under a
+-	 * {@code FixedField10} primary key (0x70-0x76), so it compares those index
+-	 * trees bytewise while Java wrote them in field order. Every bound and seek in
++	 * {@code IndexField(Binary, Long)} (0x35), for
++	 * {@code IndexField(FixedField10, Long)} (0x37), or for any indexed column under a
++	 * {@code FixedField10} primary key (0x70-0x76), so it compares those index trees
++	 * bytewise while Java wrote them in field order. Every bound and seek in
+ 	 * such a tree lands on the wrong row, so the four native entry points call this
+ 	 * first and the caller keeps the Java B-tree. The refusal is counted exactly
+ 	 * like the pre-existing ones ({@code variable_length}, {@code start_field}):
+diff --git a/Ghidra/Framework/DB/src/main/java/db/NativeIndexFieldIterator.java b/Ghidra/Framework/DB/src/main/java/db/NativeIndexFieldIterator.java
+index 2140f349..891babd2 100644
+--- a/Ghidra/Framework/DB/src/main/java/db/NativeIndexFieldIterator.java
++++ b/Ghidra/Framework/DB/src/main/java/db/NativeIndexFieldIterator.java
+@@ -80,11 +80,17 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
+ 	 * <p>
+ 	 * The kernel compares index keys through its own key-order table
+ 	 * ({@code KeyOrder::for_key_type} in {@code native/ghidra-native/src/db/table.rs}).
+-	 * Two shapes have no entry there and would fall back to a bytewise comparison
++	 * Three shapes have no entry there and would fall back to a bytewise comparison
+ 	 * while the rows were written in field order (DB46 RC-1):
+ 	 * <ul>
+ 	 * <li>{@code 0x35} - {@code IndexField(Binary, Long)}: Binary index values
+ 	 * compare by {@code BinaryField.compareTo} on Java, bytewise on the kernel;</li>
++	 * <li>{@code 0x37} - {@code IndexField(FixedField10, Long)}: the kernel has no
++	 * order for it, so the trailing {@code long} primary key compares unsigned while
++	 * Java compares it signed. Within one indexed value the rows come back in the
++	 * wrong order, and the bounds invert ({@code Long.MIN_VALUE} encodes above
++	 * {@code Long.MAX_VALUE} bytewise), so a point query or a range matches no row at
++	 * all;</li>
+ 	 * <li>{@code 0x70}..{@code 0x76} - any indexed column under a
+ 	 * {@code FixedField10} primary key: the value is signed on Java and unsigned on
+ 	 * the kernel.</li>
+@@ -101,7 +107,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
+ 	 */
+ 	public static boolean isRoutableKeyType(byte keyType) {
+ 		int type = keyType & 0xff;
+-		if (type == 0x35) {
++		if (type == 0x35 || type == 0x37) {
+ 			return false;
+ 		}
+ 		return type < 0x70 || type > 0x76;
+diff --git a/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java b/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java
+index 4f53f406..de725569 100644
+--- a/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java
++++ b/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java
+@@ -29,14 +29,17 @@ import org.junit.Test;
+ import generic.test.AbstractGenericTest;
+ 
+ /**
+- * DB46 批次 1：{@link NativeIndexFieldIterator#isRoutableKeyType(byte)} 的路由门控。
++ * DB46 批次 1 / 批次 3：{@link NativeIndexFieldIterator#isRoutableKeyType(byte)} 的路由门控。
+  * <p>
+  * 归因报告（db46-triage §3 步骤 2）把 45 条失败里的 17 条收敛到 RC-1：内核
+  * {@code KeyOrder::for_key_type} 没有 {@code 0x35}（{@code IndexField(Binary, Long)}）
+  * 和 {@code 0x70-0x76}（{@code FixedField10} 主键）的条目，索引树却由 Java 按字段序写入，
+- * 因此内核的每次 bound/seek 都落在错行上。本类钉住止血后的语义：
++ * 因此内核的每次 bound/seek 都落在错行上。批次 3 把同源的第三种形状
++ * {@code 0x37}（{@code IndexField(FixedField10, Long)}）并入同一门控：内核按无符号比尾部
++ * long 主键（Java 有符号），且 {@code Long.MIN_VALUE} 的编码在字节序里高于
++ * {@code Long.MAX_VALUE}，点查/区间的上下界因此反转。本类钉住止血后的语义：
+  * <ol>
+- * <li>这两类键型的四个原生入口（{@code findPrimaryKeysNative} /
++ * <li>这三类键型的四个原生入口（{@code findPrimaryKeysNative} /
+  * {@code nativeIndexIterator} / {@code nativePrimaryKeyIterator} /
+  * {@code nativeSingleValueKeyIterator}）全部拒绝原生路径，并按
+  * {@code key_order_unmapped} 计数；</li>
+@@ -83,8 +86,8 @@ public class NativeIndexRowRoutingTest extends AbstractGenericTest {
+ 	/* ==================== 1. 键型形状 ==================== */
+ 
+ 	/**
+-	 * 报告里的两个形状必须真的对应这两个编码，且门控表的边界与规格一致：
+-	 * {@code 0x35} 与 {@code 0x70-0x76} 不可路由，其余（含写侧白名单里的
++	 * 报告里的三个形状必须真的对应这三个编码，且门控表的边界与规格一致：
++	 * {@code 0x35}、{@code 0x37} 与 {@code 0x70-0x76} 不可路由，其余（含写侧白名单里的
+ 	 * {@code 0x30-0x36/0x80-0x84} 和两侧都按字节比较的 {@code 0x77}）保持现状。
+ 	 */
+ 	@Test
+@@ -94,6 +97,11 @@ public class NativeIndexRowRoutingTest extends AbstractGenericTest {
+ 		assertFalse("0x35 has no kernel key order",
+ 			NativeIndexFieldIterator.isRoutableKeyType((byte) 0x35));
+ 
++		assertEquals("IndexField(FixedField10, Long) is the 0x37 shape", 0x37,
++			IndexField.getIndexFieldType(FixedField10.INSTANCE, LongField.INSTANCE) & 0xff);
++		assertFalse("0x37 orders the trailing long unsigned on the kernel, signed on Java",
++			NativeIndexFieldIterator.isRoutableKeyType((byte) 0x37));
++
+ 		assertEquals("IndexField(Int, FixedField10) is the 0x72 shape", 0x72,
+ 			IndexField.getIndexFieldType(IntField.INSTANCE, FixedField10.INSTANCE) & 0xff);
+ 		for (int type = 0x70; type <= 0x76; type++) {
+@@ -234,8 +242,84 @@ public class NativeIndexRowRoutingTest extends AbstractGenericTest {
+ 			NativeIndexFieldIterator.servedRows());
+ 	}
+ 
++	/* ==================== 5. 0x37 四个入口 ==================== */
++
++	/**
++	 * DB46 批次 3：{@code 0x37}（{@code IndexField(FixedField10, Long)}）与批次 1 的两个
++	 * 形状同源，四个入口同样整体拒绝。这里一次覆盖四个入口——0x37 的索引列是定长
++	 * {@code FixedField10}，不存在 0x35 那种「变长列让 {@code indexFieldIterator} 本身
++	 * 不可用」的限制，所以 +4 可以全落在同一种键型上。
++	 * <p>
++	 * 断言三件事：答案与开关关闭时的 Java 结果逐条相同；四个入口各计一次
++	 * {@code key_order_unmapped}（总计 +4）；门控在碰内核之前，所以既没有服务行也没有
++	 * 回答点查。
++	 */
++	@Test
++	public void fixedValueLongKeyRefusesAllFourEntryPoints() throws IOException {
++		Table table = createFixedValueLongKeyTable("fix37routes");
++		FixedField10 probe = fixedKey(5);
++
++		// 关闭开关：Java 即 oracle，且一次拒绝都不能记。
++		System.setProperty(NATIVE_SWITCH, "false");
++		long unsupportedOff = NativeIndexFieldIterator.unsupportedIterators();
++		Field[] javaPoint = findKeys(table, probe);
++		List<Field> javaRangeKeys = recordKeyFields(table.indexIterator(0, probe, probe, true));
++		List<Field> javaSingleKeys = fieldValues(table.indexKeyIteratorBefore(0, probe));
++		List<Field> javaIndexValues = fieldValues(table.indexFieldIterator(0));
++		assertEquals("a switched-off path must not count a refusal", unsupportedOff,
++			NativeIndexFieldIterator.unsupportedIterators());
++		assertArrayEquals("the Java leg is the oracle",
++			new Field[] { new LongField(1000), new LongField(1001), new LongField(1004) },
++			javaPoint);
++		assertEquals("only the three distinct index values survive",
++			List.of(fixedKey(1), fixedKey(5), fixedKey(7)), javaIndexValues);
++
++		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
++		long served = NativeIndexFieldIterator.servedRows();
++		long pointQueries = NativeIndexFieldIterator.pointQueries();
++
++		// 打开开关：四个入口各拒绝一次，答案不变。
++		System.setProperty(NATIVE_SWITCH, "true");
++		assertArrayEquals("findPrimaryKeysNative (0x37)", javaPoint, findKeys(table, probe));
++		assertEquals("nativePrimaryKeyIterator (0x37)", javaRangeKeys,
++			recordKeyFields(table.indexIterator(0, probe, probe, true)));
++		assertEquals("nativeSingleValueKeyIterator (0x37)", javaSingleKeys,
++			fieldValues(table.indexKeyIteratorBefore(0, probe)));
++		assertEquals("nativeIndexIterator (0x37)", javaIndexValues,
++			fieldValues(table.indexFieldIterator(0)));
++		assertEquals("each of the four entry points must count one refusal", unsupported + 4,
++			NativeIndexFieldIterator.unsupportedIterators());
++		assertEquals("a refused index must not serve a row", served,
++			NativeIndexFieldIterator.servedRows());
++		assertEquals("a refused index must not answer the point query", pointQueries,
++			NativeIndexFieldIterator.pointQueries());
++
++		String breakdown = NativeIndexFieldIterator.unsupportedBreakdown();
++		assertTrue("the refusal must be attributed to the key order: " + breakdown,
++			breakdown.contains("fix37routes#0 reason=key_order_unmapped"));
++	}
++
+ 	/* ==================== helpers ==================== */
+ 
++	/** 0x37：long 主键 + FixedField10 索引列（值 5 出现三次）。 */
++	private Table createFixedValueLongKeyTable(String name) throws IOException {
++		long tx = dbh.startTransaction();
++		try {
++			Table table = DBTestUtils.createLongKeyTable(dbh, name, DBTestUtils.SINGLE_FIXED, true,
++				false);
++			int[] values = { 5, 5, 1, 7, 5 };
++			for (int i = 0; i < values.length; i++) {
++				DBRecord rec = table.getSchema().createRecord(1000L + i);
++				rec.setField(0, fixedKey(values[i]));
++				table.putRecord(rec);
++			}
++			return table;
++		}
++		finally {
++			dbh.endTransaction(tx, true);
++		}
++	}
++
+ 	/** 0x35：long 主键 + Binary 索引列（值 0x0102 出现三次）。 */
+ 	private Table createBinaryIndexTable(String name) throws IOException {
+ 		long tx = dbh.startTransaction();
+-- 
+2.47.3
+

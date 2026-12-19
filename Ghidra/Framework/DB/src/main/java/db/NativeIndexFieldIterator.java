@@ -80,11 +80,17 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	 * <p>
 	 * The kernel compares index keys through its own key-order table
 	 * ({@code KeyOrder::for_key_type} in {@code native/ghidra-native/src/db/table.rs}).
-	 * Two shapes have no entry there and would fall back to a bytewise comparison
+	 * Three shapes have no entry there and would fall back to a bytewise comparison
 	 * while the rows were written in field order (DB46 RC-1):
 	 * <ul>
 	 * <li>{@code 0x35} - {@code IndexField(Binary, Long)}: Binary index values
 	 * compare by {@code BinaryField.compareTo} on Java, bytewise on the kernel;</li>
+	 * <li>{@code 0x37} - {@code IndexField(FixedField10, Long)}: the kernel has no
+	 * order for it, so the trailing {@code long} primary key compares unsigned while
+	 * Java compares it signed. Within one indexed value the rows come back in the
+	 * wrong order, and the bounds invert ({@code Long.MIN_VALUE} encodes above
+	 * {@code Long.MAX_VALUE} bytewise), so a point query or a range matches no row at
+	 * all;</li>
 	 * <li>{@code 0x70}..{@code 0x76} - any indexed column under a
 	 * {@code FixedField10} primary key: the value is signed on Java and unsigned on
 	 * the kernel.</li>
@@ -101,7 +107,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	 */
 	public static boolean isRoutableKeyType(byte keyType) {
 		int type = keyType & 0xff;
-		if (type == 0x35) {
+		if (type == 0x35 || type == 0x37) {
 			return false;
 		}
 		return type < 0x70 || type > 0x76;
