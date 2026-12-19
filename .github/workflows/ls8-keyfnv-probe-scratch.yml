@@ -1,0 +1,105 @@
+# LS-8 M1 keyfnv diagnostic (scratch).
+#
+# Diagnostic only: it does not gate a merge, does not touch product code, and is meant to
+# run from a scratch branch that carries the probe patch. It downloads the *same* database
+# the M1 run compared -- regenerating the baseline would give a different file (some tables
+# hash wall-clock values into their keys), which is the mixing this probe must avoid.
+#
+# Expected observation on the six M1 failures (all IndexField(String,Long)):
+#   VERDICT <table> ENCODING
+# and MATCH on the 0x33 controls. Symbols#9 is the rule-control (a seventh 0x34 table the
+# M1 set may not include): ENCODING there too means the rule is table-independent; MATCH
+# there falsifies the hypothesis and the probe output is the evidence. Do not "fix" the
+# workflow to make it pass.
+name: ls8-keyfnv-probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: M1 run that produced the npp v8.9.9.1 baseline
+        required: true
+        default: "50480001815"
+      artifact:
+        description: artifact name containing the baseline; empty downloads every artifact
+        required: false
+        default: ""
+      tables:
+        description: comma separated Table#column list
+        required: false
+        default: "Symbols#0,Symbols#10,Fragment Table0#0,Module Table0#0,Trees#0,Bookmarks0#1,Symbols#9,Relocations#0,Comment History#0"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Fetch the M1 baseline database
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          ARTIFACT: ${{ inputs.artifact }}
+        run: |
+          set -euo pipefail
+          mkdir -p baseline out
+          if [ -n "${ARTIFACT}" ]; then
+            gh run download "${RUN_ID}" -n "${ARTIFACT}" -D baseline
+          else
+            gh run download "${RUN_ID}" -D baseline
+          fi
+          gbf=$(find baseline -name '*.gbf' -size +1M -printf '%s\t%p\n' | sort -nr | head -1 | cut -f2-)
+          if [ -z "${gbf}" ]; then
+            echo "::error::run ${RUN_ID} published no .gbf; pass the artifact name or regenerate the baseline"
+            exit 1
+          fi
+          {
+            echo "LS8_KEYFNV_DB=${gbf}"
+            echo "LS8_KEYFNV_TABLES=${{ inputs.tables }}"
+          } >> "$GITHUB_ENV"
+          sha256sum "${gbf}" | tee baseline/db.sha256
+
+      - name: Java leg (index keys under both key bases)
+        env:
+          LS8_KEYFNV_JAVA_OUT: ${{ github.workspace }}/out/java-keys.txt
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --console=plain :DB:test --tests db.Ls8IndexKeyfnvProbeTest
+          test -s out/java-keys.txt
+          grep -c '^JAVA' out/java-keys.txt
+
+      - name: Kernel leg (raw index keys) and verdicts
+        env:
+          LS8_KEYFNV_JAVA: ${{ github.workspace }}/out/java-keys.txt
+          LS8_KEYFNV_REQUIRE: "1"
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path native/ghidra-native/Cargo.toml \
+            --test ls8_keyfnv_probe -- --nocapture | tee out/probe.txt
+          if grep -q '^ERROR' out/probe.txt ||
+             grep -q 'NO_JAVA_DUMP\|JAVA_KEYS_INCOMPLETE' out/probe.txt; then
+            echo "::error::the probe could not compare every table; see out/probe.txt"
+            exit 1
+          fi
+          echo "--- verdicts ---"
+          grep '^VERDICT' out/probe.txt
+          echo "--- summary ---"
+          grep '^SUMMARY' out/probe.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ls8-keyfnv-probe
+          path: |
+            out/
+            baseline/db.sha256
