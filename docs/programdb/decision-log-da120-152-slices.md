@@ -1015,6 +1015,12 @@ master 合入待工作树空闲后做）。Phase 4 审计批次；不宣称 T2 �
 - `LS-11`：先补 DWARF 或 PDB 行号导入语料（tables.txt/行数/写计数）+ DA109 式写流量探针，再写片设计；迁移前先钉住 `deleteAddressRange` 死代码语义。
 - external 并入 LS-3、properties/register 并入 LS-2 消费面扩展片，不再单独评审。
 
+> **状态注（2026-12-19，docs-only）**：`LS-8` 片设计已落盘 `docs/programdb/design/l2-slice-relocation-design.md`；
+> 前置 ① 按取证事实改判 **未闭（半闭）**——npp 侧有 `LS-4` `M1` 的合并举证（`Relocations#0` 13,234 键 PASS，
+> `evidence/ls4-m1/20261210-rawkey-oracle-provenance/report.md:27`）但非 LS-8 立目，shell32 侧零证据且 `A12` 暂不排期（DA210）。
+> 里程碑按该片设计 §2.3：`M0` 可做、`M1` 仅 npp 预演（不得关账）、`M2`/`M3` 等 ① 闭（`M3` 另需 shell32 基线库）。
+> 本条不改 DA148 的立项与判据口径，也不改 `M1` 须 `①` 满足后开工的原始顺序。
+
 ---
 
 ## DA149 LS-3 T2 写路径正式 A/B 与单线程判据腿（2026-12-12）
