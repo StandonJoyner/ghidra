@@ -705,3 +705,85 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 **回退**
 
 独立开关命名以各单元落地为准（默认关；与既有 `ghidra.db.nativeMem.*` 开关相互独立）；回退指**测试树内对拍回退**（§10 前言注，DA172），不构成产品运行时降级路径；关闭时字节不变、产物仍可被纯 Java 引擎打开（§10 共同不变量 1）。
+
+### 10.7 `LS-6`：Function 域（`program.database.function`）
+
+> **草案（2026-12-20，`LS-6` `M0` 准入补齐；`M1` 开工前定稿）**。依据：DA148（`LS-6` 登记，须先于 `LS-7`）、
+> DA85、DA213 §7.1.3、DA214/DA215、DA216–DA218（`LS-8` 的 `M0`/语料 pin 形态）、
+> 入口裁定 `LS5C-M1-ENTRY-ADJUDICATION.md` §5/§6 与 owner 2026-12-20 的五条裁决。
+> 片设计：`design/l2-slice-function-design.md`。状态：**`LS-6` 仍是候选，未立项；`M0` 只落文档，`M1` 未开工**。
+> 本条只写义务与不变量，不写实现方案。
+
+**范围（内核可以拿走的）**
+
+1. 四张长键（`0x03`）主表的行读写原语：
+   `Function Data`（V3，7 列 `Long,Int,Int,Int,Byte,Byte,String`，`FunctionAdapter.java:55-59`）、
+   `Thunk Functions`（V0，1 列 `Long`，`ThunkFunctionAdapter.java:34-35`）、
+   `Function Tags`（V0，2 列 `String,String`，`FunctionTagAdapterV0.java:33-35`）、
+   `Function Tag Map`（V0，2 列 `Long,Long`，`FunctionTagMappingAdapterV0.java:37-39`）。
+   两张索引兄弟 `Thunk Functions#0` / `Function Tag Map#0` 均为 `0x33`（`IndexField(Long,Long)`，16 B 定长），
+   读走 `NativeIndexFieldIterator`、维护写走 `FieldIndexTable.tryNativeMaintain`，不新增索引语义。
+2. **行键语义两分，内核不得混淆**：
+   - `Function Data` / `Thunk Functions` 的行键是**函数符号 id（`symbolID`）**，由 Java 侧传入
+     （`FunctionAdapterV3.java:114-121`；`FunctionManagerDB.java:162`、`:274`、`:281`），**不经 `Table.getKey()`/`allocKey`**；
+   - `Function Tags` / `Function Tag Map` 的行键来自 `Table.getKey()`（`FunctionTagAdapterV0.java:91`；
+     `FunctionTagMappingAdapterV0.java:99`）。
+   内核只保证「给定键的字节原值往返」，**不得**为前两张表引入键分配或键校验。
+3. **列值只存原值**：`Calling Convention ID` 是 `Calling Conventions`（归 §10.5 `LS-5c`）行键的字节原值；
+   `Linked Function ID` / `Function ID` / `Tag ID` 分别是函数行键、标签行键的原值。
+   解析、规范化与存在性检查留 adapter 壳侧。
+4. **惰性建表要能被承载**：`Function Tags` / `Function Tag Map` 在首次写入时才 `createTable`
+   （`FunctionTagAdapterV0.java:136-141`；`FunctionTagMappingAdapterV0.java:171-176`）；建表后是**落盘表**，
+   当前树内**没有**删除这两张表的代码（「destroyed when possible」只存在于注释）。
+   内核按普通长键表对待，不为它们引入特殊生命周期语义。
+
+**不变量（内核不得越界）**
+
+1. 不持有、不构造、不缓存 `Function` / `FunctionSymbol` / `FunctionTag` / `Namespace` 等 Java 对象；
+   函数名、签名规范化、标签缓存（`DbCache` / `tagCountCache`）留壳侧。
+2. 不解释跨表列的值语义：`Return DataType ID` / `Calling Convention ID` / `Linked Function ID` /
+   `Function ID` / `Tag ID` 只存原值，禁止反查、禁止改写、禁止存 UniversalID。
+3. **不含删除级联**（owner 裁决 2026-12-20）：`FunctionSymbol.delete → FunctionManagerDB.doRemoveFunction
+   → adapter.removeFunctionRecord` 的编排（thunk 清理、标签映射清理、参数清理、`namespaceMgr.removeBody`、
+   事件顺序）**留 Java**（`FunctionSymbol.java:96`；`FunctionManagerDB.java:384-434`）。
+   内核只提供行级 `deleteRecord` 原语；「符号没了、函数行还在」这类跨域事务可见性不属本条义务，归 `LS-3`。
+4. **事件面不改**：E1–E11（`FUNCTION_ADDED` / `FUNCTION_CHANGED` + `FunctionChangeRecord` 八值 /
+   `FUNCTION_REMOVED` / `FUNCTION_BODY_CHANGED` / `FUNCTION_TAG_CREATED|CHANGED|DELETED|APPLIED|UNAPPLIED`）
+   的类型、顺序、参数与发出位置在本片不变。按 a/b/c 与 `LS-8` 先例，本片沿用「行写下沉、事件留壳」，
+   与共同不变量 2（DA174 订正）的偏差登记为**同一已知偏差**，留待 T2 统一收口，不新增第三种做法。
+5. **不得引第二个记录键分配器**：`Function Data` / `Thunk Functions` 的键只能来自传入的 `symbolID`。
+6. **零行/缺表不冒充通过**：npp `Thunk Functions` 0 行、两语料 `Function Tags` / `Function Tag Map` absent，
+   行等价只能由**构造负载**背；兜底口径落字前不得宣称行等价通过。
+7. 不改 `.gbf` 字节布局、不改 schema 版本/列序/列类型、不 bump `GN_ABI_VERSION`（现值 `0x0001_0006`）。
+
+**证据口径**
+
+1. **逐表 digest 差分对**（两语料，`-noanalysis`）：`Function Data` 主表用 `TableDigest.java` vs
+   `dbdump --digest`；`Thunk Functions` shell32 169 行同判；索引兄弟用 `TableRawDigest.java -StoredKeys` vs
+   `dbdump --verify`。判据是表数 / 行数 / 逐键 `keyfnv` / 逐体 `bodyfnv`，**不用整文件 sha 或固定 `bytes`**
+   （DA218：`.gbf` 无字节级确定性）。
+2. **零行兜底**：npp `Thunk Functions` 0 行只验空表形状（`ver` / `root=-1` / `rows=0`）；
+   两语料标签两表 absent 只验「不存在」。
+3. **构造负载**：`DBHandle.saveAs` 产真实落盘 `.gbf`，覆盖 `Flags` 位组合、`Return Storage` null/非 null、
+   `Calling Convention ID` 原值、thunk 正反向、标签 + 映射增删；两腿逐字节同。
+4. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump` 同值。
+5. **非退化**：native 口径 `:DB:test` 638/6/0/30、`:SoftwareModeling:test` 1196/0/0/4（本次 `d125fc99` 实测，DA219；
+   **以 `M1` 动工前复跑为准**），失败集 `new=0 gone=0`，新测试只增加 `takes`。
+
+**停车条件**
+
+1. 需要改 `.gbf` 布局 / schema / 列序 / 列类型，或需非 append-only 扩 ABI ⇒ 停。
+2. 需要为 `Function Data` / `Thunk Functions` 引入内核键分配或键校验 ⇒ 停，另立内核单元。
+3. 需要把删除级联编排迁进内核 ⇒ 停（不变量 3）。
+4. 实测发现标签两表存在「毁表」路径且无法在既有 `Table` 生命周期内等价 ⇒ 停，重裁是否出片。
+5. 遇到 `0x30`/`0x80` 的 Byte 索引分量时，不得把带界定位当作已等价（DA213 §7.1.3）。
+6. shell32 语料在 `A12` 完成前无法 pin/取证，却要求双语料通过 ⇒ 停并报数。
+7. 任何要求翻开关默认、或改事件产生位置以「配合」本片的设计 ⇒ 停（DA215；不变量 4）。
+
+**回退**
+
+独立开关 `-Dghidra.db.nativeFunctionRowCodec.enabled`（默认 `false`；与 §10.3/§10.4/§10.5 的 DT 三开关、
+§10.1 的 `nativeL2IndexRow` 相互独立、互不牵连）。语义＝**域分类/取证门，不是第二存储路径选择器**：
+单独开它零行为变化，真正走内核仍要全局三开关同调（`NativeTableStorage.java:516-519`）。
+回退＝测试树内对拍回退（§10 前言注，DA172）；关闭时字节不变、产物仍可被纯 Java 引擎打开（共同不变量 1）。
+开关骨架与单测**不在 `M0` 文档单内落地**，须在 DB 批次 2/3 合入 master 之后再提交（DB 批次 2/3 已随 `d125fc99` 合入，前置已满足；片设计 §6.2/§6.3）。
