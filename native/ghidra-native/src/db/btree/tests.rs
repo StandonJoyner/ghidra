@@ -5592,9 +5592,9 @@ mod p5_window_read {
 /// separator (`FieldInterior::find_child_floor` relies on it), so every later
 /// descent could land on the wrong leaf.
 mod fieldkey_delete_separators {
-    use super::{engine, Fixture};
     use super::super::fieldkey::KeyShape;
     use super::super::fieldnode::{FieldInterior, FieldLeaf};
+    use super::{engine, Fixture};
 
     /// `0x34` (`IndexField(String, Long)`) keys: `[i32 len][value][i64 id]`.
     const VAR_SHAPE: KeyShape = KeyShape::Var { pk_len: Some(8) };
@@ -5628,10 +5628,7 @@ mod fieldkey_delete_separators {
             id = interior.child(0).expect("leftmost child");
             image = raw_node(fixture, id);
         }
-        assert!(
-            !matches!(image[0], 3 | 5),
-            "buffer {id} should be a leaf"
-        );
+        assert!(!matches!(image[0], 3 | 5), "buffer {id} should be a leaf");
         assert_eq!(
             FieldLeaf::new(&image, shape, 0).unwrap().previous_leaf(),
             -1,
@@ -5661,12 +5658,7 @@ mod fieldkey_delete_separators {
     /// Every separator equals the minimum key of the child it points at
     /// (Ghidra's index trees store `child.getKey(0)` as the separator).
     /// Returns the minimum key of `id`'s subtree.
-    fn check_separators(
-        fixture: &Fixture,
-        id: i32,
-        shape: KeyShape,
-        depth: usize,
-    ) -> Vec<u8> {
+    fn check_separators(fixture: &Fixture, id: i32, shape: KeyShape, depth: usize) -> Vec<u8> {
         assert!(depth < 16, "interior depth is bounded in these tables");
         let image = raw_node(fixture, id);
         match image[0] {
@@ -5832,7 +5824,9 @@ mod fieldkey_delete_separators {
         let mut keys = Vec::new();
         for index in 0..1000i64 {
             let key = var_key(index as i32, index);
-            root = engine::put_fieldkey_body(table, &key, &[]).expect("put index row").0;
+            root = engine::put_fieldkey_body(table, &key, &[])
+                .expect("put index row")
+                .0;
             keys.push(key);
         }
         let leaves = leaf_chain(&fixture, root, VAR_SHAPE);
@@ -5909,7 +5903,11 @@ mod fieldkey_delete_separators {
         // and the tree must stay exactly as it was.
         let error =
             engine::delete_fieldkey_body(table, &survivors[0]).expect_err("empty leaf refused");
-        assert_eq!(error, crate::GN_E_ILLEGAL_ARG, "refusal is an argument error");
+        assert_eq!(
+            error,
+            crate::GN_E_ILLEGAL_ARG,
+            "refusal is an argument error"
+        );
         let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
         assert!(
             message.to_string_lossy().contains("leaf removal pending"),
