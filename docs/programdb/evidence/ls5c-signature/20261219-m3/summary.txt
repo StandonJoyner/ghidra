@@ -1,0 +1,24 @@
+slice=LS-5c
+stage=M3
+result=PASS
+switch=ghidra.db.nativeDataTypeSignatureRowCodec.enabled
+java.version=25.0.5.1
+os.name=Linux
+nativeTableDll=/workspace/ghidra-q2z6jn1n/native/ghidra-native/target/release/libghidra_native.so
+dbdump=/workspace/ghidra-q2z6jn1n/native/ghidra-native/target/release/dbdump
+rowCounts.java=[3, 3, 3]
+rowCounts.native=[3, 3, 3]
+digest.java=6fbd7611519e03fc4400f827c1044191e9943e55cb40737222d46a6df880a434
+digest.native=6fbd7611519e03fc4400f827c1044191e9943e55cb40737222d46a6df880a434
+digest.match=true
+digest.oracle.java=6fbd7611519e03fc4400f827c1044191e9943e55cb40737222d46a6df880a434
+digest.oracle.native=6fbd7611519e03fc4400f827c1044191e9943e55cb40737222d46a6df880a434
+conventions.java=[2:ls5c_cdecl, 3:ls5c_stdcall, 4:ls5c_fastcall]
+conventions.native=[2:ls5c_cdecl, 3:ls5c_stdcall, 4:ls5c_fastcall]
+ccIds.java=[2, 3, 4]
+ccIds.native=[2, 3, 4]
+kernelFieldKeyPuts.java=0
+kernelFieldKeyPuts.native=3
+note=empty-table shape is compared without |root=: buffer ids are allocator state, not row shape; a 0-row table proves no row equivalence
+note=the adapter allocates ids 2..127, so a 0xff key can not be produced by the product path; signed key order stays with M0 and M1c
+note=type-6 full-leaf split and >~1014-byte variable records are outside M1/M2/M3

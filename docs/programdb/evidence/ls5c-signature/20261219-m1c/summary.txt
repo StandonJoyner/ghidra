@@ -1,0 +1,17 @@
+slice=LS-5c
+stage=M1c
+result=PASS
+switch=ghidra.db.nativeDataTypeSignatureRowCodec.enabled
+java.version=25.0.5.1
+os.name=Linux
+user.dir=/workspace/ghidra-q2z6jn1n/Ghidra/Framework/SoftwareModeling
+nativeTableDll=/workspace/ghidra-q2z6jn1n/native/ghidra-native/target/release/libghidra_native.so
+rowCounts.java=[3, 3, 3]
+rowCounts.native=[3, 3, 3]
+digest.java=d534f7efcc4f8d7adf6ceb7dfb8a581844b59e1a9c425951a14178b4e335d017
+digest.native=d534f7efcc4f8d7adf6ceb7dfb8a581844b59e1a9c425951a14178b4e335d017
+digest.match=true
+ccKeyOrder.java=[ff, 02, 03]
+ccKeyOrder.native=[ff, 02, 03]
+note=CC native row count is counted from the iterator; Table.getRecordCount() is not authoritative until M2 adds count/max bookkeeping
+note=type-6 full-leaf split and >~1014-byte variable records are outside M1/M1c
