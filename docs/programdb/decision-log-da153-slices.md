@@ -1297,3 +1297,55 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - 不改代码、不改 ABI（`GN_ABI_VERSION` 仍 `0x0001_0006`）、不改 `.gbf` 布局、不改任何默认值。
 - `LS-5a` / `LS-5b` / `LS-5c` 的完成状态不变（a 为 M3 关账 DA165，b 为 M2/M3 关账 DA169，c 为 DA213 关账）；三者与本条「翻默认」均为独立单，本条不把任何一片标为「已翻默认」。
 - 本条只落台账；证据与基线引用 DA213/DA214 现值，未新增 run。
+
+---
+
+## DA216 LS-8 M0 交付与验证：开关骨架默认关、盘点证据落盘、`--admin` 合并与 scratch PR 复核（2026-12-19）
+
+**日期**：2026-12-19　**分支**：`ls8/m0`（head `b4fd8818`）→ master `87bbacbd`（PR #11）
+**状态**：`M0` 完成并已验证，M0 验证债清零；`M1`/`M2`/`M3` 仍未开工（前置 ① 未闭，见 DA148 状态注）
+
+### 一、交付
+
+- **开关骨架**：`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/reloc/RelocationNativeRowSwitch.java`。
+  属性 `ghidra.db.nativeRelocationRowCodec.enabled`，**默认 `false`**；只做**精确 schema 身份分类**
+  （`version=6`、键名 `Index`、键型 `LongField`、6 列 `[Long,Byte,Int,Binary,Binary,String]`）。
+  **产品侧零调用点**：未接 `RelocationDBAdapterV6` / `RelocationManager`，不改变任何现有路径——
+  长键行仍由全局 `ghidra.db.nativeTable.*` 决定是否走 `NativeTableStorage`，`0x33` 地址索引仍由
+  `ghidra.db.nativeL2IndexRow` 决定是否走 `NativeIndexFieldIterator`（片设计 §3.5 方案 A、§3.2 缝矩阵）。
+- **单测**：`Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/reloc/RelocationNativeRowSwitchTest.java`，
+  **7 个用例**：属性名锁定、默认关 + 绑定点惰性、显式 true/false、trim 与垃圾值、
+  与 LS-5 三开关及 `nativeTable` 互不牵连、生产 schema 命中、近似 schema 六反例（含正对照）。
+  **口径订正**：M0 交付报告曾记「8 个用例」，系把反例用例内的正对照断言误计为独立用例；
+  `grep -c '@Test'` = 7，**以 7 为准**。
+- **盘点证据**：`docs/programdb/evidence/ls8-m0/20261219-inventory/report.md`——表簇 schema（6 列 + flags 位域）、
+  键形状（`0x03` 主表 / `0x33` 索引）、两语料行数（13,234 / 36,700）、读缝 R1–R6、索引维护写缝 W1–W5
+  （`0x33` 已在 `FieldIndexTable.nativeWriter()` 的 routed 列表内）、写路径与事件 W6–W10；
+  每项标 `已验证` / `代码已读` / `未验证`，并给出 `M1` npp 预演就绪表（工具面就绪、执行面缺 4 项）。
+- **无 ABI / 默认值改动**：未新增导出，`GN_ABI_VERSION` 仍 `0x0001_0006`（`native/ghidra-native/src/lib.rs:64`）；
+  LS-5 三开关（`nativeDataTypeRowCodec` / `nativeDataTypeLeafRowCodec` / `nativeDataTypeSignatureRowCodec`）源码零改动。
+
+### 二、合并路径：0 check 与 `--admin`
+
+- PR #11（`ls8/m0`）：GitHub 对该 fork **暂停 Actions**——16 个 `ls5-*`/`ls5c-*` 临时 workflow 变成
+  `disabled_manually`，只有核心 5 个 workflow 仍 active，导致该 PR 上 **0 个 check**。
+- 经用户授权，以 `--admin` 合并到 master `87bbacbd`（merge commit `Merge pull request #11 from StandonJoyner/ls8/m0`）；
+  **合并树与 PR head `b4fd8818` 一致**（admin 合并没有改动内容）。
+
+### 三、事后验证：scratch PR #12
+
+- 目的：在 Actions 受限、#11 零 check 的情况下补回被跳过的门禁。做法＝另开 **scratch PR #12**
+  （分支 `chore/ls8-m0-verify`，**只新增临时 workflow**，不改产品代码、不改台账）。
+- 结果：**三项 check 全绿**（含 `mem-regression` **151/0/0/0**）；
+  `RelocationNativeRowSwitchTest` **7/7** 通过；`compileJava` 与 `compileTestJava` 均通过。
+- 收尾：PR #12 **已 close、未合并**；分支 `chore/ls8-m0-verify` 已删除。**Actions 已恢复可用**。
+
+### 四、结论与影响
+
+1. **M0 验证债已清**：开关的默认值、分类身份与独立性由 7 个用例背书；编译面由 `compileJava`/`compileTestJava` 背书；
+   `mem-regression` 151/0/0/0 说明内存域回归不受影响。
+2. **7 个用例为准**（不是 8）：后续引用一律按 `RelocationNativeRowSwitchTest` 7/7。
+3. **16 个 `ls5-*`/`ls5c-*` 临时 workflow 未删除**——本轮只恢复 Actions 可用性，是否清理另议；
+   #11 的「0 check」由这批 workflow 被禁用放大，后续 PR 应先确认必需 check 真的会产出，再决定是否合并。
+4. 本条只落台账与状态：不改代码、不改 ABI/默认值/`.gbf` 布局；`M1`/`M2`/`M3` 状态不变
+   （`M1` 仅 npp 预演可做、`M2`/`M3` 等前置 ① 闭，见片设计 §2.3）。
