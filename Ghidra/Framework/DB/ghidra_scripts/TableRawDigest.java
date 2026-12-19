@@ -17,7 +17,14 @@
 // Java B+ tree on real databases.
 //
 // Args: table names (comma separated, spaces allowed inside a name), plus an optional
-// `keys<n>` token that prints the first n index keys in hex.
+// `keys<n>` token that prints the first n index keys in hex, plus an optional
+// `storedkeys` token that serializes each key with the production `db.IndexField.write`
+// codec -- the bytes the node actually stores (4-byte big-endian length prefix for a
+// variable-length value, the value, then the primary key; `IndexField`'s 64-byte
+// truncation included). Without `storedkeys` the historical composition
+// `getBinaryData(value) + getBinaryData(primaryKey)` is used unchanged, so the LS-4/A12
+// oracles stay reproducible with this same tool.
+//
 // Output: DIGEST <name>#<indexedColumn> count=<n> keyfnv=<hex16> bodyfnv=<hex16>
 //
 // keyfnv is FNV-1a 64 over every index key as bytes, in index order: the bytes of the
@@ -27,7 +34,8 @@
 //
 // The keys come from the public Table API:
 //   getIndexedColumns()            which schema columns have a secondary index
-//   indexIterator(column)          records in index order
+//   indexIterator(column)          records in index order (historical key composition)
+//   indexFieldIterator(column)     the IndexField keys in index order (stored encoding)
 //   DBRecord.getFieldValue(col)    the indexed value
 //   DBRecord.getKeyField()         the primary key
 // Index backing tables are never routed to the native backend (Table.selectNativeStorage
@@ -37,13 +45,17 @@
 // Empty tables are printed with count=0; the caller must drop them because a zero-row table
 // proves nothing about a reader.
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
+import db.DBFieldIterator;
 import db.DBHandle;
 import db.DBRecord;
+import db.Field;
 import db.RecordIterator;
 import db.Table;
+import db.buffers.DataBuffer;
 import ghidra.app.script.GhidraScript;
 
 public class TableRawDigest extends GhidraScript {
@@ -87,16 +99,57 @@ public class TableRawDigest extends GhidraScript {
 		return text.toString();
 	}
 
+	/**
+	 * A {@link DataBuffer} over a caller-owned array. The protected array constructor is
+	 * reachable from a subclass, which keeps the buffer allocation out of reflection; only
+	 * the two package-private {@link Field} methods need it.
+	 */
+	private static final class ArrayBuffer extends DataBuffer {
+		ArrayBuffer(byte[] data) {
+			super(data);
+		}
+	}
+
+	private static Method lengthMethod;
+	private static Method writeMethod;
+
+	/**
+	 * The bytes {@code db.IndexField.write} actually stores for one index key: the 4-byte
+	 * big-endian length prefix of a variable-length value, the (possibly truncated) value,
+	 * then the primary key. {@code write} and {@code length} are package-private on
+	 * {@link Field}, so a script outside {@code db} has to reflect; invoking the production
+	 * method is the point -- a hand-rolled composition is what drifted from the kernel.
+	 */
+	private static byte[] storedKey(Field key) throws ReflectiveOperationException {
+		if (writeMethod == null) {
+			lengthMethod = Field.class.getDeclaredMethod("length");
+			lengthMethod.setAccessible(true);
+			writeMethod = Field.class.getDeclaredMethod("write", db.Buffer.class, int.class);
+			writeMethod.setAccessible(true);
+		}
+		int length = (int) lengthMethod.invoke(key);
+		byte[] bytes = new byte[length];
+		writeMethod.invoke(key, new ArrayBuffer(bytes), 0);
+		return bytes;
+	}
+
 	@Override
 	public void run() throws Exception {
 		List<String> names = new ArrayList<>();
 		int keys = 0;
+		boolean storedKeys = false;
 		for (String arg : getScriptArgs()) {
 			// `keys<n>` prints the first n index keys in hex, for comparing bytes with a
 			// reader that reports raw page keys, not just a hash of them. No '=' in the
 			// token: headless splits script arguments on '=' and ','.
 			if (arg.matches("keys\\d+")) {
 				keys = Integer.parseInt(arg.substring(4));
+				continue;
+			}
+			// Opt-in only: the historical composition stays the default so LS-4/A12
+			// oracles can be reproduced with this same script.
+			if (arg.equals("storedkeys")) {
+				storedKeys = true;
 				continue;
 			}
 			for (String name : arg.split(",")) {
@@ -106,8 +159,11 @@ public class TableRawDigest extends GhidraScript {
 			}
 		}
 		if (names.isEmpty()) {
-			printerr("usage: TableRawDigest.java <table[,table...]>");
+			printerr("usage: TableRawDigest.java <table[,table...]> [keys<n>] [storedkeys]");
 			return;
+		}
+		if (storedKeys) {
+			println("# storedkeys=1 encoding=db.IndexField.write");
 		}
 		Object dbh = currentProgram.getClass().getMethod("getDBHandle").invoke(currentProgram);
 		for (String name : names) {
@@ -125,16 +181,30 @@ public class TableRawDigest extends GhidraScript {
 				long keyFnv = FNV_OFFSET;
 				int count = 0;
 				int shown = 0;
-				RecordIterator it = table.indexIterator(column);
-				while (it.hasNext()) {
-					DBRecord rec = it.next();
-					byte[] bytes = indexKey(rec, column);
-					keyFnv = fnv(keyFnv, bytes, bytes.length);
-					if (shown < keys) {
-						println("KEY " + name + "#" + column + " " + hex(bytes));
-						shown++;
+				if (storedKeys) {
+					DBFieldIterator it = table.indexFieldIterator(column);
+					while (it.hasNext()) {
+						byte[] bytes = storedKey(it.next());
+						keyFnv = fnv(keyFnv, bytes, bytes.length);
+						if (shown < keys) {
+							println("KEY " + name + "#" + column + " " + hex(bytes));
+							shown++;
+						}
+						count++;
 					}
-					count++;
+				}
+				else {
+					RecordIterator it = table.indexIterator(column);
+					while (it.hasNext()) {
+						DBRecord rec = it.next();
+						byte[] bytes = indexKey(rec, column);
+						keyFnv = fnv(keyFnv, bytes, bytes.length);
+						if (shown < keys) {
+							println("KEY " + name + "#" + column + " " + hex(bytes));
+							shown++;
+						}
+						count++;
+					}
 				}
 				println("DIGEST " + name + "#" + column + " count=" + count + " keyfnv="
 						+ Long.toHexString(keyFnv) + " bodyfnv=" + Long.toHexString(FNV_OFFSET));
