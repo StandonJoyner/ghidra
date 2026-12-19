@@ -162,7 +162,10 @@ public class DBIndexedTableTest extends AbstractGenericTest {
 			for (int i = 0; i < recordCnt; i += step) {
 				Field[] keys = table.findRecords(recs[i].getField(indexColumn), indexColumn);
 				Arrays.sort(keys);
-				assertTrue(Arrays.equals(matchingKeys(recs, indexColumn, recs[i]), keys));
+				assertTrue("column=" + indexColumn + " value=" + recs[i].getField(indexColumn) +
+					" expected=" + Arrays.toString(matchingKeys(recs, indexColumn, recs[i])) +
+					" actual=" + Arrays.toString(keys),
+					Arrays.equals(matchingKeys(recs, indexColumn, recs[i]), keys));
 				assertEquals(keys.length,
 					table.getMatchingRecordCount(recs[i].getField(indexColumn), indexColumn));
 			}

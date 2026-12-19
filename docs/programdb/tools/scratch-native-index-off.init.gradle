@@ -1,0 +1,12 @@
+/*
+ * SCRATCH ONLY (never merged): force the native index-row read path OFF for the DB46 batch3
+ * probe run, so the same test can be compared against the pure-Java B-tree answer.
+ */
+allprojects { p ->
+    p.tasks.withType(Test).configureEach { t ->
+        systemProperty 'ghidra.db.nativeL2IndexRow.enabled', 'false'
+        t.doFirst {
+            logger.lifecycle('probe: ghidra.db.nativeL2IndexRow.enabled=false')
+        }
+    }
+}
