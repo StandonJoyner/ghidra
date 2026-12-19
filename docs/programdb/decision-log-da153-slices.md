@@ -1268,3 +1268,32 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - 对外接口：未新增导出、未改 `GN_ABI_VERSION`、未改 `.gbf` 布局、未改开关默认值（`ghidra.db.nativeBufferMgr.enabled` 仍默认关）。
 - 副作用面：`releaseNativeHandles()` 由「无调用者」变为三条 reset 路径调用，其余索引实现走基类 no-op；未改 `NativeIndexFieldIterator` 的取值流。
 - 残余：**R4/R5 未启动**；`nativeBufferMgr`、LS-5a DT、LS-5b 叶、LS-5c 签名、A13、`nativeL2IndexRow` 的翻默认仍各自独立单，本条不动。
+
+## DA215 LS-5 本轮不翻默认：开关与证据保留、翻默认另立单（2026-12-19）
+
+**裁定（用户裁决）**：LS-5 本轮**不翻任何默认**。全局三开关 `ghidra.db.nativeTable.enabled` / `ghidra.db.nativeBufferMgr.enabled` / `ghidra.db.nativeManaged.enabled`，以及三个域开关 `ghidra.db.nativeDataTypeRowCodec.enabled`（a）/ `ghidra.db.nativeDataTypeLeafRowCodec.enabled`（b）/ `ghidra.db.nativeDataTypeSignatureRowCodec.enabled`（c），**全部保持 `false`**。本轮只保留开关代码与证据，翻默认另立单。
+
+### 一、为什么不翻
+
+1. **双闸下单独翻域开关零行为变化**：域开关只决定该域的记录行编解码是否走内核，真正的 native 路径还要全局三开关同开——`NativeTableStorage.isRequested()` 要求 `nativeTable` + `nativeBufferMgr` + `nativeManaged` 三个属性同时为 `true`（`NativeTableStorage.java:516-519`，注释原文 “The table switch alone is not enough”）。只翻 a/b/c 中任何一个，生产路径与翻前完全相同，翻默认既拿不到收益、也无法作为验收。
+2. **真翻属产品默认行为变更**：全局三开关打开会改变所有用户的存储路径（页缓存、表根、事务 pin、undo/redo 可见性面）与性能特征，须独立评估升级/降级兼容、`.gbf` 布局与 ABI 冻结窗口、回退路径可用性。**这类变更需要另立单，并带版本窗口**，不能随 LS-5 收口顺带落地。
+3. 双闸口径本身是有意设计（DA200 同步调用方线程、DA214 索引句柄修复都以「默认关」为前提取证），翻默认单必须重跑全门禁与基线重钉，与已钉的 630/46/30、1189/0/3 不可混用口径。
+
+### 二、保留物（本轮交付即这些）
+
+- **开关代码**：全局三开关与 a/b/c 三域开关的实现、门禁与回退计数全部保留，默认值不动；`releaseNativeHandles()` 由三条 reset 路径调用（DA214）。
+- **证据**：DA213 的 LS-5c 出口证据（`docs/programdb/evidence/ls5c-signature/20261219-m3/`，两腿 digest `6fbd7611…a434`、rowCounts `[3,3,3]`、CC id `[2,3,4]`、D1 0/3、`dbdump --verify` 两腿 PASS）、DA214 的 R3 红→绿证据（红 run `50394966730`、PR #10 merge `842752c0`）。
+- **native 基线（口径同 DA213/DA214）**：`:DB:test` **630/46/30**；`:SoftwareModeling:test` **1189/0/3**（失败 0，R3 解除后的重钉值）。
+- **回归测试**：`DataTypeSignatureNativeRowSwitchTest`、`SignatureClusterRecordDiffTest`、`SignatureClusterNativeRowWiringTest`、`SignatureClusterProductWiringDiffTest`、`UnionDBIndexHandleUndoRedoTest` 全部保留在 master，默认关时按 native 门跳过或走 Java 腿。
+
+### 三、重开条件（翻默认单的前置）
+
+1. **R4/R5 边界实测**：R3 已解除（DA214），但 R4/R5 未启动；翻默认前须补齐两者的边界实测与失败形态登记。
+2. **五维矩阵**：全局三开关 × 域开关（a/b/c）的 on/off 组合必须逐格实测并留读数，不允许「只翻一档」当验收（DA214 的开关二分已证明单开 `nativeTable` 在结构上不生效）。
+3. **on/off 交替演练**：同一份库反复切换开关、跨 undo/redo、跨引擎互读，回退计数必须为 0；任何静默回退或行数差异须归因到具体 pass 后才能翻。
+
+### 四、影响
+
+- 不改代码、不改 ABI（`GN_ABI_VERSION` 仍 `0x0001_0006`）、不改 `.gbf` 布局、不改任何默认值。
+- `LS-5a` / `LS-5b` / `LS-5c` 的完成状态不变（a 为 M3 关账 DA165，b 为 M2/M3 关账 DA169，c 为 DA213 关账）；三者与本条「翻默认」均为独立单，本条不把任何一片标为「已翻默认」。
+- 本条只落台账；证据与基线引用 DA213/DA214 现值，未新增 run。
