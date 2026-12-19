@@ -1818,6 +1818,11 @@ fn fieldkey_write_in(
                         let mut up_id = right_id;
                         let mut up_path = path.clone();
                         let mut up_left_first = leaf_first(&cur_img);
+                        // Buffer id of the node holding `up_left_first`: the split leaf
+                        // itself until an interior also splits, then that interior. A new
+                        // root must point its left child at it -- `cur_leaf_id` is only
+                        // right for the first (leaf) split.
+                        let mut up_left_id = cur_leaf_id;
                         loop {
                             if up_path.is_empty() {
                                 let (new_root, mut root_img) = match txn.alloc_zeroed() {
@@ -1834,14 +1839,14 @@ fn fieldkey_write_in(
                                     FkMode::Var { .. } => super::fieldnode::build_var_interior(
                                         &mut root_img,
                                         engine.key_type,
-                                        &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
+                                        &[(left_first, up_left_id), (up_key.clone(), up_id)],
                                     ),
                                     FkMode::Fixed { key_size, .. }
                                     | FkMode::FixedVar { key_size } => {
                                         super::fieldnode::build_fixed_interior(
                                             &mut root_img,
                                             key_size,
-                                            &[(left_first, cur_leaf_id), (up_key.clone(), up_id)],
+                                            &[(left_first, up_left_id), (up_key.clone(), up_id)],
                                         )
                                     }
                                 };
@@ -2006,6 +2011,9 @@ fn fieldkey_write_in(
                                     txn.stage(host_id, host_img);
                                     up_path.pop();
                                     up_left_first = p_first;
+                                    // The node this level split is the left half of the
+                                    // next separator insert, not the leaf below it.
+                                    up_left_id = parent_id;
                                     up_key = sib_first;
                                     up_id = sib_id;
                                     continue;
