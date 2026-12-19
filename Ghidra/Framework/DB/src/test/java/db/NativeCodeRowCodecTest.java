@@ -41,7 +41,10 @@ import generic.test.AbstractGenericTest;
  * </ol>
  * The class is skipped unless the native table backend is available; the
  * acceptance init script sets {@code ghidra.db.nativeCode.requireNative=true}
- * so a silent Java run fails instead of skipping.
+ * so a silent Java run fails instead of skipping. Both switches are opened in
+ * {@code @Before} - the row codec and the projection - because the projection
+ * half of the third property needs a {@link NativeCodeView} to exist, and only
+ * the projection switch decides that (DA206).
  */
 public class NativeCodeRowCodecTest extends AbstractGenericTest {
 
@@ -80,6 +83,11 @@ public class NativeCodeRowCodecTest extends AbstractGenericTest {
 		oldCodec = System.getProperty(CODEC_SWITCH);
 		oldCode = System.getProperty(CODE_SWITCH);
 		System.setProperty(CODEC_SWITCH, "true");
+		// The codec switch alone is not enough: NativeCodeView.get() is gated by
+		// the projection switch (default false), so the view would be null and
+		// every projection assertion would fail on a premise this test never
+		// established. Open both, restore both (DA206 / DB46 step 1).
+		System.setProperty(CODE_SWITCH, "true");
 	}
 
 	@After
@@ -95,6 +103,27 @@ public class NativeCodeRowCodecTest extends AbstractGenericTest {
 		else {
 			System.setProperty(key, value);
 		}
+	}
+
+	/**
+	 * The gate the rest of this class depends on, stated on its own: the
+	 * projection switch (not the codec switch) decides whether a view exists.
+	 * With it off {@link NativeCodeView#get()} is null, so the projection half of
+	 * {@link #rollbackUndoRedoStayReadableThroughBothPaths} would fail on a
+	 * premise the test never established - which is exactly DA206. This pins both
+	 * directions of that switch without needing the DLL (the switch is a
+	 * precondition, not a guarantee of a load).
+	 */
+	@Test
+	public void projectionViewRequiresItsOwnSwitch() {
+		System.setProperty(CODE_SWITCH, "false");
+		assertFalse("the test must drive the switch NativeCodeView reads",
+			NativeCodeView.isRequested());
+		assertNull("the codec switch alone must not produce a projection view",
+			NativeCodeView.get());
+		System.setProperty(CODE_SWITCH, "true");
+		assertTrue("the projection switch must be open for the rest of this class",
+			NativeCodeView.isRequested());
 	}
 
 	private static NativeTableStorage.Loader requireLoader() {

@@ -1,0 +1,73 @@
+diff --git a/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java b/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java
+index 72f2600b..4f53f406 100644
+--- a/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java
++++ b/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowRoutingTest.java
+@@ -148,37 +148,52 @@ public class NativeIndexRowRoutingTest extends AbstractGenericTest {
+ 			breakdown.contains("#0 reason=key_order_unmapped"));
+ 	}
+ 
+-	/* ==================== 3. 0x35 四个入口 ==================== */
++	/* ==================== 3. 四个入口 ==================== */
+ 
+ 	/**
+-	 * 四个入口统一门控：每个入口各计一次拒绝，且四条结果与开关关闭时的 Java 结果逐条相同。
+-	 * 开关关闭的那一轮必须一次都不计数，这就是"开关关闭时计数不增长"。
++	 * 四个入口统一门控：每个入口各计一次拒绝（总计 +4），且每条结果与开关关闭时的
++	 * Java 结果逐条相同；开关关闭的那一轮一次都不计数。
++	 * <p>
++	 * 入口与键型的对应关系（0x35 上并非每个入口都能用合法调用触发）：
++	 * <ul>
++	 * <li>{@code findPrimaryKeysNative} ← {@code findRecords}：0x35；</li>
++	 * <li>{@code nativePrimaryKeyIterator} ← {@code indexIterator(0, v, v, true)}：0x35；</li>
++	 * <li>{@code nativeSingleValueKeyIterator} ← {@code indexKeyIteratorBefore(0, v)}：0x35；</li>
++	 * <li>{@code nativeIndexIterator} ← {@code indexFieldIterator(0)}：**0x72**。
++	 * {@code BinaryField} 是变长字段，而 {@code FieldIndexTable.IndexFieldIterator}
++	 * 的两个构造器对变长索引列一律抛
++	 * {@code UnsupportedOperationException("Due to potential truncation issues, ...")}，
++	 * 所以 0x35 上这条公开 API 在纯 Java 口径下就不可用，不能拿它做 +4 的一环；
++	 * 这里改用固定长键的 0x72 表覆盖同一个入口（同样是不可路由键型，同样计
++	 * {@code key_order_unmapped}）。</li>
++	 * </ul>
+ 	 */
+ 	@Test
+-	public void allFourEntryPointsRefuseTheBinaryIndex() throws IOException {
+-		Table table = createBinaryIndexTable("bin35routes");
++	public void allFourEntryPointsRefuseTheKeyOrder() throws IOException {
++		Table binary = createBinaryIndexTable("bin35routes");
+ 		BinaryField probe = new BinaryField(new byte[] { 0x01, 0x02 });
++		Table fixed = createFixedKeyIntIndexTable("fix72routes");
+ 
+ 		// 关闭开关：Java 即 oracle，且一次拒绝都不能记。
+ 		System.setProperty(NATIVE_SWITCH, "false");
+ 		long unsupportedOff = NativeIndexFieldIterator.unsupportedIterators();
+-		Field[] javaPoint = findKeys(table, probe);
+-		List<Field> javaIndexValues = fieldValues(table.indexFieldIterator(0));
+-		List<Field> javaRangeKeys = recordKeyFields(table.indexIterator(0, probe, probe, true));
+-		List<Field> javaSingleKeys = fieldValues(table.indexKeyIteratorBefore(0, probe));
++		Field[] javaPoint = findKeys(binary, probe);
++		List<Field> javaRangeKeys = recordKeyFields(binary.indexIterator(0, probe, probe, true));
++		List<Field> javaSingleKeys = fieldValues(binary.indexKeyIteratorBefore(0, probe));
++		List<Field> javaIndexValues = fieldValues(fixed.indexFieldIterator(0));
+ 		assertEquals("a switched-off path must not count a refusal", unsupportedOff,
+ 			NativeIndexFieldIterator.unsupportedIterators());
+ 
+ 		// 打开开关：四个入口各拒绝一次，答案不变。
+ 		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
+ 		System.setProperty(NATIVE_SWITCH, "true");
+-		assertArrayEquals("findPrimaryKeysNative", javaPoint, findKeys(table, probe));
+-		assertEquals("nativeIndexIterator", javaIndexValues,
+-			fieldValues(table.indexFieldIterator(0)));
+-		assertEquals("nativePrimaryKeyIterator", javaRangeKeys,
+-			recordKeyFields(table.indexIterator(0, probe, probe, true)));
+-		assertEquals("nativeSingleValueKeyIterator", javaSingleKeys,
+-			fieldValues(table.indexKeyIteratorBefore(0, probe)));
++		assertArrayEquals("findPrimaryKeysNative (0x35)", javaPoint, findKeys(binary, probe));
++		assertEquals("nativePrimaryKeyIterator (0x35)", javaRangeKeys,
++			recordKeyFields(binary.indexIterator(0, probe, probe, true)));
++		assertEquals("nativeSingleValueKeyIterator (0x35)", javaSingleKeys,
++			fieldValues(binary.indexKeyIteratorBefore(0, probe)));
++		assertEquals("nativeIndexIterator (0x72)", javaIndexValues,
++			fieldValues(fixed.indexFieldIterator(0)));
+ 		assertEquals("each of the four entry points must count one refusal", unsupported + 4,
+ 			NativeIndexFieldIterator.unsupportedIterators());
+ 	}
