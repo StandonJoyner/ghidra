@@ -7,7 +7,8 @@
 > DA208/DA209/DA212（ABI 现值 `0x0001_0006`，T2 冻结点 `0x0001_0007`）。
 > 模板口径：`docs/programdb/design/l2-slice-datatype-signature-design.md`（LS-5c）§1/§4/§5/§7.1。
 >
-> **状态：片设计已落盘（docs-only）。`M1`/`M2`/`M3` 均未开工**：前置 ① 未闭（§2.2），`LS-4` 未片级关闭（§2.4）。
+> **状态：`M0` 已完成并验证（DA216）；`M1` npp 预演已完成、未关账（DA217）；`M2`/`M3` 未开工**：
+> 前置 ① 未闭（§2.2，shell32 零证据 + 语料版本待定），`LS-4` 未片级关闭（§2.4）。
 > 交付不改代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认；`STAGE-INDEX.md` 与 `decision-log*` 只回填状态与
 > 片设计路径，**不动**判据、立项与取值范围口径（回填内容见 §6 第 5 项）。
 
@@ -123,11 +124,13 @@
 | 侧 | 事实 | 出处 |
 |---|---|---|
 | npp | `Relocations#0` `key=0x33`、`rows=13234`、`reader=ok`；并有 Java oracle 逐键对拍 PASS（34 张索引表合计 90,007 键） | `evidence/rust-core/g3/logs/dbdump-list-java-gbf.txt:88`；`evidence/ls4-m1/20261210-rawkey-oracle-provenance/report.md:21,27` |
-| npp（缺口部分） | 上述对拍是 LS-4 `M1` 的合并举证，表清单横跨 34 张索引表；DA148 要求「新证据目录」按 LS-8 立目，**未做** | DA148 §四 |
+| npp（缺口部分） | 上述对拍是 LS-4 `M1` 的合并举证，表清单横跨 34 张索引表；DA148 要求「新证据目录」按 LS-8 立目，**原缺** | DA148 §四 |
+| npp（缺口已补，2026-12-19） | CI 生成 npp 基线后按 LS-8 立目对拍：**旧 oracle 口径 26 PASS / 6 FAIL**，根因是 `TableRawDigest` 用裸 `StringField` 字节、与生产 `IndexField` 的存储编码（4 B 前缀 + 值 + pk）不一致；**oracle 修正后 32/32 PASS**，六张 `0x34` 的 `keyfnv` 与 `reader` 相等，`0x33` 两表 **MATCH（13,388 / 4,426）**；守卫 `RESULT: PASS tables=22 digests=33 absent=1` | DA217；工具 PR #13（`dc59d232`） |
+| 语料版本 | CI 语料为 npp **v8.9.9.1**（exe 8,594,928 B、`5518AD65…390C`），`Relocations` **13,388 行**；参考语料为 13,234 行 ⇒ 行数口径随语料版本漂移 | DA217 |
 | shell32 | 只有 LS-4 `M1` **之前**的快照：`Relocations#0` 与 `key=51` 行 `rows=-`、`reader=unsupported`；M1 之后的 shell32 表清单/对拍**没有** | `evidence/l2-mem/20261209-n8/shell32-n1/tables.txt:83` |
 | 为什么补不了 | `A12`＝shell32 逐字节对拍，因缺 shell32.dll、按 L2 pair 口径重生成的基线库与 Windows 构建环境，**暂不排期**（2026-12-18 裁定） | DA210 §一/§二 |
 
-⇒ ① 只在 npp 侧事实成立，**不能**据此把 LS-8 的 `M1` 记成「双语料已判」。
+⇒ ① **仍判未闭**：npp 侧已按 LS-8 立目判过（32/32），但 shell32 零证据、语料版本未定，**不能**据此把 `M1` 记成关账。
 
 ### 2.3 前置 ① 未闭时能做什么、必须等什么
 
@@ -241,8 +244,8 @@
 
 | 阶段 | 内容 | 交付物 | 依赖 | 状态 |
 |---|---|---|---|---|
-| `M0` | 盘点与骨架：表/列/键/索引/事件/调用点台账（本文件 §1/§3），现状证据清单（npp 有、shell32 缺），开关骨架（若选 A），证据目录与脚本形态 | ① 本设计；② `RelocationNativeRowSwitch`（默认关、只分类计数）；③ `docs/programdb/evidence/ls8-reloc/README` 级落盘约定与 `run-ls8-reloc-pair.ps1` 骨架（照 `run-ls5c-rawtable-pair.ps1` 形态） | 无 | **未开工**（本单只交 ①） |
-| `M1` | 只读路径取证：两语料（先 npp）`dbdump --digest Relocations,Relocations#0` vs Java oracle（主表 `TableDigest.java`、索引列 `TableRawDigest.java`）+ `dbdump --verify`（带库指纹）+ 五个读入口的返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭（§2.2）；npp 可先预演 | **未开工** |
+| `M0` | 盘点与骨架：表/列/键/索引/事件/调用点台账（本文件 §1/§3），现状证据清单（npp 有、shell32 缺），开关骨架（若选 A），证据目录与脚本形态 | ① 本设计；② `RelocationNativeRowSwitch`（默认关、只分类计数）；③ `docs/programdb/evidence/ls8-reloc/README` 级落盘约定与 `run-ls8-reloc-pair.ps1` 骨架（照 `run-ls5c-rawtable-pair.ps1` 形态） | 无 | **已完成并验证（DA216）**：开关默认关、产品零调用点、7 单测 7/7 |
+| `M1` | 只读路径取证：两语料（先 npp）`dbdump --digest Relocations,Relocations#0` vs Java oracle（主表 `TableDigest.java`、索引列 `TableRawDigest.java -StoredKeys`）+ `dbdump --verify`（同文件两腿）+ 五个读入口的返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭（§2.2）；npp 可先预演 | **npp 预演已完成、未关账（DA217）**：旧口径 26 PASS/6 FAIL → 修正后 32/32 PASS，`0x33` 两表 MATCH；关账仍等 ① |
 | `M2` | 写路径取证：构造负载双腿（`status` 0..6 × `Bytes` null/非 null × `Values` 0/1/3 元素 × 同址多行），行写 + 索引维护，跨引擎互读，undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`（`rowWrites`/`maintenanceWrites`/`fallbackWarnings`）、`report.md` | `M1` 关账；`A13` 现状（只用 `allocKey`，不依赖 delete） | **未开工** |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + shell32 基线库（`A12`） | **未开工** |
 
@@ -277,6 +280,8 @@
   （库文件名、bytes、FNV-1a64、SHA256、表行数）、`source-hashes.json`（脚本/Java/Rust 源哈希）、`*.log.cmd`。
 - 只交判据产物与溯源；`.gbf`、`project/`、`corpus/` 是可再生捕获，落 `build/ls8-reloc/<tag>/`，**不入库**
   （`docs/programdb/evidence/README.md:9-18`、`.gitignore:97-113`）。
+- **库指纹口径（DA217 修正）**：npp `.gbf` 三次重建同为 **19,726,336 B** 但 sha 不同，固定指纹 `A432278C…`
+  在 CI **不可复现** ⇒ 判据只能是**同一文件两腿对拍**（同一 `db-sha256`），不得跨重建比对；`bytes`/sha 只作参考标注，不作门禁。
 - 判定在 Rust（`dbdump --verify` 的退出码），脚本不按文本判 PASS/FAIL（`run-ls5c-rawtable-pair.ps1:20-27` 的既有约定）。
 
 ## 5 风险、停车、回滚、未验证
@@ -328,6 +333,8 @@
 4. `MingwRelocationAnalyzer` 分析期写路径的行数/事件序列——未测。
 5. `M3` 全库逐字节（掩码墙钟/随机 fileId/程序 id/日期文本，DA186 Q4=a）在 reloc 表上的具体差异归因——未测。
 6. `0x30`/`0x80` 索引族的带界定位（§1.3）——未测，且本片不修。
+7. 语料版本口径：v8.9.9.1（13,388 行）与参考语料（13,234 行）的差异归因未做；`M1` 判据按「同文件两腿」成立，**跨版本不可比**（DA217）。
+8. `base-tests` 429 按基础设施问题登记（DA217），未计入本片判据；其与本片的因果关系未验证。
 
 ## 6 待裁定（本单不改口径，交用户/协调者）
 
