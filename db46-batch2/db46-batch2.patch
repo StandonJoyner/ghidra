@@ -1,0 +1,265 @@
+From 7c52e5ef1d43bed547030af330019f359386324b Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rust=20=E5=86=99=E5=85=A5=E5=B7=A5=E7=A8=8B=E5=B8=88?=
+ <agent@trae.local>
+Date: Sun, 20 Dec 2026 01:26:54 +0800
+Subject: [PATCH] DB46 batch2: repeat the current row on a primary-key stream
+ turnaround
+
+DB46 RC-2: the native primary-key stream reopened its kernel cursor with an
+exclusive bound on the row it had just handed out, so a direction turn answered
+with the neighbour row. Java PrimaryKeyIterator caches its current row in the
+hasNext/hasPrev bits and repeats it, which is what the table tests assert.
+
+NativePrimaryKeyIterator now repeats the row it stands on (the pending fetch, or
+the row handed out last) and only the next step in the same new direction
+reopens the cursor beside it. The start row keeps stopping on the row itself:
+the inclusive/exclusive bound construction already matches the Java
+before/after positioning and is unchanged. The dead startApplied field is gone.
+
+No ABI change, no kernel change, no key-order gate change (0x35/0x7x stay on
+Java, GN_ABI_VERSION untouched).
+
+Tests: two differential cases in NativeIndexRowStreamTest drive scripted
+turnarounds over the range and single-value streams and compare the kernel row
+sequence with the Java oracle.
+---
+ .../java/db/NativeFallbackFieldIterator.java  | 13 ++-
+ .../java/db/NativePrimaryKeyIterator.java     | 52 +++++++---
+ .../java/db/NativeIndexRowStreamTest.java     | 95 +++++++++++++++++++
+ 3 files changed, 142 insertions(+), 18 deletions(-)
+
+diff --git a/Ghidra/Framework/DB/src/main/java/db/NativeFallbackFieldIterator.java b/Ghidra/Framework/DB/src/main/java/db/NativeFallbackFieldIterator.java
+index 7d634dfa..5f5525cd 100644
+--- a/Ghidra/Framework/DB/src/main/java/db/NativeFallbackFieldIterator.java
++++ b/Ghidra/Framework/DB/src/main/java/db/NativeFallbackFieldIterator.java
+@@ -52,11 +52,14 @@ import ghidra.util.Msg;
+  * rather than guessing. The dominant real case - zero rows handed out,
+  * failure on the very first advance - replays nothing and is trivially
+  * continuous. Turnaround streams are the known imperfect corner: the
+- * native iterators hand out the neighbour row after a direction turn
+- * while IndexFieldIterator repeats the current row (see
+- * NativeIndexRowStreamTest), so a fallback mid-turnaround likely
+- * mismatches on replay and surfaces the original IOException instead
+- * of silently continuing on a divergent stream.
++ * index-value iterator ({@link NativeIndexFieldIterator}) hands out the
++ * neighbour row after a direction turn while IndexFieldIterator repeats the
++ * current row (see NativeIndexRowStreamTest), so a fallback mid-turnaround
++ * there likely mismatches on replay and surfaces the original IOException
++ * instead of silently continuing on a divergent stream. The primary-key
++ * iterator ({@link NativePrimaryKeyIterator}) now repeats the current row like
++ * {@link FieldIndexTable.PrimaryKeyIterator}, so its turnarounds replay
++ * cleanly (DB46 batch 2, RC-2).
+  * <p>
+  * Not thread-safe, matching the non-concurrent DBFieldIterator
+  * contract. The fallback factory is invoked lazily, at most once, and
+diff --git a/Ghidra/Framework/DB/src/main/java/db/NativePrimaryKeyIterator.java b/Ghidra/Framework/DB/src/main/java/db/NativePrimaryKeyIterator.java
+index c8cc0f3a..74a19035 100644
+--- a/Ghidra/Framework/DB/src/main/java/db/NativePrimaryKeyIterator.java
++++ b/Ghidra/Framework/DB/src/main/java/db/NativePrimaryKeyIterator.java
+@@ -28,12 +28,19 @@ import db.NativeIndexFieldIterator.CursorOpener;
+  * iterator instead yields a single {@link IndexField#getIndexedField()} per
+  * distinct indexed value and skips the records behind it.
+  * <p>
+- * Direction handling is the same as the sibling's: a {@code before} iterator
+- * starts at the low end and steps up with {@link #next()}; a {@code !before}
+- * iterator starts at the high end and steps down with {@link #previous()}.
+- * Turning around mid-scan reopens the kernel cursor with an exclusive bound on
+- * the last key handed out, so the next row is the neighbour of the current one
+- * rather than the start of the range.
++ * Direction handling starts the same way as the sibling's: a {@code before}
++ * iterator starts at the low end and steps up with {@link #next()}; a
++ * {@code !before} iterator starts at the high end and steps down with
++ * {@link #previous()}.
++ * <p>
++ * Turning around mid-scan, however, repeats the row the stream stands on,
++ * exactly as {@link FieldIndexTable.PrimaryKeyIterator} does with its
++ * {@code hasNext}/{@code hasPrev} bits: {@code next()} after {@code previous()}
++ * hands the same row out again, and so does {@code previous()} after
++ * {@code next()}. A second step in the same new direction then reopens the
++ * kernel cursor (with an exclusive bound on the repeated key) and moves on to
++ * the neighbour, so the row sequence callers see matches the Java iterator row
++ * for row.
+  * <p>
+  * {@link #next()} and {@link #previous()} follow the
+  * {@link FieldIndexTable.PrimaryKeyIterator} contract: they throw
+@@ -58,11 +65,12 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
+ 	private boolean openedAscending;
+ 	/** True from prime() until the first row is handed out by take(). */
+ 	private boolean primed;
+-	private boolean startApplied;
+ 	private byte[] pending;
+ 	private boolean pendingAscending;
+ 	private Field lastPrimaryKey;
+ 	private byte[] lastBytes;
++	/** Direction the row in {@link #lastBytes} was handed out in. */
++	private boolean lastAscending;
+ 
+ 	/**
+ 	 * @param keyType index key type (indexed field plus primary key)
+@@ -143,11 +151,12 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
+ 	 * <em>kept</em>. A turnaround before any row was handed out re-opens through
+ 	 * {@code position()} in the opposite direction; {@code position()} applies
+ 	 * the start-bound substitution whenever no row has been handed out yet
+-	 * ({@code lastBytes == null}), regardless of the old {@code startApplied}
+-	 * gate -- otherwise the opposite-direction first call would scan the
+-	 * whole table from the far end instead of beside the start row. After a
+-	 * hand-out, {@code lastBytes != null} takes the exclusive-neighbour
+-	 * branch as before.
++	 * ({@code lastBytes == null}) -- otherwise the opposite-direction first call
++	 * would scan the whole table from the far end instead of beside the start
++	 * row. The probed row is not a handed-out row, so it is repeated by neither
++	 * direction ({@code primed} excludes it from the turnaround repeat). After a
++	 * hand-out, {@code lastBytes != null} takes the exclusive-neighbour branch as
++	 * before.
+ 	 * @return true when the starting direction has a row
+ 	 * @throws IOException if the kernel cursor cannot be opened or read
+ 	 */
+@@ -167,6 +176,23 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
+ 		if (pending != null && pendingAscending == ascending) {
+ 			return true;
+ 		}
++		// Turnaround: the Java PrimaryKeyIterator caches its current row in the
++		// hasNext/hasPrev bits, so the first step in the opposite direction hands that
++		// row out again rather than its neighbour. Repeat the row the stream stands on
++		// -- the one already fetched but not handed out, or the one handed out last --
++		// and leave the kernel cursor untouched: the following step in the new
++		// direction reopens beside that same row (see position()).
++		byte[] current = lastBytes;
++		boolean currentAscending = lastAscending;
++		if (pending != null && !primed) {
++			current = pending;
++			currentAscending = pendingAscending;
++		}
++		if (current != null && ascending != currentAscending) {
++			pending = current;
++			pendingAscending = ascending;
++			return true;
++		}
+ 		// Fresh opposite-direction probe must NOT discard the pending row in the
+ 		// starting direction (prime kept it; hasPrevious() on a fresh range
+ 		// iterator would otherwise eat the first row). Single-value iterators
+@@ -239,7 +265,6 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
+ 				highFlags = before ? NativeIndexFieldIterator.BOUND_EXCLUSIVE
+ 						: NativeIndexFieldIterator.BOUND_INCLUSIVE;
+ 			}
+-			startApplied = true;
+ 		}
+ 		cursor = opener.open(low, lowFlags, high, highFlags, !ascending);
+ 		opened = true;
+@@ -274,6 +299,7 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
+ 		IndexField field = decode(bytes);
+ 		lastPrimaryKey = field.getPrimaryKey();
+ 		lastBytes = bytes;
++		lastAscending = pendingAscending;
+ 		NativeIndexFieldIterator.recordServed();
+ 		return lastPrimaryKey;
+ 	}
+diff --git a/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowStreamTest.java b/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowStreamTest.java
+index 9e4192ba..9775ef90 100644
+--- a/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowStreamTest.java
++++ b/Ghidra/Framework/DB/src/test/java/db/NativeIndexRowStreamTest.java
+@@ -467,6 +467,101 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
+ 		assertKernelMatchesJava("last", table, 0, new LongField(40), new LongField(1007L));
+ 	}
+ 
++	/* ==================== RC-2: turnaround and start-row semantics ==================== */
++
++	/**
++	 * Drive one key stream through a scripted sequence of directions and record every
++	 * key it hands out. Each entry of {@code up} is one caller step: true for
++	 * {@code hasNext()}/{@code next()}, false for {@code hasPrevious()}/
++	 * {@code previous()}.
++	 *
++	 * @param kernel true to route the stream through the kernel
++	 * @param source builds the key stream for the same query
++	 * @param up the scripted directions
++	 * @return the keys in visit order
++	 * @throws IOException if the iterator fails
++	 */
++	private List<Long> runKeyScript(boolean kernel, KeyIteratorSource source, boolean... up)
++			throws IOException {
++		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, Boolean.toString(kernel));
++		DBFieldIterator it = source.get();
++		List<Long> out = new ArrayList<>();
++		for (boolean stepUp : up) {
++			boolean present = stepUp ? it.hasNext() : it.hasPrevious();
++			assertTrue("scripted step must have a row", present);
++			Field value = stepUp ? it.next() : it.previous();
++			assertNotNull(value);
++			out.add(((LongField) value).getLongValue());
++		}
++		return out;
++	}
++
++	/**
++	 * DB46 RC-2: turning around mid-scan repeats the row the stream stands on, exactly
++	 * as {@link FieldIndexTable.PrimaryKeyIterator} does through its {@code hasNext}/
++	 * {@code hasPrev} bits. The kernel used to reopen its cursor with an exclusive
++	 * bound on the row just handed out and therefore answered with the neighbour.
++	 * <p>
++	 * Rows: {@code (1,1001) (1,1003) (2,1002) (2,1005) (3,1000) (3,1004)}. The script
++	 * is up, up, up, down, down, up, down, so steps 4, 6 and 7 are the repeats.
++	 */
++	@Test
++	public void testPrimaryKeyTurnaroundRepeatsTheCurrentRow() throws IOException {
++		Table table = newIndexedLongTable("primaryTurnaround", new long[] { 3, 1, 2, 1, 3, 2 });
++		LongField min = new LongField(1);
++		LongField max = new LongField(3);
++		boolean[] script = { true, true, true, false, false, true, false };
++
++		List<Long> javaRows =
++			runKeyScript(false, () -> table.indexKeyIterator(0, min, max, true), script);
++		assertEquals(List.of(1001L, 1003L, 1002L, 1002L, 1003L, 1003L, 1003L), javaRows);
++
++		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
++		assertEquals("the kernel stream must repeat the current row on a turnaround", javaRows,
++			runKeyScript(true, () -> table.indexKeyIterator(0, min, max, true), script));
++		assertEquals("a turnaround is not a refusal", unsupportedBefore,
++			NativeIndexFieldIterator.unsupportedIterators());
++	}
++
++	/**
++	 * The same turnaround contract on the single-value streams, whose start row sits in
++	 * the middle of the range: the first step after {@code indexKeyIteratorBefore(..)}
++	 * must be the requested row itself (the start stops on the row, it is not an
++	 * inclusive/exclusive bound approximation), and the turnarounds around it must
++	 * repeat rather than move to the neighbour.
++	 * <p>
++	 * Rows: {@code (1,1001) (1,1003) (2,1000) (2,1002) (2,1004)}.
++	 */
++	@Test
++	public void testPrimaryKeySingleValueTurnaroundMatchesJava() throws IOException {
++		Table table =
++			newIndexedLongTable("primarySingleTurnaround", new long[] { 2, 1, 2, 1, 2 });
++		LongField value = new LongField(2);
++		LongField primaryKey = new LongField(1002);
++
++		List<Long> javaBefore = runKeyScript(false,
++			() -> table.indexKeyIteratorBefore(0, value, primaryKey), true, true, false, false,
++			true, true);
++		assertEquals("#before starts on the requested row and repeats on each turn",
++			List.of(1002L, 1004L, 1004L, 1002L, 1002L, 1004L), javaBefore);
++
++		List<Long> javaAfter = runKeyScript(false,
++			() -> table.indexKeyIteratorAfter(0, value, primaryKey), false, false, true, true,
++			false, false);
++		assertEquals("#after starts on the requested row descending",
++			List.of(1002L, 1000L, 1000L, 1002L, 1002L, 1000L), javaAfter);
++
++		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
++		assertEquals("#before: the kernel stream must match Java", javaBefore,
++			runKeyScript(true, () -> table.indexKeyIteratorBefore(0, value, primaryKey), true,
++				true, false, false, true, true));
++		assertEquals("#after: the kernel stream must match Java", javaAfter,
++			runKeyScript(true, () -> table.indexKeyIteratorAfter(0, value, primaryKey), false,
++				false, true, true, false, false));
++		assertEquals("a single-value turnaround is not a refusal", unsupportedBefore,
++			NativeIndexFieldIterator.unsupportedIterators());
++	}
++
+ 	/**
+ 	 * Variable-length indexed values have no fixed-width key; all four overloads
+ 	 * must count the refusal and leave the scan to Java.
+-- 
+2.47.3
+
