@@ -1,0 +1,239 @@
+diff --git a/Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java b/Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java
+index 2cadc3cb..148174ba 100644
+--- a/Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java
++++ b/Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java
+@@ -17,7 +17,14 @@
+ // Java B+ tree on real databases.
+ //
+ // Args: table names (comma separated, spaces allowed inside a name), plus an optional
+-// `keys<n>` token that prints the first n index keys in hex.
++// `keys<n>` token that prints the first n index keys in hex, plus an optional
++// `storedkeys` token that serializes each key with the production `db.IndexField.write`
++// codec -- the bytes the node actually stores (4-byte big-endian length prefix for a
++// variable-length value, the value, then the primary key; `IndexField`'s 64-byte
++// truncation included). Without `storedkeys` the historical composition
++// `getBinaryData(value) + getBinaryData(primaryKey)` is used unchanged, so the LS-4/A12
++// oracles stay reproducible with this same tool.
++//
+ // Output: DIGEST <name>#<indexedColumn> count=<n> keyfnv=<hex16> bodyfnv=<hex16>
+ //
+ // keyfnv is FNV-1a 64 over every index key as bytes, in index order: the bytes of the
+@@ -27,7 +34,8 @@
+ //
+ // The keys come from the public Table API:
+ //   getIndexedColumns()            which schema columns have a secondary index
+-//   indexIterator(column)          records in index order
++//   indexIterator(column)          records in index order (historical key composition)
++//   indexFieldIterator(column)     the IndexField keys in index order (stored encoding)
+ //   DBRecord.getFieldValue(col)    the indexed value
+ //   DBRecord.getKeyField()         the primary key
+ // Index backing tables are never routed to the native backend (Table.selectNativeStorage
+@@ -37,13 +45,17 @@
+ // Empty tables are printed with count=0; the caller must drop them because a zero-row table
+ // proves nothing about a reader.
+ 
++import java.lang.reflect.Method;
+ import java.util.ArrayList;
+ import java.util.List;
+ 
++import db.DBFieldIterator;
+ import db.DBHandle;
+ import db.DBRecord;
++import db.Field;
+ import db.RecordIterator;
+ import db.Table;
++import db.buffers.DataBuffer;
+ import ghidra.app.script.GhidraScript;
+ 
+ public class TableRawDigest extends GhidraScript {
+@@ -87,10 +99,45 @@ public class TableRawDigest extends GhidraScript {
+ 		return text.toString();
+ 	}
+ 
++	/**
++	 * A {@link DataBuffer} over a caller-owned array. The protected array constructor is
++	 * reachable from a subclass, which keeps the buffer allocation out of reflection; only
++	 * the two package-private {@link Field} methods need it.
++	 */
++	private static final class ArrayBuffer extends DataBuffer {
++		ArrayBuffer(byte[] data) {
++			super(data);
++		}
++	}
++
++	private static Method lengthMethod;
++	private static Method writeMethod;
++
++	/**
++	 * The bytes {@code db.IndexField.write} actually stores for one index key: the 4-byte
++	 * big-endian length prefix of a variable-length value, the (possibly truncated) value,
++	 * then the primary key. {@code write} and {@code length} are package-private on
++	 * {@link Field}, so a script outside {@code db} has to reflect; invoking the production
++	 * method is the point -- a hand-rolled composition is what drifted from the kernel.
++	 */
++	private static byte[] storedKey(Field key) throws ReflectiveOperationException {
++		if (writeMethod == null) {
++			lengthMethod = Field.class.getDeclaredMethod("length");
++			lengthMethod.setAccessible(true);
++			writeMethod = Field.class.getDeclaredMethod("write", db.Buffer.class, int.class);
++			writeMethod.setAccessible(true);
++		}
++		int length = (int) lengthMethod.invoke(key);
++		byte[] bytes = new byte[length];
++		writeMethod.invoke(key, new ArrayBuffer(bytes), 0);
++		return bytes;
++	}
++
+ 	@Override
+ 	public void run() throws Exception {
+ 		List<String> names = new ArrayList<>();
+ 		int keys = 0;
++		boolean storedKeys = false;
+ 		for (String arg : getScriptArgs()) {
+ 			// `keys<n>` prints the first n index keys in hex, for comparing bytes with a
+ 			// reader that reports raw page keys, not just a hash of them. No '=' in the
+@@ -99,6 +146,12 @@ public class TableRawDigest extends GhidraScript {
+ 				keys = Integer.parseInt(arg.substring(4));
+ 				continue;
+ 			}
++			// Opt-in only: the historical composition stays the default so LS-4/A12
++			// oracles can be reproduced with this same script.
++			if (arg.equals("storedkeys")) {
++				storedKeys = true;
++				continue;
++			}
+ 			for (String name : arg.split(",")) {
+ 				if (!name.isBlank()) {
+ 					names.add(name.trim());
+@@ -106,9 +159,12 @@ public class TableRawDigest extends GhidraScript {
+ 			}
+ 		}
+ 		if (names.isEmpty()) {
+-			printerr("usage: TableRawDigest.java <table[,table...]>");
++			printerr("usage: TableRawDigest.java <table[,table...]> [keys<n>] [storedkeys]");
+ 			return;
+ 		}
++		if (storedKeys) {
++			println("# storedkeys=1 encoding=db.IndexField.write");
++		}
+ 		Object dbh = currentProgram.getClass().getMethod("getDBHandle").invoke(currentProgram);
+ 		for (String name : names) {
+ 			Table table = ((DBHandle) dbh).getTable(name);
+@@ -125,16 +181,30 @@ public class TableRawDigest extends GhidraScript {
+ 				long keyFnv = FNV_OFFSET;
+ 				int count = 0;
+ 				int shown = 0;
+-				RecordIterator it = table.indexIterator(column);
+-				while (it.hasNext()) {
+-					DBRecord rec = it.next();
+-					byte[] bytes = indexKey(rec, column);
+-					keyFnv = fnv(keyFnv, bytes, bytes.length);
+-					if (shown < keys) {
+-						println("KEY " + name + "#" + column + " " + hex(bytes));
+-						shown++;
++				if (storedKeys) {
++					DBFieldIterator it = table.indexFieldIterator(column);
++					while (it.hasNext()) {
++						byte[] bytes = storedKey(it.next());
++						keyFnv = fnv(keyFnv, bytes, bytes.length);
++						if (shown < keys) {
++							println("KEY " + name + "#" + column + " " + hex(bytes));
++							shown++;
++						}
++						count++;
++					}
++				}
++				else {
++					RecordIterator it = table.indexIterator(column);
++					while (it.hasNext()) {
++						DBRecord rec = it.next();
++						byte[] bytes = indexKey(rec, column);
++						keyFnv = fnv(keyFnv, bytes, bytes.length);
++						if (shown < keys) {
++							println("KEY " + name + "#" + column + " " + hex(bytes));
++							shown++;
++						}
++						count++;
+ 					}
+-					count++;
+ 				}
+ 				println("DIGEST " + name + "#" + column + " count=" + count + " keyfnv="
+ 						+ Long.toHexString(keyFnv) + " bodyfnv=" + Long.toHexString(FNV_OFFSET));
+diff --git a/docs/programdb/tools/verify-rawkey-read.ps1 b/docs/programdb/tools/verify-rawkey-read.ps1
+index 3ad18b22..1008c541 100644
+--- a/docs/programdb/tools/verify-rawkey-read.ps1
++++ b/docs/programdb/tools/verify-rawkey-read.ps1
+@@ -14,6 +14,12 @@ param(
+     # backing tables; TableRawRowDigest.java covers non-long primary tables (the
+     # byte/string-keyed ones, e.g. Calling Conventions and the 0x04 tables).
+     [string]$TableScript = 'TableRawDigest.java',
++    # Opt-in: serialize each index key with the production db.IndexField.write codec -- the
++    # bytes the node stores (4-byte length prefix for a variable-length value, the value,
++    # then the primary key; IndexField's 64-byte truncation included). Off by default so
++    # LS-4/A12 oracles stay reproducible with the historical getBinaryData() composition.
++    # Only TableRawDigest.java implements the `storedkeys` token.
++    [switch]$StoredKeys,
+     # Oracle file name written under -Evidence.
+     [string]$OracleName = 'rawkey-oracle.txt'
+ )
+@@ -21,6 +27,8 @@ param(
+ # One command for the LS-4 M1 "raw keys read correctly" gate:
+ #   1. digest the tables with analyzeHeadless + $TableScript (TableRawDigest.java for
+ #      index backing tables, TableRawRowDigest.java for non-long primary tables);
++#      `-StoredKeys` makes TableRawDigest use the production IndexField.write encoding
++#      (the bytes the node stores) instead of the historical getBinaryData() composition;
+ #   2. drop zero-row digests - a table with no rows can not prove a reader;
+ #   3. run `dbdump <Db> --verify <oracle>` and keep its exit code;
+ #   4. write both inputs and the result under -Evidence.
+@@ -49,12 +57,23 @@ function Write-Text([string]$Path, [string]$Text) {
+ }
+ 
+ $scriptPath = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
++# The bare `storedkeys` token is the opt-in for the production IndexField.write encoding.
++# It is appended as a separate script argument; when -StoredKeys is absent the argument
++# string (and therefore every existing call site) is byte-for-byte what it was before.
++$scriptArgs = @()
++if ($StoredKeys) {
++    if ($TableScript -ne 'TableRawDigest.java') {
++        throw "-StoredKeys is only implemented by TableRawDigest.java (got $TableScript)"
++    }
++    $scriptArgs += 'storedkeys'
++}
++$scriptArgs += (Quote $Tables)
+ # -readOnly keeps the saved project from being rewritten; the digest below is only
+ # trustworthy if both sides read the same bytes, so the DB hash is checked afterwards.
+ $headlessArgs = @(
+     (Quote $Project), $ProjectName, '-process', (Quote $Program), '-noanalysis', '-readOnly',
+-    '-scriptPath', (Quote $scriptPath), '-postScript', $TableScript, (Quote $Tables)
+-)
++    '-scriptPath', (Quote $scriptPath), '-postScript', $TableScript
++) + $scriptArgs
+ $dbBefore = (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash
+ $pinfo = New-Object System.Diagnostics.ProcessStartInfo
+ $pinfo.FileName = $Headless
+@@ -96,9 +115,12 @@ if ($identity -notmatch '^IDENTITY basename=(\S+) bytes=(\d+) fnv=([0-9a-f]{16})
+     throw $message
+ }
+ $dbBytes = $Matches[2]
++# `storedkeys=1` is an unknown provenance key to dbdump's parser (ignored), so it
++# self-describes the oracle without breaking older readers.
++$provenanceMode = if ($StoredKeys) { ' storedkeys=1' } else { '' }
+ $provenance = ($identity -replace '^IDENTITY ', '# db ') +
+     " sha256=$dbSha produced=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) " +
+-    "by=$([IO.Path]::GetFileName($PSCommandPath))"
++    "by=$([IO.Path]::GetFileName($PSCommandPath))" + $provenanceMode
+ Write-Text $oracle ($provenance + "`r`n" + ($kept -join "`r`n") + "`r`n")
+ 
+ $pinfo = New-Object System.Diagnostics.ProcessStartInfo
+@@ -134,6 +156,11 @@ if ($Evidence) {
+     $report += "db-bytes: $dbBytes"
+     $report += "tables: $Tables"
+     $report += "table-script: $TableScript"
++    if ($StoredKeys) {
++        # Only present in the opt-in mode, so an old call site's verify.txt stays unchanged.
++        $report += "stored-keys: 1"
++        $report += "headless: $($headlessArgs -join ' ')"
++    }
+     $report += "dbdump: $Dbdump"
+     $report += "command: $($pinfo.Arguments)"
+     $report += "oracle digests: $($kept.Count) kept, $($dropped.Count) dropped for count=0"
