@@ -29,14 +29,17 @@ import org.junit.Test;
 import generic.test.AbstractGenericTest;
 
 /**
- * DB46 批次 1：{@link NativeIndexFieldIterator#isRoutableKeyType(byte)} 的路由门控。
+ * DB46 批次 1 / 批次 3：{@link NativeIndexFieldIterator#isRoutableKeyType(byte)} 的路由门控。
  * <p>
  * 归因报告（db46-triage §3 步骤 2）把 45 条失败里的 17 条收敛到 RC-1：内核
  * {@code KeyOrder::for_key_type} 没有 {@code 0x35}（{@code IndexField(Binary, Long)}）
  * 和 {@code 0x70-0x76}（{@code FixedField10} 主键）的条目，索引树却由 Java 按字段序写入，
- * 因此内核的每次 bound/seek 都落在错行上。本类钉住止血后的语义：
+ * 因此内核的每次 bound/seek 都落在错行上。批次 3 把同源的第三种形状
+ * {@code 0x37}（{@code IndexField(FixedField10, Long)}）并入同一门控：内核按无符号比尾部
+ * long 主键（Java 有符号），且 {@code Long.MIN_VALUE} 的编码在字节序里高于
+ * {@code Long.MAX_VALUE}，点查/区间的上下界因此反转。本类钉住止血后的语义：
  * <ol>
- * <li>这两类键型的四个原生入口（{@code findPrimaryKeysNative} /
+ * <li>这三类键型的四个原生入口（{@code findPrimaryKeysNative} /
  * {@code nativeIndexIterator} / {@code nativePrimaryKeyIterator} /
  * {@code nativeSingleValueKeyIterator}）全部拒绝原生路径，并按
  * {@code key_order_unmapped} 计数；</li>
@@ -83,8 +86,8 @@ public class NativeIndexRowRoutingTest extends AbstractGenericTest {
 	/* ==================== 1. 键型形状 ==================== */
 
 	/**
-	 * 报告里的两个形状必须真的对应这两个编码，且门控表的边界与规格一致：
-	 * {@code 0x35} 与 {@code 0x70-0x76} 不可路由，其余（含写侧白名单里的
+	 * 报告里的三个形状必须真的对应这三个编码，且门控表的边界与规格一致：
+	 * {@code 0x35}、{@code 0x37} 与 {@code 0x70-0x76} 不可路由，其余（含写侧白名单里的
 	 * {@code 0x30-0x36/0x80-0x84} 和两侧都按字节比较的 {@code 0x77}）保持现状。
 	 */
 	@Test
@@ -93,6 +96,11 @@ public class NativeIndexRowRoutingTest extends AbstractGenericTest {
 			IndexField.getIndexFieldType(BinaryField.INSTANCE, LongField.INSTANCE) & 0xff);
 		assertFalse("0x35 has no kernel key order",
 			NativeIndexFieldIterator.isRoutableKeyType((byte) 0x35));
+
+		assertEquals("IndexField(FixedField10, Long) is the 0x37 shape", 0x37,
+			IndexField.getIndexFieldType(FixedField10.INSTANCE, LongField.INSTANCE) & 0xff);
+		assertFalse("0x37 orders the trailing long unsigned on the kernel, signed on Java",
+			NativeIndexFieldIterator.isRoutableKeyType((byte) 0x37));
 
 		assertEquals("IndexField(Int, FixedField10) is the 0x72 shape", 0x72,
 			IndexField.getIndexFieldType(IntField.INSTANCE, FixedField10.INSTANCE) & 0xff);
@@ -234,7 +242,83 @@ public class NativeIndexRowRoutingTest extends AbstractGenericTest {
 			NativeIndexFieldIterator.servedRows());
 	}
 
+	/* ==================== 5. 0x37 四个入口 ==================== */
+
+	/**
+	 * DB46 批次 3：{@code 0x37}（{@code IndexField(FixedField10, Long)}）与批次 1 的两个
+	 * 形状同源，四个入口同样整体拒绝。这里一次覆盖四个入口——0x37 的索引列是定长
+	 * {@code FixedField10}，不存在 0x35 那种「变长列让 {@code indexFieldIterator} 本身
+	 * 不可用」的限制，所以 +4 可以全落在同一种键型上。
+	 * <p>
+	 * 断言三件事：答案与开关关闭时的 Java 结果逐条相同；四个入口各计一次
+	 * {@code key_order_unmapped}（总计 +4）；门控在碰内核之前，所以既没有服务行也没有
+	 * 回答点查。
+	 */
+	@Test
+	public void fixedValueLongKeyRefusesAllFourEntryPoints() throws IOException {
+		Table table = createFixedValueLongKeyTable("fix37routes");
+		FixedField10 probe = fixedKey(5);
+
+		// 关闭开关：Java 即 oracle，且一次拒绝都不能记。
+		System.setProperty(NATIVE_SWITCH, "false");
+		long unsupportedOff = NativeIndexFieldIterator.unsupportedIterators();
+		Field[] javaPoint = findKeys(table, probe);
+		List<Field> javaRangeKeys = recordKeyFields(table.indexIterator(0, probe, probe, true));
+		List<Field> javaSingleKeys = fieldValues(table.indexKeyIteratorBefore(0, probe));
+		List<Field> javaIndexValues = fieldValues(table.indexFieldIterator(0));
+		assertEquals("a switched-off path must not count a refusal", unsupportedOff,
+			NativeIndexFieldIterator.unsupportedIterators());
+		assertArrayEquals("the Java leg is the oracle",
+			new Field[] { new LongField(1000), new LongField(1001), new LongField(1004) },
+			javaPoint);
+		assertEquals("only the three distinct index values survive",
+			List.of(fixedKey(1), fixedKey(5), fixedKey(7)), javaIndexValues);
+
+		long unsupported = NativeIndexFieldIterator.unsupportedIterators();
+		long served = NativeIndexFieldIterator.servedRows();
+		long pointQueries = NativeIndexFieldIterator.pointQueries();
+
+		// 打开开关：四个入口各拒绝一次，答案不变。
+		System.setProperty(NATIVE_SWITCH, "true");
+		assertArrayEquals("findPrimaryKeysNative (0x37)", javaPoint, findKeys(table, probe));
+		assertEquals("nativePrimaryKeyIterator (0x37)", javaRangeKeys,
+			recordKeyFields(table.indexIterator(0, probe, probe, true)));
+		assertEquals("nativeSingleValueKeyIterator (0x37)", javaSingleKeys,
+			fieldValues(table.indexKeyIteratorBefore(0, probe)));
+		assertEquals("nativeIndexIterator (0x37)", javaIndexValues,
+			fieldValues(table.indexFieldIterator(0)));
+		assertEquals("each of the four entry points must count one refusal", unsupported + 4,
+			NativeIndexFieldIterator.unsupportedIterators());
+		assertEquals("a refused index must not serve a row", served,
+			NativeIndexFieldIterator.servedRows());
+		assertEquals("a refused index must not answer the point query", pointQueries,
+			NativeIndexFieldIterator.pointQueries());
+
+		String breakdown = NativeIndexFieldIterator.unsupportedBreakdown();
+		assertTrue("the refusal must be attributed to the key order: " + breakdown,
+			breakdown.contains("fix37routes#0 reason=key_order_unmapped"));
+	}
+
 	/* ==================== helpers ==================== */
+
+	/** 0x37：long 主键 + FixedField10 索引列（值 5 出现三次）。 */
+	private Table createFixedValueLongKeyTable(String name) throws IOException {
+		long tx = dbh.startTransaction();
+		try {
+			Table table = DBTestUtils.createLongKeyTable(dbh, name, DBTestUtils.SINGLE_FIXED, true,
+				false);
+			int[] values = { 5, 5, 1, 7, 5 };
+			for (int i = 0; i < values.length; i++) {
+				DBRecord rec = table.getSchema().createRecord(1000L + i);
+				rec.setField(0, fixedKey(values[i]));
+				table.putRecord(rec);
+			}
+			return table;
+		}
+		finally {
+			dbh.endTransaction(tx, true);
+		}
+	}
 
 	/** 0x35：long 主键 + Binary 索引列（值 0x0102 出现三次）。 */
 	private Table createBinaryIndexTable(String name) throws IOException {

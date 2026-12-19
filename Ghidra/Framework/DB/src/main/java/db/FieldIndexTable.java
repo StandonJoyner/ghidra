@@ -419,9 +419,10 @@ public class FieldIndexTable extends IndexTable {
 	 * Refuse an index whose key order the kernel cannot reproduce, whole.
 	 * <p>
 	 * DB46 RC-1: the kernel's key-order table has no entry for
-	 * {@code IndexField(Binary, Long)} (0x35) or for any indexed column under a
-	 * {@code FixedField10} primary key (0x70-0x76), so it compares those index
-	 * trees bytewise while Java wrote them in field order. Every bound and seek in
+	 * {@code IndexField(Binary, Long)} (0x35), for
+	 * {@code IndexField(FixedField10, Long)} (0x37), or for any indexed column under a
+	 * {@code FixedField10} primary key (0x70-0x76), so it compares those index trees
+	 * bytewise while Java wrote them in field order. Every bound and seek in
 	 * such a tree lands on the wrong row, so the four native entry points call this
 	 * first and the caller keeps the Java B-tree. The refusal is counted exactly
 	 * like the pre-existing ones ({@code variable_length}, {@code start_field}):
