@@ -1514,3 +1514,83 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 2. worktree/分支名是否按 §6.1 登记 `l2/function`（本单不建分支，故未登记）。
 3. shell32 语料 pin 与 `A12` 排期（决定 ① 何时闭、`M1` 能否关账）。
 4. 开关骨架与单测的落地时点（须在批次 2 合并之后）。
+
+---
+
+## DA220 DB46 native 残项归零与基线钉正：DB 46→0（2026-12-20）
+
+**日期**：2026-12-20　**基线**：`d0665be682bb74f0c9864b68bd42d144e0d48d06`（PR #20 `db46/batch6` 合并提交，新 master）
+**实测**：CI native 全量 run `50551039309`，head `861bbfcc`；`:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/0/0/3**（takes/failures/errors/skipped）。
+**状态**：docs-only 收口记录与基线重钉；不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认。
+**编号**：`DA220`。收号自检（2026-12-20，`d0665be6`）：`decision-log*.md` 内最大正式号为 `DA219`，`DA220` 未被占用。
+
+### 一、结论
+
+1. DA205 登记的 46 条 `:DB:test` native 残项（DA213/DA214 时口径 `DB 630/46/30`）已全部转绿：
+   失败集 `gone=46`、`new=0`；终态 `:DB:test` **641/0/0/30**。
+2. 630→641 净增 11 个 `takes`，来自六批新增回归用例（`NativeIndexRowRoutingTest`、`NativeIndexRowStreamTest`、
+   内核 `tests.rs` 等）；没有删除或改名失败用例来凑数。DB 的 30 条 skip 是既有跳过，不是失败。
+3. `:SoftwareModeling:test` **1196/0/0/3**。3 条 skip 均为源码 `@Ignore`：
+   `dsPIC30FAssemblyTest#testAssemble_clr_b_W4`、`x86AssemblyTest#testAssemble_ADD_ECX_mEBX_n0x8m`、
+   `CharsetInfoManagerTest#generateCharsetInfoFile`。第 4 条 `SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree`
+   的跳过条件是 `assumeTrue(dbdump != null)`，本批 `dbdump` 存在、实跑 PASSED，故 skip 4→3。
+4. 基线重钉：以 `d0665be6` 口径 **641/0/0/30** 与 **1196/0/0/3** 取代 DA219 在 `d125fc99` 记的
+   `638/6/0/30` 与 `1196/0/0/4`；旧值在 `STAGE-INDEX.md`、契约 §10.7、片设计 §6.3 作历史保留，不覆盖 DA219 条目正文。
+5. **本条不放行 `LS-6` `M1`**：DB 46→0 只清掉 DB 侧的非退化/失败集条件；`LS-6` 的 ①（自有逐表 digest 差分对）
+   与 ⑤（shell32 语料 pin）仍未闭。`LS-8`/`A12` 那条线与本单无关，状态不变。
+
+### 二、六批根因与结果
+
+| 批次 | 合入 | 根因 | 修复落点 | DB 失败 |
+|---|---|---|---|---|
+| 1 | PR #14 `f66379a6` | 内核 `KeyOrder::for_key_type` 无 `0x35` 与 `0x70`–`0x76` 条目，退化为无符号字节序；索引树按 Java 字段序写入，点查/下降落错叶 | `NativeIndexFieldIterator.isRoutableKeyType` 拒绝 `0x35`/`0x70`–`0x76`；`FieldIndexTable` 四入口 `refusesUnmappedKeyOrder()` 统一回退 Java；同批修 `NativeCodeRowCodecTest` 的 `@Before` 双开关（DA206/G10） | 46→30 |
+| 2 | PR #15 `0fe2bf44` | `NativePrimaryKeyIterator` 折返（next→previous、previous→next）交出邻居行；Java `FieldIndexTable.PrimaryKeyIterator` 折返重复当前行 | 折返状态机改 repeat-current；`FieldIndexTable` 与内核 `field_iter.rs` 未改，无 `.so` 重建、无 ABI 变更 | 30→23 |
+| 3 | PR #16 `d125fc99` | 内核无 `0x37`（`IndexField(FixedField10, Long)`）键序，落 `KeyOrder::unsigned()` | `isRoutableKeyType` 加入 `0x37`；四个入口同一门控；`refusesUnmappedKeyOrder` javadoc 同步 | 23→6 |
+| 4 | PR #18 `e1ab41cf` | **真实内核缺陷**：native field-key 写侧 interior root 分裂生成新根时，新根左孩子写成当前叶 `cur_leaf_id`，不是刚分裂出的左半 interior ⇒ 旧根其余分支整棵不可达（1000 行只剩 589 行、411 键全表扫不到、73/100 采样点查 0 行） | `engine.rs fieldkey_write_in` 增 `up_left_id` 跟踪；新根左孩子指向分裂后的左半节点；`tests.rs` 新增 16 字符变长键复现 | 6→4 |
+| 5 | PR #19 `a04791a5` | 三处：活跃 Java 迭代器在 kernel 维护写后不重定位（`:891` 第一层）；RC-3 原生索引值流只读、`delete()` 无下落；RC-4 原生索引写绕过 Java 行写致 backing index `stored-count=0` | `Table.noteNativeWrite()` 补 `modCount`；`NativeFallbackFieldIterator.delete()` 重建 Java 迭代器、重放已交出事件后委托 Java `FieldIndexTable.IndexFieldIterator#delete()`；`Table.adjustRecordCountFromNative(delta)` 同步记录数（`FieldIndexTable.tryNativeMaintain` 调用） | 4→2 |
+| 6 | PR #20 `d0665be6` | **真实内核缺陷**：`fieldkey_write_in` delete 祖先循环先 `if child_idx != 0 { break; }` 再更新分隔键；非最左 child 的 `parent.key[child_idx]` 保留已删除键，后续下降落错叶 | 先写 `parent.key[child_idx]`，再按 `child_idx != 0` 停止上行；`tests.rs` 新增 `fieldkey_delete_separators`（`0x34` 200 键满叶） | 2→0 |
+
+> PR #17 `52c3fde0` 是 DA219 的 `docs/ls6-m0` 文档单，不属六批；批次 4/5 分别为 #18/#19，批次 6 为 #20。
+
+### 三、口径说明：批次 4/6 是真实内核缺陷，不是口径收敛
+
+1. **批次 4**：修复前，用与 Java 测试同一条随机流在内核复现得到 `rows=589 expected=1000`、`keys absent=411`、
+   点查 100 个采样行 73 个返回 0 行；留下的键长度全部 `>= 4+41+8`。这是「行已不在树的可达部分」，
+   不是比较口径、断言阈值或索引语义问题；修复后全量恢复。
+2. **批次 6**：删除非最左叶首键后，父分隔键仍指向已删除键；Java `FieldInterior::find_child_floor` 依赖
+   `child.getKey(0)` 作为分隔键，后续点查/迭代下降会落错叶。修复后 `DBIndexedTableTest#testRecordIteratorDelete:891`
+   与 `#testIndexFieldIteratorDelete:980` 同时转绿。这是页层一致性缺陷，不可能通过门控或计数调整收敛。
+3. 两批都未改 `isRoutableKeyType` 门控表、未改测试断言、未把失败改写成 skip，且都只动 `engine.rs`/`tests.rs`
+   （批次 4 另含复现用例），符合「真实内核缺陷」的判定。
+4. 对照：批次 1–3 的性质是「路由门控/折返语义对齐」——把内核尚未映射键序的形状退回 Java，
+   降低 native 覆盖面；批次 5 是 Java 侧记账与回退编排（`modCount`/RC-3/`recordCount`），也不是测试口径调整。
+
+### 四、基线钉正落点
+
+| 文件 | 落点 | 处理 |
+|---|---|---|
+| `docs/programdb/STAGE-INDEX.md` | §4.1 `LS-6` 行状态列 | 追加 `d0665be6` 重钉读数；DA219 旧值作历史保留 |
+| `docs/programdb/rust-core-boundary-contract.md` | §10.7 证据口径第 5 条 | 锚点改 `641/0/0/30` / `1196/0/0/3`，DA219 旧值下移为历史行 |
+| `docs/programdb/design/l2-slice-function-design.md` | §6.3 复检记录 | 新增 `d0665be6` 重钉段并改「基线锚点」行；§0/§2.1 ③/§4.2 第 5 条/§6.2 第 5 步的旧读数是 DA219 历史正文，不覆盖 |
+
+后续 `LS-6` `M1` 动工前仍须复跑；数字若变化，先重钉基线再引用。
+
+### 五、边界与未改
+
+1. **不改 DA206/LS-2 收口状态**：`NativeCodeRowCodecTest` 随本轮回绿，但 DA206 的解除属 LS-2 收口单；
+   本条只引用其为批次 1 的开关修复来源，不替 LS-2 改判。
+2. **不放行 `LS-6` `M1`**：①⑤ 未闭（无 `LS-6` 立目的逐表 digest 差分对、shell32 版本/sha 未 pin）；
+   DB 基线转绿不等于 `LS-6` 入口条件满足。
+3. **`LS-8`/`A12` 与本单无关**：`LS-8` `M1` 仍等 shell32 语料与 `A12`（DA217/DA218），本条不改其状态。
+4. 不改 `GN_ABI_VERSION`（仍 `0x0001_0006`）、不改 `.gbf` 布局、不改任何开关默认（DA215）。
+5. 不顺手订正 `LS-5c` 的两处文档债（契约 §5 旧状态、片设计 §5 旧读数）。
+
+### 六、交付与不动的东西
+
+- docs-only 补丁，基线 `d0665be6`，`git apply --check` 通过；不改产品代码、不 push、不建分支、不动工作树。
+- 文件哈希与行数由交付目录 `SHA256SUMS` 与 `REPORT.md` 给出；本条不内嵌哈希，避免写入后自我失效。
+
+### 七、未决
+
+1. `LS-6` ①⑤ 何时闭（shell32 语料 pin 与 `A12` 排期）。
+2. DA206/LS-2 的条件收口是否随本轮 DB 全绿解除，另单裁决。
