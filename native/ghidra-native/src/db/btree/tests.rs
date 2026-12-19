@@ -5582,3 +5582,346 @@ mod p5_window_read {
         }
     }
 }
+
+/// DB46 batch 6: kernel regression for the field-key delete separator fix.
+///
+/// `engine::fieldkey_write_in` stopped walking the ancestor chain before it
+/// wrote `parent.key[child_idx]` whenever `child_idx != 0`, so deleting the
+/// first key of a non-leftmost leaf left that child's separator naming the
+/// deleted key. Java's own index tables store `child.getKey(0)` as the
+/// separator (`FieldInterior::find_child_floor` relies on it), so every later
+/// descent could land on the wrong leaf.
+mod fieldkey_delete_separators {
+    use super::{engine, Fixture};
+    use super::super::fieldkey::KeyShape;
+    use super::super::fieldnode::{FieldInterior, FieldLeaf};
+
+    /// `0x34` (`IndexField(String, Long)`) keys: `[i32 len][value][i64 id]`.
+    const VAR_SHAPE: KeyShape = KeyShape::Var { pk_len: Some(8) };
+
+    /// The second 1 KiB leaf of a 200-key `0x34` table starts at its 24th key,
+    /// so numbering the values from 10 puts the reproduction at
+    /// `sep=0x00000021` / `childMin=0x00000022`.
+    const VALUE_BASE: i32 = 0x0a;
+
+    fn raw_node(fixture: &Fixture, id: i32) -> Vec<u8> {
+        let mut bm = fixture.bm.lock().unwrap();
+        let bytes = bm.get_buffer(id).expect("get raw node");
+        let copy = bytes.clone();
+        bm.release_buffer(id, &bytes, false, false).unwrap();
+        copy
+    }
+
+    fn var_key(value: i32, pk: i64) -> Vec<u8> {
+        let mut key = 4i32.to_be_bytes().to_vec();
+        key.extend_from_slice(&value.to_be_bytes());
+        key.extend_from_slice(&pk.to_be_bytes());
+        key
+    }
+
+    /// Leaves in sibling order, checking both link directions on the way.
+    fn leaf_chain(fixture: &Fixture, root: i32, shape: KeyShape) -> Vec<i32> {
+        let mut image = raw_node(fixture, root);
+        let mut id = root;
+        while matches!(image[0], 3 | 5) {
+            let interior = FieldInterior::new(&image, shape).expect("interior node");
+            id = interior.child(0).expect("leftmost child");
+            image = raw_node(fixture, id);
+        }
+        assert!(
+            !matches!(image[0], 3 | 5),
+            "buffer {id} should be a leaf"
+        );
+        assert_eq!(
+            FieldLeaf::new(&image, shape, 0).unwrap().previous_leaf(),
+            -1,
+            "the leftmost leaf has no previous sibling"
+        );
+        let mut leaves = vec![id];
+        loop {
+            let image = raw_node(fixture, *leaves.last().unwrap());
+            let leaf = FieldLeaf::new(&image, shape, 0).expect("leaf node");
+            let next = leaf.next_leaf();
+            if next < 0 {
+                break;
+            }
+            let next_image = raw_node(fixture, next);
+            assert_eq!(
+                FieldLeaf::new(&next_image, shape, 0)
+                    .expect("next leaf")
+                    .previous_leaf(),
+                *leaves.last().unwrap(),
+                "leaf {next} must point back at its previous sibling"
+            );
+            leaves.push(next);
+        }
+        leaves
+    }
+
+    /// Every separator equals the minimum key of the child it points at
+    /// (Ghidra's index trees store `child.getKey(0)` as the separator).
+    /// Returns the minimum key of `id`'s subtree.
+    fn check_separators(
+        fixture: &Fixture,
+        id: i32,
+        shape: KeyShape,
+        depth: usize,
+    ) -> Vec<u8> {
+        assert!(depth < 16, "interior depth is bounded in these tables");
+        let image = raw_node(fixture, id);
+        match image[0] {
+            3 | 5 => {
+                let interior = FieldInterior::new(&image, shape).expect("decode interior");
+                assert!(
+                    interior.key_count() > 0,
+                    "interior {id} must keep at least one child"
+                );
+                let mut minimum = None;
+                for index in 0..interior.key_count() {
+                    let child = interior.child(index).expect("child pointer");
+                    let child_min = check_separators(fixture, child, shape, depth + 1);
+                    let separator = interior.key(index).expect("separator").to_vec();
+                    assert_eq!(
+                        separator, child_min,
+                        "buffer {id} separator {index} must equal child {child}'s minimum"
+                    );
+                    if index == 0 {
+                        minimum = Some(separator);
+                    }
+                }
+                minimum.expect("interior kept its leftmost child")
+            }
+            4 | 6 | 7 => {
+                let leaf = FieldLeaf::new(&image, shape, 0).expect("decode leaf");
+                assert!(leaf.key_count() > 0, "leaf {id} must not be empty");
+                leaf.key(0).expect("leaf first key").to_vec()
+            }
+            other => panic!("unexpected node type {other} in buffer {id}"),
+        }
+    }
+
+    fn collect_separators(fixture: &Fixture, id: i32, shape: KeyShape, out: &mut Vec<Vec<u8>>) {
+        let image = raw_node(fixture, id);
+        if let Ok(interior) = FieldInterior::new(&image, shape) {
+            for index in 0..interior.key_count() {
+                out.push(interior.key(index).expect("separator").to_vec());
+                collect_separators(fixture, interior.child(index).expect("child"), shape, out);
+            }
+        }
+    }
+
+    fn scan_all(table: u64) -> Vec<Vec<u8>> {
+        let cursor = engine::raw_iter_open(table).expect("open full scan");
+        let mut all = Vec::new();
+        loop {
+            let (page, _required) = engine::raw_iter_next_page(cursor, 1 << 20).unwrap();
+            if page.is_empty() {
+                break;
+            }
+            all.extend(page.into_iter().map(|(key, _)| key));
+        }
+        engine::close_cursor(cursor).unwrap();
+        all
+    }
+
+    /// Keys reached by walking the leaves, checking that the sibling chain is
+    /// strictly ascending and that the cursor agrees with it.
+    fn check_tree(fixture: &Fixture, table: u64, root: i32, shape: KeyShape) -> Vec<Vec<u8>> {
+        check_separators(fixture, root, shape, 0);
+        let mut walked = Vec::new();
+        for id in leaf_chain(fixture, root, shape) {
+            let image = raw_node(fixture, id);
+            let leaf = FieldLeaf::new(&image, shape, 0).expect("leaf node");
+            for index in 0..leaf.key_count() {
+                let key = leaf.key(index).expect("leaf key").to_vec();
+                if let Some(previous) = walked.last() {
+                    assert!(
+                        previous < &key,
+                        "leaf chain is not strictly ascending: {previous:?} then {key:?}"
+                    );
+                }
+                walked.push(key);
+            }
+        }
+        assert_eq!(
+            walked,
+            scan_all(table),
+            "the cursor must return exactly the keys the leaf chain holds"
+        );
+        walked
+    }
+
+    /// The minimal reproduction batch 5 caught with a temporary diagnostic: the
+    /// second leaf starts at value `0x21`, and deleting that key left the parent
+    /// separator at `0x21` while the child's minimum became `0x22`.
+    #[test]
+    fn deleting_a_non_leftmost_leaf_first_key_rewrites_its_separator() {
+        let fixture = Fixture::new();
+        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("open var key index table");
+        let mut root = -1;
+        for index in 0..200i64 {
+            let value = VALUE_BASE + index as i32;
+            root = engine::put_fieldkey_body(table, &var_key(value, index), &[])
+                .expect("put index row")
+                .0;
+        }
+        let leaves = leaf_chain(&fixture, root, VAR_SHAPE);
+        assert!(
+            leaves.len() > 2,
+            "200 rows must span several 1 KiB leaves, saw {}",
+            leaves.len()
+        );
+        check_separators(&fixture, root, VAR_SHAPE, 0);
+
+        let second = raw_node(&fixture, leaves[1]);
+        let victim = FieldLeaf::new(&second, VAR_SHAPE, 0)
+            .expect("second leaf")
+            .key(0)
+            .expect("second leaf first key")
+            .to_vec();
+        assert_eq!(
+            &victim[4..8],
+            &0x21i32.to_be_bytes(),
+            "the reproduction needs the second leaf to start at value 0x21"
+        );
+
+        let (new_root, deleted) =
+            engine::delete_fieldkey_body(table, &victim).expect("delete second leaf first key");
+        assert!(deleted, "the second leaf's first key must be deleted");
+        assert_eq!(new_root, root, "a delete never moves the root here");
+
+        // The separator that named the deleted key must now name 0x22.
+        let mut separators = Vec::new();
+        collect_separators(&fixture, new_root, VAR_SHAPE, &mut separators);
+        assert!(
+            !separators.contains(&victim),
+            "stale separator {:?} still names the deleted key",
+            victim
+        );
+        let expected = var_key(0x22, 24);
+        assert!(
+            separators.contains(&expected),
+            "separator for the second leaf must become {expected:?}, saw {separators:?}"
+        );
+
+        let walked = check_tree(&fixture, table, new_root, VAR_SHAPE);
+        assert_eq!(199, walked.len(), "one row was deleted");
+        assert!(!walked.contains(&victim), "the deleted row is unreachable");
+
+        engine::dispose_table(table).expect("dispose");
+    }
+
+    /// 1000 variable-key (`0x34`) rows across a multi-leaf tree, deleted in
+    /// ascending key order down to one key per leaf: the set, the order and
+    /// every separator have to survive. Emptying a non-root leaf still needs
+    /// parent entry removal, which the kernel does not implement, so that
+    /// delete is the rejection path: it must fail without touching the tree.
+    ///
+    /// The batch-5 draft named the `0x32` (12-byte fixed key) family for this
+    /// test, but a type-6 leaf split is still deferred
+    /// (`field-key fixed-var split pending (LS-5c M1)`), so a `0x32` table
+    /// cannot hold more than one 1 KiB leaf; 1000 rows are only reachable on
+    /// the var-key family.
+    #[test]
+    fn deleting_rows_in_ascending_order_keeps_order_and_separators() {
+        let fixture = Fixture::new();
+        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("open var key index table");
+        let mut root = -1;
+        let mut keys = Vec::new();
+        for index in 0..1000i64 {
+            let key = var_key(index as i32, index);
+            root = engine::put_fieldkey_body(table, &key, &[]).expect("put index row").0;
+            keys.push(key);
+        }
+        let leaves = leaf_chain(&fixture, root, VAR_SHAPE);
+        assert!(
+            leaves.len() > 1,
+            "1000 rows must span several 1 KiB leaves, saw {}",
+            leaves.len()
+        );
+        check_separators(&fixture, root, VAR_SHAPE, 0);
+
+        // Leaf membership is static (deletes never rebalance), so the walk
+        // above also says which key belongs to which leaf. Every leaf keeps
+        // exactly its last key: the kernel delete is single-leaf scope, so no
+        // leaf may empty -- that path is Java's.
+        let mut leaf_keys: Vec<Vec<Vec<u8>>> = Vec::new();
+        let mut owner = Vec::new();
+        let mut cursor = 0usize;
+        for id in &leaves {
+            let image = raw_node(&fixture, *id);
+            let leaf = FieldLeaf::new(&image, VAR_SHAPE, 0).expect("leaf node");
+            let mut held = Vec::new();
+            for index in 0..leaf.key_count() {
+                let key = leaf.key(index).expect("leaf key").to_vec();
+                assert_eq!(keys[cursor], key, "leaf walk must follow insertion order");
+                owner.push(leaf_keys.len());
+                held.push(key);
+                cursor += 1;
+            }
+            leaf_keys.push(held);
+        }
+        assert_eq!(keys.len(), cursor, "every row was seen in the leaf walk");
+        let survivors: Vec<Vec<u8>> = leaf_keys
+            .iter()
+            .map(|held| held.last().expect("leaf is not empty").clone())
+            .collect();
+        let mut remaining: Vec<usize> = leaf_keys.iter().map(|held| held.len()).collect();
+
+        let mut deleted = vec![false; keys.len()];
+        let mut pending = 0usize;
+        for (index, key) in keys.iter().enumerate() {
+            let leaf = owner[index];
+            if remaining[leaf] == 1 {
+                continue;
+            }
+            let (new_root, removed) =
+                engine::delete_fieldkey_body(table, key).expect("delete index row");
+            assert!(removed, "key {key:?} must report deleted");
+            assert_eq!(new_root, root, "a delete never moves the root here");
+            deleted[index] = true;
+            remaining[leaf] -= 1;
+            pending += 1;
+            if pending % 100 == 0 {
+                let expected: Vec<Vec<u8>> = keys
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| !deleted[*index])
+                    .map(|(_, key)| key.clone())
+                    .collect();
+                assert_eq!(
+                    expected,
+                    check_tree(&fixture, table, root, VAR_SHAPE),
+                    "order and set must survive {pending} ascending deletes"
+                );
+            }
+        }
+        assert_eq!(
+            survivors,
+            check_tree(&fixture, table, root, VAR_SHAPE),
+            "only one key per leaf may remain"
+        );
+
+        // Rejection path: emptying a non-root leaf needs parent entry removal,
+        // which the kernel does not implement yet. The delete must be refused
+        // and the tree must stay exactly as it was.
+        let error =
+            engine::delete_fieldkey_body(table, &survivors[0]).expect_err("empty leaf refused");
+        assert_eq!(error, crate::GN_E_ILLEGAL_ARG, "refusal is an argument error");
+        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
+        assert!(
+            message.to_string_lossy().contains("leaf removal pending"),
+            "unexpected refusal message: {}",
+            message.to_string_lossy()
+        );
+        assert_eq!(
+            survivors,
+            check_tree(&fixture, table, root, VAR_SHAPE),
+            "a refused delete must leave the tree untouched"
+        );
+
+        engine::dispose_table(table).expect("dispose");
+    }
+}

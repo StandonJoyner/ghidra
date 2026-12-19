@@ -2110,25 +2110,22 @@ fn fieldkey_write_in(
                     }
                     if let Some(new_first) = leaf_first(&leaf_img) {
                         if original_first.as_deref() != Some(new_first.as_slice()) {
+                            // Every level's separator for this child sits at
+                            // `child_idx`, so it must be rewritten even when the
+                            // child is not the leftmost one; only the *propagation*
+                            // stops at a non-zero index. Java `keyChanged` does the
+                            // same: a non-leftmost child leaves the parent's own
+                            // key[0] alone, so nothing above it can be stale.
                             let mut p = path.clone();
                             while let Some((parent_id, child_idx)) = p.pop() {
-                                if child_idx != 0 {
-                                    break;
-                                }
                                 let pimg = match txn.load(parent_id) {
                                     Ok(TxnImage::Borrowed(img)) => img,
                                     Err(code) => abort_err!(code),
                                 };
-                                let sep0 = super::fieldnode::FieldInterior::new(pimg, shape)
-                                    .ok()
-                                    .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
-                                if sep0.as_deref() == Some(new_first.as_slice()) {
-                                    break;
-                                }
                                 let upd = match mode {
                                     FkMode::Var { pk_len, .. } => {
                                         super::fieldnode::update_var_interior_key(
-                                            pimg, pk_len, 0, &new_first,
+                                            pimg, pk_len, child_idx, &new_first,
                                         )
                                     }
                                     FkMode::Fixed { key_size, .. }
@@ -2136,7 +2133,9 @@ fn fieldkey_write_in(
                                         if new_first.len() != key_size {
                                             Err(W::Corrupt)
                                         } else {
-                                            pimg[5..5 + key_size].copy_from_slice(&new_first);
+                                            // Interior entry stride is [key][child:4].
+                                            let at = 5 + child_idx * (key_size + 4);
+                                            pimg[at..at + key_size].copy_from_slice(&new_first);
                                             Ok(())
                                         }
                                     }
@@ -2145,6 +2144,9 @@ fn fieldkey_write_in(
                                     abort_err!(map_write_err(error));
                                 }
                                 txn.stage_image(parent_id);
+                                if child_idx != 0 {
+                                    break;
+                                }
                             }
                         }
                     }
