@@ -1,0 +1,99 @@
+# TEMPORARY verification workflow (LS-8 M0 debt). Scratch-only; never merged.
+# Runs the M0 target test on the tree that already contains the M0 commit.
+name: ls8-m0-target
+
+on:
+  push:
+    branches:
+      - chore/ls8-m0-verify
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    name: relocation-switch-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read Ghidra JDK Version
+        run: echo "JDK_VER=$(awk -F'=' '$1=="application.java.min" {print $2}' Ghidra/application.properties)" >> $GITHUB_ENV
+
+      - name: Setup JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '${{ env.JDK_VER }}'
+          cache: 'gradle'
+
+      - name: Fetch Dependencies
+        run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      - name: Run RelocationNativeRowSwitchTest
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          ./gradlew :SoftwareModeling:test --tests "*RelocationNativeRowSwitchTest" --console=plain \
+            2>&1 | tee "$RUNNER_TEMP/target.log"
+          echo "gradle_rc=$?"
+          mkdir -p "$RUNNER_TEMP/xml"
+          cp Ghidra/Framework/SoftwareModeling/build/test-results/test/*.xml "$RUNNER_TEMP/xml/" 2>/dev/null || true
+
+      - name: Report totals and cases
+        if: always()
+        shell: bash
+        env:
+          BASE: ${{ runner.temp }}
+        run: |
+          set -uo pipefail
+          python3 - "$BASE" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          base = sys.argv[1]
+          files = sorted(glob.glob(os.path.join(base, 'xml', '*.xml')))
+          if not files:
+              print('NO XML')
+              sys.exit(1)
+          total = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
+          for f in files:
+              root = ET.parse(f).getroot()
+              for key in total:
+                  total[key] += int(root.get(key, 0))
+              print('class %s: tests=%s failures=%s errors=%s skipped=%s'
+                    % (root.get('name'), root.get('tests'), root.get('failures'),
+                       root.get('errors'), root.get('skipped')))
+              for case in root.iter('testcase'):
+                  node = case.find('failure')
+                  if node is None:
+                      node = case.find('error')
+                  if node is None:
+                      print('  pass %s' % case.get('name'))
+                  else:
+                      print('  FAIL %s' % case.get('name'))
+                      print('       %s' % (node.get('message') or '-'))
+          print('totals: %r classes=%d' % (total, len(files)))
+          ok = total['failures'] == 0 and total['errors'] == 0 and total['tests'] > 0
+          print('RESULT: %s (%d/%d)' % ('PASS' if ok else 'FAIL', total['tests'],
+                                        total['tests']))
+          sys.exit(0 if ok else 1)
+          PY
+
+      - name: Upload XML and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ls8-m0-target
+          path: |
+            ${{ runner.temp }}/xml
+            ${{ runner.temp }}/target.log
+          if-no-files-found: warn
