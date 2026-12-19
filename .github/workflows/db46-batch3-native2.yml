@@ -1,0 +1,137 @@
+# Scratch verification workflow for DB46 batch3 (PR #16). Lives ONLY on the
+# chore/db46-batch3-native2 branch and must never reach the PR branch.
+# Runs the full DB + SoftwareModeling test pair against a freshly built native
+# kernel and archives the JUnit XML in the baseline layout (db/ and sm/).
+name: db46-batch3-native2
+
+on:
+  push:
+    branches:
+      - chore/db46-batch3-native2
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  db46-native:
+    name: db46-batch3-native2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Fetch dependencies
+        run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      - name: Build the Rust native kernel
+        working-directory: native/ghidra-native
+        run: CARGO_TARGET_DIR=build/rust-target cargo build --release
+
+      - name: Stage native module copy (LS-1 harness path)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Ghidra/Framework/DB/build/os/win_x86_64
+          ln -sf "$PWD/native/ghidra-native/build/rust-target/release/libghidra_native.so" \
+            Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll
+          ls -l Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll
+          ls -l native/ghidra-native/build/rust-target/release/ | head -20
+
+      - name: Show dbdump artifact
+        shell: bash
+        run: |
+          find native/ghidra-native/build/rust-target/release -maxdepth 1 -name 'dbdump*' -ls || true
+
+      - name: DB + SoftwareModeling tests (native kernel active)
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          ./gradlew :DB:test :SoftwareModeling:test --continue \
+            -I docs/programdb/tools/native-mem.init.gradle \
+            -I docs/programdb/tools/native-table-module.init.gradle \
+            -DhideDownloadProgress -DnoEclipse
+          echo "GRADLE_EXIT=$?"
+
+      - name: Summarize JUnit XML
+        shell: bash
+        if: always()
+        run: |
+          set -uo pipefail
+          python3 - <<'PY'
+          import glob, os, sys
+          import xml.etree.ElementTree as ET
+
+          modules = {
+              'DB': 'Ghidra/Framework/DB/build/test-results/test',
+              'SM': 'Ghidra/Framework/SoftwareModeling/build/test-results/test',
+          }
+          new_tests = {
+              ('db.NativeIndexRowRoutingTest', 'fixedValueLongKeyRefusesAllFourEntryPoints'),
+          }
+          all_failing = []
+          new_rows = []
+          for mod, d in modules.items():
+              totals = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
+              files = sorted(glob.glob(os.path.join(d, '*.xml')))
+              print('== module %s: %d xml files in %s' % (mod, len(files), d))
+              for path in files:
+                  root = ET.parse(path).getroot()
+                  for key in totals:
+                      totals[key] += int(root.get(key, 0) or 0)
+                  for tc in root.iter('testcase'):
+                      cls = tc.get('classname') or ''
+                      name = tc.get('name') or ''
+                      bad = None
+                      for child in tc:
+                          if child.tag in ('failure', 'error'):
+                              bad = child
+                              break
+                      if bad is not None:
+                          msg = (bad.get('message') or '').replace('\n', ' ')
+                          all_failing.append('%s#%s' % (cls, name))
+                          print('FAIL %s#%s  [%s] %s' % (cls, name, bad.tag, msg[:300]))
+                      if (cls, name) in new_tests:
+                          status = 'PASS' if bad is None else bad.tag.upper()
+                          skipped = any(c.tag == 'skipped' for c in tc)
+                          if skipped:
+                              status = 'SKIPPED'
+                          new_rows.append((mod, cls, name, status, tc.get('time')))
+              print('%s totals: %r' % (mod, totals))
+          print('')
+          print('== failing case list (%d):' % len(all_failing))
+          for f in sorted(all_failing):
+              print(f)
+          print('')
+          print('== the new tests:')
+          for row in new_rows:
+              print(' | '.join(str(x) for x in row))
+          PY
+
+      - name: Stage XML in baseline layout
+        shell: bash
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p junit-xml/db junit-xml/sm
+          cp -v Ghidra/Framework/DB/build/test-results/test/*.xml junit-xml/db/ 2>/dev/null || true
+          cp -v Ghidra/Framework/SoftwareModeling/build/test-results/test/*.xml junit-xml/sm/ 2>/dev/null || true
+          du -sh junit-xml/db junit-xml/sm || true
+
+      - name: Archive JUnit XML
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db46-batch3-native2-junit-xml
+          path: junit-xml
+          if-no-files-found: warn
