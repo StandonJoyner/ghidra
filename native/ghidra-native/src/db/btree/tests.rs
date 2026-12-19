@@ -5425,4 +5425,160 @@ mod p5_window_read {
 
         engine::dispose_table(table).expect("dispose");
     }
+
+    /// java.util.Random replay (DBTestUtils' seeded stream) for the 16-char
+    /// variable index value of DB46 batch 4.
+    struct JavaRandom {
+        seed: u64,
+    }
+
+    impl JavaRandom {
+        fn new(seed: i64) -> Self {
+            JavaRandom {
+                seed: (seed as u64 ^ 0x5DEECE66D) & ((1u64 << 48) - 1),
+            }
+        }
+
+        fn next(&mut self, bits: u32) -> i32 {
+            self.seed =
+                (self.seed.wrapping_mul(0x5DEECE66D).wrapping_add(0xB)) & ((1u64 << 48) - 1);
+            (self.seed >> (48 - bits)) as i32
+        }
+
+        fn next_int(&mut self) -> i32 {
+            self.next(32)
+        }
+
+        fn next_long(&mut self) -> i64 {
+            ((self.next(32) as i64) << 32).wrapping_add(self.next(32) as i64)
+        }
+
+        fn next_bytes(&mut self, out: &mut [u8]) {
+            let mut i = 0;
+            while i < out.len() {
+                let mut rnd = self.next_int();
+                for _ in 0..core::cmp::min(out.len() - i, 4) {
+                    out[i] = rnd as u8;
+                    i += 1;
+                    rnd >>= 8;
+                }
+            }
+        }
+    }
+
+    /// `String.getBytes("UTF-8")` for the BMP characters the test generator makes.
+    fn utf8_of(chars: &[u16]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for &c in chars {
+            let c = c as u32;
+            if c < 0x80 {
+                out.push(c as u8);
+            } else if c < 0x800 {
+                out.push(0xC0 | (c >> 6) as u8);
+                out.push(0x80 | (c & 0x3F) as u8);
+            } else {
+                out.push(0xE0 | (c >> 12) as u8);
+                out.push(0x80 | ((c >> 6) & 0x3F) as u8);
+                out.push(0x80 | (c & 0x3F) as u8);
+            }
+        }
+        out
+    }
+
+    /// Stored index key: `[i32 len][utf8 value][i64 primary key]`.
+    fn var_index_key(value: &[u8], pk: i64) -> Vec<u8> {
+        let mut key = (value.len() as i32).to_be_bytes().to_vec();
+        key.extend_from_slice(value);
+        key.extend_from_slice(&pk.to_be_bytes());
+        key
+    }
+
+    fn scan_all_var_keys(table: u64) -> Vec<Vec<u8>> {
+        let cursor = engine::raw_iter_open(table).expect("open full scan");
+        let mut all = Vec::new();
+        loop {
+            let (page, _required) = engine::raw_iter_next_page(cursor, 1 << 20).unwrap();
+            if page.is_empty() {
+                break;
+            }
+            all.extend(page.into_iter().map(|(key, _)| key));
+        }
+        engine::close_cursor(cursor).unwrap();
+        all
+    }
+
+    /// DB46 batch 4: 16-character variable index values make the 1000-row
+    /// index deep enough to split the interior root, not just leaves. A new
+    /// root has to point its left child at the interior that just split; it
+    /// used to keep the leaf's buffer id, orphaning every other branch, so
+    /// the point query `[value||Long.MIN_VALUE, value||Long.MAX_VALUE]`
+    /// (what `findPrimaryKeysNative` opens) came back empty.
+    /// Mirrors `DBIndexedTableTest#testFindRecordsBigVLR`.
+    #[test]
+    fn sixteen_char_variable_keys_survive_interior_root_split() {
+        let fixture = Fixture::new();
+        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("open var index table");
+        let mut rng = JavaRandom::new(0x123456789);
+        let mut rows: Vec<(i64, Vec<u8>)> = Vec::new();
+        for _ in 0..1000 {
+            let pk = rng.next_long();
+            // DBTestUtils.fillRecord order: Boolean, Byte, Int, Short, Long,
+            // 16-char String, 16-byte Binary, 10-byte Fixed.
+            let _boolean = rng.next_int();
+            let _byte = rng.next_int();
+            let _int = rng.next_int();
+            let _short = rng.next_int();
+            let _long = rng.next_long();
+            let mut chars = [0u16; 16];
+            for c in chars.iter_mut() {
+                *c = (rng.next_int() & 0x7fff) as u16;
+            }
+            let value = utf8_of(&chars);
+            let mut binary = [0u8; 16];
+            rng.next_bytes(&mut binary);
+            let mut fixed = [0u8; 10];
+            rng.next_bytes(&mut fixed);
+            engine::put_fieldkey_body(table, &var_index_key(&value, pk), &[])
+                .expect("put index row");
+            rows.push((pk, value));
+        }
+
+        let all = scan_all_var_keys(table);
+        assert_eq!(rows.len(), all.len(), "every index row stays reachable");
+        for (pk, value) in &rows {
+            let key = var_index_key(value, *pk);
+            assert!(all.contains(&key), "row 0x{pk:016x} vanished from the tree");
+        }
+
+        for (i, (pk, value)) in rows.iter().enumerate().step_by(10) {
+            let cursor = engine::raw_iter_open_range(
+                table,
+                Some(crate::db::table::KeyBound {
+                    key: var_index_key(value, i64::MIN),
+                    inclusive: true,
+                }),
+                Some(crate::db::table::KeyBound {
+                    key: var_index_key(value, i64::MAX),
+                    inclusive: true,
+                }),
+                false,
+            )
+            .expect("open point range");
+            let mut found = Vec::new();
+            loop {
+                let (page, _required) = engine::raw_iter_next_page(cursor, 1 << 20).unwrap();
+                if page.is_empty() {
+                    break;
+                }
+                found.extend(page.into_iter().map(|(key, _)| key));
+            }
+            engine::close_cursor(cursor).unwrap();
+            assert_eq!(
+                vec![var_index_key(value, *pk)],
+                found,
+                "point query {i} (0x{pk:016x}) must return exactly its row"
+            );
+        }
+    }
 }
