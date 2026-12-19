@@ -20,7 +20,8 @@
 //!   here, because this scan is unbounded and follows the leaf chain, so the only way it
 //!   reorders is if the two sides disagree about the order of the same keys);
 //! * `KEY_BYTES_DIFFER` — neither: the key bytes themselves differ by more than the stored
-//!   encoding (a stale index entry, or a value the primary row no longer matches).
+//!   encoding (a stale index entry, or a value the primary row no longer matches);
+//! * `EMPTY` — one side has no rows; an empty table proves nothing and is never `MATCH`.
 //!
 //! Run:
 //! `LS8_KEYFNV_DB=... LS8_KEYFNV_JAVA=... LS8_KEYFNV_REQUIRE=1 \
@@ -338,6 +339,16 @@ fn probe_one(
         return Ok("incomplete");
     };
 
+    if native.is_empty() || java0.is_empty() {
+        // An empty table proves nothing (the same rule compare_digest enforces), so it must
+        // not be reported as MATCH.
+        println!(
+            "VERDICT\t{spec}\tEMPTY\tjava_count={}\tnative_count={}",
+            java.count,
+            native.len()
+        );
+        return Ok("empty");
+    }
     let seq0 = seq_equal(&java0, &native);
     let seq1 = seq_equal(&java1, &native);
     let stripped: Option<Vec<Vec<u8>>> = native.iter().map(|key| strip_prefix(key)).collect();
@@ -487,11 +498,12 @@ fn ls8_keyfnv_probe() {
 
     println!(
         "SUMMARY\ttables={total}\tmatch={}\tencoding={}\torder={}\
-         \tkey_bytes_differ={}\tno_java={}\tincomplete={}\terror={}",
+         \tkey_bytes_differ={}\tempty={}\tno_java={}\tincomplete={}\terror={}",
         counts.get("MATCH").copied().unwrap_or(0),
         counts.get("ENCODING").copied().unwrap_or(0),
         counts.get("ORDER").copied().unwrap_or(0),
         counts.get("KEY_BYTES_DIFFER").copied().unwrap_or(0),
+        counts.get("empty").copied().unwrap_or(0),
         counts.get("no_java").copied().unwrap_or(0),
         counts.get("incomplete").copied().unwrap_or(0),
         counts.get("error").copied().unwrap_or(0)
