@@ -52,11 +52,14 @@ import ghidra.util.Msg;
  * rather than guessing. The dominant real case - zero rows handed out,
  * failure on the very first advance - replays nothing and is trivially
  * continuous. Turnaround streams are the known imperfect corner: the
- * native iterators hand out the neighbour row after a direction turn
- * while IndexFieldIterator repeats the current row (see
- * NativeIndexRowStreamTest), so a fallback mid-turnaround likely
- * mismatches on replay and surfaces the original IOException instead
- * of silently continuing on a divergent stream.
+ * index-value iterator ({@link NativeIndexFieldIterator}) hands out the
+ * neighbour row after a direction turn while IndexFieldIterator repeats the
+ * current row (see NativeIndexRowStreamTest), so a fallback mid-turnaround
+ * there likely mismatches on replay and surfaces the original IOException
+ * instead of silently continuing on a divergent stream. The primary-key
+ * iterator ({@link NativePrimaryKeyIterator}) now repeats the current row like
+ * {@link FieldIndexTable.PrimaryKeyIterator}, so its turnarounds replay
+ * cleanly (DB46 batch 2, RC-2).
  * <p>
  * Not thread-safe, matching the non-concurrent DBFieldIterator
  * contract. The fallback factory is invoked lazily, at most once, and

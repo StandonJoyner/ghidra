@@ -28,12 +28,19 @@ import db.NativeIndexFieldIterator.CursorOpener;
  * iterator instead yields a single {@link IndexField#getIndexedField()} per
  * distinct indexed value and skips the records behind it.
  * <p>
- * Direction handling is the same as the sibling's: a {@code before} iterator
- * starts at the low end and steps up with {@link #next()}; a {@code !before}
- * iterator starts at the high end and steps down with {@link #previous()}.
- * Turning around mid-scan reopens the kernel cursor with an exclusive bound on
- * the last key handed out, so the next row is the neighbour of the current one
- * rather than the start of the range.
+ * Direction handling starts the same way as the sibling's: a {@code before}
+ * iterator starts at the low end and steps up with {@link #next()}; a
+ * {@code !before} iterator starts at the high end and steps down with
+ * {@link #previous()}.
+ * <p>
+ * Turning around mid-scan, however, repeats the row the stream stands on,
+ * exactly as {@link FieldIndexTable.PrimaryKeyIterator} does with its
+ * {@code hasNext}/{@code hasPrev} bits: {@code next()} after {@code previous()}
+ * hands the same row out again, and so does {@code previous()} after
+ * {@code next()}. A second step in the same new direction then reopens the
+ * kernel cursor (with an exclusive bound on the repeated key) and moves on to
+ * the neighbour, so the row sequence callers see matches the Java iterator row
+ * for row.
  * <p>
  * {@link #next()} and {@link #previous()} follow the
  * {@link FieldIndexTable.PrimaryKeyIterator} contract: they throw
@@ -58,11 +65,12 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	private boolean openedAscending;
 	/** True from prime() until the first row is handed out by take(). */
 	private boolean primed;
-	private boolean startApplied;
 	private byte[] pending;
 	private boolean pendingAscending;
 	private Field lastPrimaryKey;
 	private byte[] lastBytes;
+	/** Direction the row in {@link #lastBytes} was handed out in. */
+	private boolean lastAscending;
 
 	/**
 	 * @param keyType index key type (indexed field plus primary key)
@@ -143,11 +151,12 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	 * <em>kept</em>. A turnaround before any row was handed out re-opens through
 	 * {@code position()} in the opposite direction; {@code position()} applies
 	 * the start-bound substitution whenever no row has been handed out yet
-	 * ({@code lastBytes == null}), regardless of the old {@code startApplied}
-	 * gate -- otherwise the opposite-direction first call would scan the
-	 * whole table from the far end instead of beside the start row. After a
-	 * hand-out, {@code lastBytes != null} takes the exclusive-neighbour
-	 * branch as before.
+	 * ({@code lastBytes == null}) -- otherwise the opposite-direction first call
+	 * would scan the whole table from the far end instead of beside the start
+	 * row. The probed row is not a handed-out row, so it is repeated by neither
+	 * direction ({@code primed} excludes it from the turnaround repeat). After a
+	 * hand-out, {@code lastBytes != null} takes the exclusive-neighbour branch as
+	 * before.
 	 * @return true when the starting direction has a row
 	 * @throws IOException if the kernel cursor cannot be opened or read
 	 */
@@ -165,6 +174,23 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 	 */
 	private boolean advance(boolean ascending) throws IOException {
 		if (pending != null && pendingAscending == ascending) {
+			return true;
+		}
+		// Turnaround: the Java PrimaryKeyIterator caches its current row in the
+		// hasNext/hasPrev bits, so the first step in the opposite direction hands that
+		// row out again rather than its neighbour. Repeat the row the stream stands on
+		// -- the one already fetched but not handed out, or the one handed out last --
+		// and leave the kernel cursor untouched: the following step in the new
+		// direction reopens beside that same row (see position()).
+		byte[] current = lastBytes;
+		boolean currentAscending = lastAscending;
+		if (pending != null && !primed) {
+			current = pending;
+			currentAscending = pendingAscending;
+		}
+		if (current != null && ascending != currentAscending) {
+			pending = current;
+			pendingAscending = ascending;
 			return true;
 		}
 		// Fresh opposite-direction probe must NOT discard the pending row in the
@@ -239,7 +265,6 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 				highFlags = before ? NativeIndexFieldIterator.BOUND_EXCLUSIVE
 						: NativeIndexFieldIterator.BOUND_INCLUSIVE;
 			}
-			startApplied = true;
 		}
 		cursor = opener.open(low, lowFlags, high, highFlags, !ascending);
 		opened = true;
@@ -274,6 +299,7 @@ public class NativePrimaryKeyIterator implements DBFieldIterator {
 		IndexField field = decode(bytes);
 		lastPrimaryKey = field.getPrimaryKey();
 		lastBytes = bytes;
+		lastAscending = pendingAscending;
 		NativeIndexFieldIterator.recordServed();
 		return lastPrimaryKey;
 	}

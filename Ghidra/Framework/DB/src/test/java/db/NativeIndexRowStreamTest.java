@@ -467,6 +467,101 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		assertKernelMatchesJava("last", table, 0, new LongField(40), new LongField(1007L));
 	}
 
+	/* ==================== RC-2: turnaround and start-row semantics ==================== */
+
+	/**
+	 * Drive one key stream through a scripted sequence of directions and record every
+	 * key it hands out. Each entry of {@code up} is one caller step: true for
+	 * {@code hasNext()}/{@code next()}, false for {@code hasPrevious()}/
+	 * {@code previous()}.
+	 *
+	 * @param kernel true to route the stream through the kernel
+	 * @param source builds the key stream for the same query
+	 * @param up the scripted directions
+	 * @return the keys in visit order
+	 * @throws IOException if the iterator fails
+	 */
+	private List<Long> runKeyScript(boolean kernel, KeyIteratorSource source, boolean... up)
+			throws IOException {
+		System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, Boolean.toString(kernel));
+		DBFieldIterator it = source.get();
+		List<Long> out = new ArrayList<>();
+		for (boolean stepUp : up) {
+			boolean present = stepUp ? it.hasNext() : it.hasPrevious();
+			assertTrue("scripted step must have a row", present);
+			Field value = stepUp ? it.next() : it.previous();
+			assertNotNull(value);
+			out.add(((LongField) value).getLongValue());
+		}
+		return out;
+	}
+
+	/**
+	 * DB46 RC-2: turning around mid-scan repeats the row the stream stands on, exactly
+	 * as {@link FieldIndexTable.PrimaryKeyIterator} does through its {@code hasNext}/
+	 * {@code hasPrev} bits. The kernel used to reopen its cursor with an exclusive
+	 * bound on the row just handed out and therefore answered with the neighbour.
+	 * <p>
+	 * Rows: {@code (1,1001) (1,1003) (2,1002) (2,1005) (3,1000) (3,1004)}. The script
+	 * is up, up, up, down, down, up, down, so steps 4, 6 and 7 are the repeats.
+	 */
+	@Test
+	public void testPrimaryKeyTurnaroundRepeatsTheCurrentRow() throws IOException {
+		Table table = newIndexedLongTable("primaryTurnaround", new long[] { 3, 1, 2, 1, 3, 2 });
+		LongField min = new LongField(1);
+		LongField max = new LongField(3);
+		boolean[] script = { true, true, true, false, false, true, false };
+
+		List<Long> javaRows =
+			runKeyScript(false, () -> table.indexKeyIterator(0, min, max, true), script);
+		assertEquals(List.of(1001L, 1003L, 1002L, 1002L, 1003L, 1003L, 1003L), javaRows);
+
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		assertEquals("the kernel stream must repeat the current row on a turnaround", javaRows,
+			runKeyScript(true, () -> table.indexKeyIterator(0, min, max, true), script));
+		assertEquals("a turnaround is not a refusal", unsupportedBefore,
+			NativeIndexFieldIterator.unsupportedIterators());
+	}
+
+	/**
+	 * The same turnaround contract on the single-value streams, whose start row sits in
+	 * the middle of the range: the first step after {@code indexKeyIteratorBefore(..)}
+	 * must be the requested row itself (the start stops on the row, it is not an
+	 * inclusive/exclusive bound approximation), and the turnarounds around it must
+	 * repeat rather than move to the neighbour.
+	 * <p>
+	 * Rows: {@code (1,1001) (1,1003) (2,1000) (2,1002) (2,1004)}.
+	 */
+	@Test
+	public void testPrimaryKeySingleValueTurnaroundMatchesJava() throws IOException {
+		Table table =
+			newIndexedLongTable("primarySingleTurnaround", new long[] { 2, 1, 2, 1, 2 });
+		LongField value = new LongField(2);
+		LongField primaryKey = new LongField(1002);
+
+		List<Long> javaBefore = runKeyScript(false,
+			() -> table.indexKeyIteratorBefore(0, value, primaryKey), true, true, false, false,
+			true, true);
+		assertEquals("#before starts on the requested row and repeats on each turn",
+			List.of(1002L, 1004L, 1004L, 1002L, 1002L, 1004L), javaBefore);
+
+		List<Long> javaAfter = runKeyScript(false,
+			() -> table.indexKeyIteratorAfter(0, value, primaryKey), false, false, true, true,
+			false, false);
+		assertEquals("#after starts on the requested row descending",
+			List.of(1002L, 1000L, 1000L, 1002L, 1002L, 1000L), javaAfter);
+
+		long unsupportedBefore = NativeIndexFieldIterator.unsupportedIterators();
+		assertEquals("#before: the kernel stream must match Java", javaBefore,
+			runKeyScript(true, () -> table.indexKeyIteratorBefore(0, value, primaryKey), true,
+				true, false, false, true, true));
+		assertEquals("#after: the kernel stream must match Java", javaAfter,
+			runKeyScript(true, () -> table.indexKeyIteratorAfter(0, value, primaryKey), false,
+				false, true, true, false, false));
+		assertEquals("a single-value turnaround is not a refusal", unsupportedBefore,
+			NativeIndexFieldIterator.unsupportedIterators());
+	}
+
 	/**
 	 * Variable-length indexed values have no fixed-width key; all four overloads
 	 * must count the refusal and leave the scan to Java.
