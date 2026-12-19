@@ -74,6 +74,39 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		return Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "true").trim());
 	}
 
+	/**
+	 * Whether the kernel can compare this index key shape in the same order the
+	 * Java B-tree wrote it.
+	 * <p>
+	 * The kernel compares index keys through its own key-order table
+	 * ({@code KeyOrder::for_key_type} in {@code native/ghidra-native/src/db/table.rs}).
+	 * Two shapes have no entry there and would fall back to a bytewise comparison
+	 * while the rows were written in field order (DB46 RC-1):
+	 * <ul>
+	 * <li>{@code 0x35} - {@code IndexField(Binary, Long)}: Binary index values
+	 * compare by {@code BinaryField.compareTo} on Java, bytewise on the kernel;</li>
+	 * <li>{@code 0x70}..{@code 0x76} - any indexed column under a
+	 * {@code FixedField10} primary key: the value is signed on Java and unsigned on
+	 * the kernel.</li>
+	 * </ul>
+	 * Servicing those trees natively misplaces every bound and seek (wrong rows,
+	 * empty scans, off-by-one within one index value), so all four native entry
+	 * points in {@link FieldIndexTable} refuse them whole and count the refusal as
+	 * {@code key_order_unmapped} before the kernel is touched. Every other shape
+	 * keeps its existing routing.
+	 *
+	 * @param keyType index field type, i.e. {@code Field.getFieldType()} of the
+	 *            index key (indexed value plus primary key)
+	 * @return true when the kernel's key order matches the Java one for this shape
+	 */
+	public static boolean isRoutableKeyType(byte keyType) {
+		int type = keyType & 0xff;
+		if (type == 0x35) {
+			return false;
+		}
+		return type < 0x70 || type > 0x76;
+	}
+
 	public static long servedRows() {
 		return SERVED_ROWS.get();
 	}

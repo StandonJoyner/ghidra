@@ -153,6 +153,9 @@ public class FieldIndexTable extends IndexTable {
 		if (!NativeIndexFieldIterator.isEnabled()) {
 			return null;
 		}
+		if (refusesUnmappedKeyOrder()) {
+			return null;
+		}
 		IndexField probe =
 			indexKeyType.newIndexField(indexValue, getPrimaryTableKeyType().getMinValue());
 		boolean recheckTruncated = probe.usesTruncatedFieldValue();
@@ -408,6 +411,32 @@ public class FieldIndexTable extends IndexTable {
 				: new IndexFieldIterator(minField, maxField, startField, before);
 	}
 
+	private String columnId() {
+		return indexTable.getName() + "#" + indexColumn;
+	}
+
+	/**
+	 * Refuse an index whose key order the kernel cannot reproduce, whole.
+	 * <p>
+	 * DB46 RC-1: the kernel's key-order table has no entry for
+	 * {@code IndexField(Binary, Long)} (0x35) or for any indexed column under a
+	 * {@code FixedField10} primary key (0x70-0x76), so it compares those index
+	 * trees bytewise while Java wrote them in field order. Every bound and seek in
+	 * such a tree lands on the wrong row, so the four native entry points call this
+	 * first and the caller keeps the Java B-tree. The refusal is counted exactly
+	 * like the pre-existing ones ({@code variable_length}, {@code start_field}):
+	 * a narrowing, not a failure - the caller still gets its full answer from Java.
+	 *
+	 * @return true when the native path must be skipped for this index
+	 */
+	private boolean refusesUnmappedKeyOrder() {
+		if (NativeIndexFieldIterator.isRoutableKeyType(indexKeyType.getFieldType())) {
+			return false;
+		}
+		NativeIndexFieldIterator.recordUnsupported(columnId(), "key_order_unmapped");
+		return true;
+	}
+
 	/**
 	 * Build the native index-row iterator for a scan, or null when the caller
 	 * should use the Java B-tree.
@@ -421,7 +450,9 @@ public class FieldIndexTable extends IndexTable {
 	 * <p>
 	 * Refused forms in M1: a variable-length indexed value (0x34), a start value, and a
 	 * backward start ({@code before=false}). Each is counted, so the gap is visible in
-	 * {@code unsupportedIterators()} instead of hiding behind Java rows.
+	 * {@code unsupportedIterators()} instead of hiding behind Java rows. DB46 batch 1
+	 * adds the key shapes whose order the kernel cannot reproduce
+	 * ({@code key_order_unmapped}, see {@link #refusesUnmappedKeyOrder()}).
 	 *
 	 * @param minField minimum index value, or null for the absolute minimum
 	 * @param maxField maximum index value, or null for the absolute maximum
@@ -430,13 +461,12 @@ public class FieldIndexTable extends IndexTable {
 	 * @return native iterator, or null to fall back to Java
 	 * @throws IOException if the kernel refuses the scan
 	 */
-	private String columnId() {
-		return indexTable.getName() + "#" + indexColumn;
-	}
-
 	private DBFieldIterator nativeIndexIterator(Field minField, Field maxField, Field startField,
 			boolean before) throws IOException {
 		if (!NativeIndexFieldIterator.isEnabled()) {
+			return null;
+		}
+		if (refusesUnmappedKeyOrder()) {
 			return null;
 		}
 		// A variable-length indexed value (0x34) has no fixed-width key, so the kernel
@@ -731,6 +761,9 @@ public class FieldIndexTable extends IndexTable {
 		if (startField == null) {
 			return null;
 		}
+		if (refusesUnmappedKeyOrder()) {
+			return null;
+		}
 		if (indexKeyType.isVariableLength()) {
 			NativeIndexFieldIterator.recordUnsupported(columnId(), "variable_length");
 			return null;
@@ -839,6 +872,9 @@ public class FieldIndexTable extends IndexTable {
 	private DBFieldIterator nativePrimaryKeyIterator(Field startField, Field endField,
 			boolean atStart) throws IOException {
 		if (!NativeIndexFieldIterator.isEnabled()) {
+			return null;
+		}
+		if (refusesUnmappedKeyOrder()) {
 			return null;
 		}
 		// A variable-length indexed value (0x34) has no fixed-width key, so the kernel
