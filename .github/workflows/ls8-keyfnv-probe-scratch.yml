@@ -1,9 +1,18 @@
 # LS-8 M1 keyfnv diagnostic (scratch).
 #
 # Diagnostic only: it does not gate a merge, does not touch product code, and is meant to
-# run from a scratch branch that carries the probe patch. It downloads the *same* database
-# the M1 run compared -- regenerating the baseline would give a different file (some tables
+# run from a scratch branch that carries the probe patch. It prefers the *same* database
+# the M1 run compared, because regenerating the baseline gives a different file (some tables
 # hash wall-clock values into their keys), which is the mixing this probe must avoid.
+#
+# ORCHESTRATION ADAPTATION (scratch branch only, probe logic and table list untouched):
+#   * `push:` on chore/ls8-keyfnv-probe is added because the token behind this repo cannot
+#     dispatch workflows (HTTP 403 "Resource not accessible by integration"), so a push is
+#     the only way to start the job.
+#   * run 50480001815 published no .gbf (artifacts are 15.5 KB / 6.7 KB / 24 KB of logs and
+#     tsv), so the baseline is regenerated in-workflow from the pinned npp v8.9.9.1 corpus,
+#     built and imported exactly as the M1 rehearsal did (java-leg switch set, memory plane
+#     ON, table/index/row codecs OFF). Both legs read that one .gbf; its sha256 is logged.
 #
 # Expected observation on the six M1 failures (all IndexField(String,Long)):
 #   VERDICT <table> ENCODING
@@ -14,6 +23,9 @@
 name: ls8-keyfnv-probe
 
 on:
+  push:
+    branches:
+      - chore/ls8-keyfnv-probe
   workflow_dispatch:
     inputs:
       run_id:
@@ -33,6 +45,10 @@ permissions:
   actions: read
   contents: read
 
+env:
+  NPP_VERSION: "8.9.9.1"
+  DEFAULT_TABLES: "Symbols#0,Symbols#10,Fragment Table0#0,Module Table0#0,Trees#0,Bookmarks0#1,Symbols#9,Relocations#0,Comment History#0"
+
 jobs:
   probe:
     runs-on: ubuntu-24.04
@@ -45,29 +61,169 @@ jobs:
           distribution: temurin
           java-version: "25"
 
-      - name: Fetch the M1 baseline database
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Inspect the M1 run artifacts (do they carry a .gbf?)
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
-          ARTIFACT: ${{ inputs.artifact }}
+        run: |
+          set -uo pipefail
+          RUN_ID="${{ github.event.inputs.run_id }}"
+          ARTIFACT="${{ github.event.inputs.artifact }}"
+          if [ -z "${RUN_ID}" ]; then RUN_ID=50480001815; fi
+          mkdir -p baseline/m1 out
+          if [ -n "${ARTIFACT}" ]; then
+            gh run download "${RUN_ID}" -n "${ARTIFACT}" -D baseline/m1 || true
+          else
+            gh run download "${RUN_ID}" -D baseline/m1 || true
+          fi
+          find baseline/m1 -type f -printf '%s\t%p\n' | sort -nr | tee out/m1-artifacts.txt
+          echo "gbf_over_1m_in_m1_artifacts=$(find baseline/m1 -name '*.gbf' -size +1M | wc -l)" |
+            tee -a out/m1-artifacts.txt
+
+      - name: Corpus pin - download and verify Notepad++
         run: |
           set -euo pipefail
-          mkdir -p baseline out
-          if [ -n "${ARTIFACT}" ]; then
-            gh run download "${RUN_ID}" -n "${ARTIFACT}" -D baseline
-          else
-            gh run download "${RUN_ID}" -D baseline
+          CORPUS_DIR="$RUNNER_TEMP/corpus"
+          mkdir -p "$CORPUS_DIR"
+          BASE="https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v${NPP_VERSION}"
+          ZIP="npp.${NPP_VERSION}.portable.x64.zip"
+          echo "npp_version=${NPP_VERSION}" | tee out/corpus.txt
+          echo "asset_url=${BASE}/${ZIP}" | tee -a out/corpus.txt
+          echo "checksums_url=${BASE}/npp.${NPP_VERSION}.checksums.sha256" | tee -a out/corpus.txt
+          curl -fsSL -o "$CORPUS_DIR/$ZIP" "$BASE/$ZIP"
+          curl -fsSL -o "$CORPUS_DIR/sums.sha256" "$BASE/npp.${NPP_VERSION}.checksums.sha256"
+          # The published checksums asset uses CRLF line endings; strip the CR or the asset
+          # name never matches its second field.
+          echo "checksums_lines=$(wc -l < "$CORPUS_DIR/sums.sha256")" | tee -a out/corpus.txt
+          PUBLISHED=$(awk -v n="$ZIP" '{gsub(/\r/,""); if ($2==n) print $1}' "$CORPUS_DIR/sums.sha256")
+          ACTUAL=$(sha256sum "$CORPUS_DIR/$ZIP" | cut -d' ' -f1)
+          echo "zip_sha256_published=$PUBLISHED" | tee -a out/corpus.txt
+          echo "zip_sha256_actual=$ACTUAL" | tee -a out/corpus.txt
+          if [ -z "$PUBLISHED" ]; then echo "no published checksum for $ZIP"; exit 1; fi
+          if [ "$PUBLISHED" != "$ACTUAL" ]; then echo "zip sha256 MISMATCH"; exit 1; fi
+          unzip -q -o "$CORPUS_DIR/$ZIP" -d "$CORPUS_DIR/x64"
+          EXE="$CORPUS_DIR/x64/notepad++.exe"
+          echo "corpus=$EXE" | tee -a out/corpus.txt
+          echo "corpus_bytes=$(stat -c%s "$EXE")" | tee -a out/corpus.txt
+          echo "corpus_sha256=$(sha256sum "$EXE" | cut -d' ' -f1 | tr 'a-z' 'A-Z')" | tee -a out/corpus.txt
+          echo "CORPUS=$EXE" >> "$GITHUB_ENV"
+
+      - name: Make gradle's cargo build also produce the .dll name it expects
+        run: |
+          set -euo pipefail
+          REAL=$(command -v cargo)
+          cat > .ci-cargo-probe.sh <<EOF
+          #!/bin/sh
+          # native/ghidra-native/build.gradle (a) probes for "cargo.EXE" so it finds no cargo at all
+          # on Linux unless CARGO is an explicit path, and (b) reads
+          # build/rust-target/release/ghidra_native.dll, a name cargo does not produce on Linux.
+          # Gradle also deletes that declared output before the task runs, so the link is created
+          # here, inside the task, before generateNativeBuildIdResource hashes it.
+          "$REAL" "\$@"
+          rc=\$?
+          if [ \$rc -eq 0 ] && [ -f build/rust-target/release/libghidra_native.so ]; then
+            ln -sfn "\$PWD/build/rust-target/release/libghidra_native.so" build/rust-target/release/ghidra_native.dll
           fi
-          gbf=$(find baseline -name '*.gbf' -size +1M -printf '%s\t%p\n' | sort -nr | head -1 | cut -f2-)
+          exit \$rc
+          EOF
+          chmod +x .ci-cargo-probe.sh
+          echo "CARGO=$PWD/.ci-cargo-probe.sh" >> "$GITHUB_ENV"
+
+      - name: Fetch dependencies
+        run: |
+          set -o pipefail
+          ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse 2>&1 |
+            tee out/fetch-dependencies.log
+
+      - name: Build the Rust kernel (dbdump + libghidra_native.so)
+        run: |
+          set -euo pipefail
+          RUST_TARGET="$PWD/native/ghidra-native/build/rust-target"
+          cd native/ghidra-native
+          CARGO_TARGET_DIR="$RUST_TARGET" cargo build --release 2>&1 | tail -20
+          cd "$OLDPWD"
+          SO="$RUST_TARGET/release/libghidra_native.so"
+          test -f "$RUST_TARGET/release/dbdump"
+          test -f "$SO"
+          ln -sfn "$SO" "$RUST_TARGET/release/ghidra_native.dll"
+          echo "DBDUMP=$RUST_TARGET/release/dbdump" >> "$GITHUB_ENV"
+          echo "NATIVE_SO=$SO" >> "$GITHUB_ENV"
+          echo "so_sha256=$(sha256sum "$SO" | cut -d' ' -f1)" | tee out/build-id.txt
+
+      - name: Build the Ghidra distribution (analyzeHeadless)
+        run: |
+          set -o pipefail
+          ./gradlew buildGhidra --parallel 2>&1 | tee out/gradle-buildGhidra.log | tail -40
+
+      - name: Unpack the distribution and locate analyzeHeadless
+        run: |
+          set -euo pipefail
+          DIST_PARENT="$RUNNER_TEMP/ghidra-dist"
+          rm -rf "$DIST_PARENT"; mkdir -p "$DIST_PARENT"
+          # createInstallationZip DELETES build/dist/<release dir> after zipping it, so the only
+          # surviving artifact is build/dist/ghidra_<version>_PUBLIC.zip: unpack it and use the
+          # distribution's own support/analyzeHeadless.
+          ZIP=$(ls build/dist/ghidra_*.zip 2>/dev/null | head -1 || true)
+          echo "dist_zip=$ZIP" | tee -a out/build-id.txt
+          if [ -z "$ZIP" ]; then echo "buildGhidra produced no zip"; exit 1; fi
+          unzip -q "$ZIP" -d "$DIST_PARENT"
+          DIST_ROOT=$(find "$DIST_PARENT" -maxdepth 1 -mindepth 1 -type d | head -1 || true)
+          HEADLESS="$DIST_ROOT/support/analyzeHeadless"
+          if [ ! -x "$HEADLESS" ]; then echo "no executable analyzeHeadless at $HEADLESS"; exit 1; fi
+          echo "dist_root=$DIST_ROOT" | tee -a out/build-id.txt
+          echo "headless=$HEADLESS" | tee -a out/build-id.txt
+          echo "HEADLESS=$HEADLESS" >> "$GITHUB_ENV"
+
+      - name: Regenerate the baseline (import notepad++.exe, java-leg switch set)
+        run: |
+          set -euo pipefail
+          if find baseline/m1 -name '*.gbf' -size +1M | grep -q .; then
+            echo "the M1 artifacts already carry a .gbf; no import needed"
+            exit 0
+          fi
+          PROJECT="$PWD/build/probe-project"
+          rm -rf "$PROJECT"; mkdir -p "$PROJECT"
+          # Switch set copied from the M1 rehearsal's java leg (run 50480001815, direct import):
+          # the memory plane cannot be turned off on this tree ("T1: native memory runtime
+          # unavailable ... the Java memory fallback was removed (C7)"), so it stays ON in both
+          # legs and only the table/index/row-codec quartet is OFF here.
+          DLL="$NATIVE_SO"
+          MEM_OPTS="-Xmx4g --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.dll=$DLL -Dghidra.native.kernel.dll=$DLL -Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeMem.enabled=true"
+          JAVA_OPTS="$MEM_OPTS -Dghidra.db.nativeTable.enabled=false -Dghidra.db.nativeL2IndexRow.enabled=false -Dghidra.db.nativeCodeRowCodec.enabled=false -Dghidra.db.nativeDataTypeRowCodec.enabled=false -Dghidra.db.nativeDataTypeLeafRowCodec.enabled=false"
+          echo "$JAVA_OPTS" > out/import-options.txt
+          set +e
+          GHIDRA_JAVA_OPTIONS="$JAVA_OPTS" "$HEADLESS" "$PROJECT" p -import "$CORPUS" -noanalysis \
+            > out/import.txt 2>&1
+          RC=$?
+          set -e
+          echo "import_exit=$RC"
+          tail -25 out/import.txt
+          if [ "$RC" -ne 0 ]; then exit "$RC"; fi
+
+      - name: Select the baseline database, record identity and sha256
+        run: |
+          set -euo pipefail
+          gbf=$(find baseline/m1 build/probe-project -name '*.gbf' -size +1M -printf '%s\t%p\n' |
+            sort -nr | head -1 | cut -f2-)
           if [ -z "${gbf}" ]; then
-            echo "::error::run ${RUN_ID} published no .gbf; pass the artifact name or regenerate the baseline"
+            echo "::error::no .gbf was produced; the baseline could not be regenerated"
             exit 1
           fi
+          TABLES="${{ github.event.inputs.tables }}"
+          if [ -z "${TABLES}" ]; then TABLES="$DEFAULT_TABLES"; fi
           {
             echo "LS8_KEYFNV_DB=${gbf}"
-            echo "LS8_KEYFNV_TABLES=${{ inputs.tables }}"
+            echo "LS8_KEYFNV_TABLES=${TABLES}"
           } >> "$GITHUB_ENV"
-          sha256sum "${gbf}" | tee baseline/db.sha256
+          {
+            echo "gbf=${gbf}"
+            echo "gbf_bytes=$(stat -c%s "${gbf}")"
+            echo "identity=$("$DBDUMP" "${gbf}" --identity)"
+            echo "tables=${TABLES}"
+          } | tee out/baseline-identity.txt
+          sha256sum "${gbf}" | tee baseline/db.sha256 | tee -a out/baseline-identity.txt
 
       - name: Java leg (index keys under both key bases)
         env:
