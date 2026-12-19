@@ -14,6 +14,12 @@ param(
     # backing tables; TableRawRowDigest.java covers non-long primary tables (the
     # byte/string-keyed ones, e.g. Calling Conventions and the 0x04 tables).
     [string]$TableScript = 'TableRawDigest.java',
+    # Opt-in: serialize each index key with the production db.IndexField.write codec -- the
+    # bytes the node stores (4-byte length prefix for a variable-length value, the value,
+    # then the primary key; IndexField's 64-byte truncation included). Off by default so
+    # LS-4/A12 oracles stay reproducible with the historical getBinaryData() composition.
+    # Only TableRawDigest.java implements the `storedkeys` token.
+    [switch]$StoredKeys,
     # Oracle file name written under -Evidence.
     [string]$OracleName = 'rawkey-oracle.txt'
 )
@@ -21,6 +27,8 @@ param(
 # One command for the LS-4 M1 "raw keys read correctly" gate:
 #   1. digest the tables with analyzeHeadless + $TableScript (TableRawDigest.java for
 #      index backing tables, TableRawRowDigest.java for non-long primary tables);
+#      `-StoredKeys` makes TableRawDigest use the production IndexField.write encoding
+#      (the bytes the node stores) instead of the historical getBinaryData() composition;
 #   2. drop zero-row digests - a table with no rows can not prove a reader;
 #   3. run `dbdump <Db> --verify <oracle>` and keep its exit code;
 #   4. write both inputs and the result under -Evidence.
@@ -49,12 +57,23 @@ function Write-Text([string]$Path, [string]$Text) {
 }
 
 $scriptPath = Join-Path $repo 'Ghidra\Framework\DB\ghidra_scripts'
+# The bare `storedkeys` token is the opt-in for the production IndexField.write encoding.
+# It is appended as a separate script argument; when -StoredKeys is absent the argument
+# string (and therefore every existing call site) is byte-for-byte what it was before.
+$scriptArgs = @()
+if ($StoredKeys) {
+    if ($TableScript -ne 'TableRawDigest.java') {
+        throw "-StoredKeys is only implemented by TableRawDigest.java (got $TableScript)"
+    }
+    $scriptArgs += 'storedkeys'
+}
+$scriptArgs += (Quote $Tables)
 # -readOnly keeps the saved project from being rewritten; the digest below is only
 # trustworthy if both sides read the same bytes, so the DB hash is checked afterwards.
 $headlessArgs = @(
     (Quote $Project), $ProjectName, '-process', (Quote $Program), '-noanalysis', '-readOnly',
-    '-scriptPath', (Quote $scriptPath), '-postScript', $TableScript, (Quote $Tables)
-)
+    '-scriptPath', (Quote $scriptPath), '-postScript', $TableScript
+) + $scriptArgs
 $dbBefore = (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash
 $pinfo = New-Object System.Diagnostics.ProcessStartInfo
 $pinfo.FileName = $Headless
@@ -67,6 +86,17 @@ $so = $proc.StandardOutput.ReadToEndAsync()
 $se = $proc.StandardError.ReadToEndAsync()
 $proc.WaitForExit()
 $headlessLog = $so.Result + $se.Result
+
+if ($StoredKeys) {
+    # analyzeHeadless can exit 0 even when a script threw, so the script's own verdict is the
+    # gate: every existing requested table must have produced its indexed-column digests.
+    # Tables absent from this import are reported as absent=, not as errors.
+    $resultLines = @($headlessLog -split "`r?`n" | Where-Object { $_ -match 'RESULT: (PASS|FAIL)' })
+    if (-not ($resultLines -match 'RESULT: PASS')) {
+        throw ("TableRawDigest did not report RESULT: PASS (storedkeys must digest every " +
+            "existing table's indexed columns); headless output:`n$headlessLog")
+    }
+}
 
 $dbAfter = if (Test-Path -LiteralPath $Database) { (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash } else { '' }
 if ($dbAfter -ne $dbBefore) {
@@ -96,9 +126,12 @@ if ($identity -notmatch '^IDENTITY basename=(\S+) bytes=(\d+) fnv=([0-9a-f]{16})
     throw $message
 }
 $dbBytes = $Matches[2]
+# `storedkeys=1` is an unknown provenance key to dbdump's parser (ignored), so it
+# self-describes the oracle without breaking older readers.
+$provenanceMode = if ($StoredKeys) { ' storedkeys=1' } else { '' }
 $provenance = ($identity -replace '^IDENTITY ', '# db ') +
     " sha256=$dbSha produced=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) " +
-    "by=$([IO.Path]::GetFileName($PSCommandPath))"
+    "by=$([IO.Path]::GetFileName($PSCommandPath))" + $provenanceMode
 Write-Text $oracle ($provenance + "`r`n" + ($kept -join "`r`n") + "`r`n")
 
 $pinfo = New-Object System.Diagnostics.ProcessStartInfo
@@ -134,6 +167,11 @@ if ($Evidence) {
     $report += "db-bytes: $dbBytes"
     $report += "tables: $Tables"
     $report += "table-script: $TableScript"
+    if ($StoredKeys) {
+        # Only present in the opt-in mode, so an old call site's verify.txt stays unchanged.
+        $report += "stored-keys: 1"
+        $report += "headless: $($headlessArgs -join ' ')"
+    }
     $report += "dbdump: $Dbdump"
     $report += "command: $($pinfo.Arguments)"
     $report += "oracle digests: $($kept.Count) kept, $($dropped.Count) dropped for count=0"
