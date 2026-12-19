@@ -213,6 +213,9 @@ jobs:
           fi
           TABLES="${{ github.event.inputs.tables }}"
           if [ -z "${TABLES}" ]; then TABLES="$DEFAULT_TABLES"; fi
+          # The gradle test JVM runs in Ghidra/Framework/DB, not the repo root, so the probe must
+          # receive an absolute database path.
+          gbf=$(realpath "${gbf}")
           {
             echo "LS8_KEYFNV_DB=${gbf}"
             echo "LS8_KEYFNV_TABLES=${TABLES}"
