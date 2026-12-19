@@ -1,0 +1,3 @@
+Function Definitions|version=2|keyType=0x03|fieldTypes=0x04040303000003030303|root=-1|iteratorRows=0|mirrorCount=0
+Function Parameters|version=1|keyType=0x03|fieldTypes=0x030304040202|root=-1|iteratorRows=0|mirrorCount=0
+Calling Conventions|version=0|keyType=0x00|fieldTypes=0x04|root=-1|iteratorRows=0|mirrorCount=0
