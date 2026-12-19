@@ -87,6 +87,17 @@ $se = $proc.StandardError.ReadToEndAsync()
 $proc.WaitForExit()
 $headlessLog = $so.Result + $se.Result
 
+if ($StoredKeys) {
+    # analyzeHeadless can exit 0 even when a script threw, so the script's own verdict is the
+    # gate: every requested table must have produced its digests (one column at a time), or
+    # the run is a failure even if a few DIGEST lines were printed before the exception.
+    $resultLines = @($headlessLog -split "`r?`n" | Where-Object { $_ -match 'RESULT: (PASS|FAIL)' })
+    if (-not ($resultLines -match 'RESULT: PASS')) {
+        throw ("TableRawDigest did not report RESULT: PASS (storedkeys must digest every " +
+            "requested table and column); headless output:`n$headlessLog")
+    }
+}
+
 $dbAfter = if (Test-Path -LiteralPath $Database) { (Get-FileHash -LiteralPath $Database -Algorithm SHA256).Hash } else { '' }
 if ($dbAfter -ne $dbBefore) {
     throw ("the Java pass changed $Database (hash $dbBefore -> '$dbAfter'): a saved program rewrote the " +

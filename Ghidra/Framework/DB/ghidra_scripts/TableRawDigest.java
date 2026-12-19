@@ -18,12 +18,22 @@
 //
 // Args: table names (comma separated, spaces allowed inside a name), plus an optional
 // `keys<n>` token that prints the first n index keys in hex, plus an optional
-// `storedkeys` token that serializes each key with the production `db.IndexField.write`
-// codec -- the bytes the node actually stores (4-byte big-endian length prefix for a
-// variable-length value, the value, then the primary key; `IndexField`'s 64-byte
-// truncation included). Without `storedkeys` the historical composition
+// `storedkeys` token that serializes each key the way `db.IndexField.write` stores it --
+// 4-byte big-endian length prefix of a variable-length value, the (possibly truncated)
+// value, then the 8-byte primary key. The key is built by constructing a production
+// `db.IndexField` from the row's (indexedValue, primaryKey) and calling its production
+// `length()`/`write()`; the `IndexField` constructor applies the 64-byte truncation, so
+// the script does not re-implement the layout. Do not use `Table.indexFieldIterator(int)`:
+// it is the unique-index value iterator and throws `UnsupportedOperationException` for a
+// variable-length indexed column (`FieldIndexTable$IndexFieldIterator:512-515`).
+// Without `storedkeys` the historical composition
 // `getBinaryData(value) + getBinaryData(primaryKey)` is used unchanged, so the LS-4/A12
 // oracles stay reproducible with this same tool.
+//
+// In `storedkeys` mode the script also prints a final `RESULT: PASS|FAIL` line: every
+// requested table must produce at least one digest, and every indexed column of a requested
+// table must succeed. Callers must gate on `RESULT: PASS` because analyzeHeadless can exit
+// 0 even when a script throws.
 //
 // Output: DIGEST <name>#<indexedColumn> count=<n> keyfnv=<hex16> bodyfnv=<hex16>
 //
@@ -34,10 +44,12 @@
 //
 // The keys come from the public Table API:
 //   getIndexedColumns()            which schema columns have a secondary index
-//   indexIterator(column)          records in index order (historical key composition)
-//   indexFieldIterator(column)     the IndexField keys in index order (stored encoding)
+//   indexIterator(column)          records in index order
 //   DBRecord.getFieldValue(col)    the indexed value
 //   DBRecord.getKeyField()         the primary key
+// `indexFieldIterator(column)` is deliberately not used: it rejects variable-length
+// indexed columns (FieldIndexTable.java:512-515), which is exactly the 0x34 table class
+// this digest has to cover.
 // Index backing tables are never routed to the native backend (Table.selectNativeStorage
 // returns early for tableRecord.getIndexedColumn() >= 0), so this is the Java tree reading
 // the pages the Rust reader claims to read.
@@ -45,11 +57,11 @@
 // Empty tables are printed with count=0; the caller must drop them because a zero-row table
 // proves nothing about a reader.
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-import db.DBFieldIterator;
 import db.DBHandle;
 import db.DBRecord;
 import db.Field;
@@ -110,26 +122,39 @@ public class TableRawDigest extends GhidraScript {
 		}
 	}
 
+	private static Constructor<?> indexFieldConstructor;
 	private static Method lengthMethod;
 	private static Method writeMethod;
 
 	/**
-	 * The bytes {@code db.IndexField.write} actually stores for one index key: the 4-byte
-	 * big-endian length prefix of a variable-length value, the (possibly truncated) value,
-	 * then the primary key. {@code write} and {@code length} are package-private on
-	 * {@link Field}, so a script outside {@code db} has to reflect; invoking the production
-	 * method is the point -- a hand-rolled composition is what drifted from the kernel.
+	 * The bytes {@code db.IndexField.write} stores for one index key: the 4-byte big-endian
+	 * length prefix of a variable-length value, the (possibly truncated) value, then the
+	 * 8-byte primary key. The key is a fresh production {@code db.IndexField} built from the
+	 * row's indexed value and primary key -- its constructor applies the 64-byte truncation
+	 * exactly like the writer, and its {@code length()} matches the encoded size. Only the
+	 * package-private constructor and {@code length}/{@code write} need reflection; the
+	 * layout itself is never duplicated here.
+	 *
+	 * <p>Constructing a plain {@code IndexField} (rather than reading a prototype from the
+	 * index schema) is byte-identical for legacy index keys too: {@code LegacyIndexField}
+	 * only overrides {@code isVariableLength()}, while {@code length()} and {@code write()}
+	 * are inherited from {@code IndexField}.
 	 */
-	private static byte[] storedKey(Field key) throws ReflectiveOperationException {
+	private static byte[] storedKey(Field value, Field primaryKey)
+			throws ReflectiveOperationException {
 		if (writeMethod == null) {
+			indexFieldConstructor =
+				Class.forName("db.IndexField").getDeclaredConstructor(Field.class, Field.class);
+			indexFieldConstructor.setAccessible(true);
 			lengthMethod = Field.class.getDeclaredMethod("length");
 			lengthMethod.setAccessible(true);
 			writeMethod = Field.class.getDeclaredMethod("write", db.Buffer.class, int.class);
 			writeMethod.setAccessible(true);
 		}
-		int length = (int) lengthMethod.invoke(key);
+		Object indexField = indexFieldConstructor.newInstance(value, primaryKey);
+		int length = (int) lengthMethod.invoke(indexField);
 		byte[] bytes = new byte[length];
-		writeMethod.invoke(key, new ArrayBuffer(bytes), 0);
+		writeMethod.invoke(indexField, new ArrayBuffer(bytes), 0);
 		return bytes;
 	}
 
@@ -160,44 +185,43 @@ public class TableRawDigest extends GhidraScript {
 		}
 		if (names.isEmpty()) {
 			printerr("usage: TableRawDigest.java <table[,table...]> [keys<n>] [storedkeys]");
+			if (storedKeys) {
+				println("RESULT: FAIL reason=no-tables");
+			}
 			return;
 		}
 		if (storedKeys) {
 			println("# storedkeys=1 encoding=db.IndexField.write");
 		}
+		List<String> failures = new ArrayList<>();
+		int digests = 0;
+		int expected = 0;
 		Object dbh = currentProgram.getClass().getMethod("getDBHandle").invoke(currentProgram);
 		for (String name : names) {
 			Table table = ((DBHandle) dbh).getTable(name);
 			if (table == null) {
 				println("DIGEST " + name + " missing=1");
+				failures.add(name + ": missing table");
 				continue;
 			}
 			int[] indexed = table.getIndexedColumns();
 			if (indexed.length == 0) {
 				println("INDEXES " + name + " none=1");
+				failures.add(name + ": no indexed columns");
 				continue;
 			}
+			expected += indexed.length;
 			for (int column : indexed) {
-				long keyFnv = FNV_OFFSET;
-				int count = 0;
-				int shown = 0;
-				if (storedKeys) {
-					DBFieldIterator it = table.indexFieldIterator(column);
-					while (it.hasNext()) {
-						byte[] bytes = storedKey(it.next());
-						keyFnv = fnv(keyFnv, bytes, bytes.length);
-						if (shown < keys) {
-							println("KEY " + name + "#" + column + " " + hex(bytes));
-							shown++;
-						}
-						count++;
-					}
-				}
-				else {
+				try {
+					long keyFnv = FNV_OFFSET;
+					int count = 0;
+					int shown = 0;
 					RecordIterator it = table.indexIterator(column);
 					while (it.hasNext()) {
 						DBRecord rec = it.next();
-						byte[] bytes = indexKey(rec, column);
+						byte[] bytes = storedKeys
+								? storedKey(rec.getFieldValue(column), rec.getKeyField())
+								: indexKey(rec, column);
 						keyFnv = fnv(keyFnv, bytes, bytes.length);
 						if (shown < keys) {
 							println("KEY " + name + "#" + column + " " + hex(bytes));
@@ -205,9 +229,27 @@ public class TableRawDigest extends GhidraScript {
 						}
 						count++;
 					}
+					println("DIGEST " + name + "#" + column + " count=" + count + " keyfnv="
+							+ Long.toHexString(keyFnv) + " bodyfnv=" + Long.toHexString(FNV_OFFSET));
+					digests++;
 				}
-				println("DIGEST " + name + "#" + column + " count=" + count + " keyfnv="
-						+ Long.toHexString(keyFnv) + " bodyfnv=" + Long.toHexString(FNV_OFFSET));
+				catch (Exception e) {
+					// Keep going so one bad column cannot hide the rest, then fail the run.
+					println("ERROR " + name + "#" + column + " " + e);
+					failures.add(name + "#" + column + ": " + e);
+				}
+			}
+		}
+		if (storedKeys) {
+			if (failures.isEmpty() && digests == expected && expected > 0) {
+				println("RESULT: PASS tables=" + names.size() + " digests=" + digests);
+			}
+			else {
+				println("RESULT: FAIL tables=" + names.size() + " digests=" + digests
+						+ " expected=" + expected + " errors=" + failures.size());
+				for (String failure : failures) {
+					println("RESULT: FAIL reason=" + failure);
+				}
 			}
 		}
 	}
