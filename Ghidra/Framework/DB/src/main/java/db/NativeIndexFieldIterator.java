@@ -41,7 +41,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>
  * This is a read-only view. {@link #delete()} refuses loudly instead of silently
  * falling back, because a caller that deletes through it would change a table the
- * native path does not write.
+ * native path does not write. Deletes are served one layer up: the
+ * {@link NativeFallbackFieldIterator} wrapper replays the rows it already handed
+ * out onto a freshly built Java {@link FieldIndexTable.IndexFieldIterator} and
+ * delegates there (DB46 RC-3), so the "delete every record of this index value"
+ * semantics stay Java's without a new kernel export.
  */
 public class NativeIndexFieldIterator implements DBFieldIterator {
 
@@ -58,6 +62,7 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 	private static final AtomicLong UNSUPPORTED_ITERATORS = new AtomicLong();
 	private static final AtomicLong FALLBACK_WARNINGS = new AtomicLong();
 	private static final AtomicLong DELETE_REFUSED = new AtomicLong();
+	private static final AtomicLong DELETE_SERVED_BY_JAVA = new AtomicLong();
 	private static final AtomicLong TURNAROUNDS = new AtomicLong();
 
 	// 拒绝明细：分析周期里到底哪些表/列、因为哪一条规则没被服务。只读诊断用，
@@ -155,6 +160,20 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 
 	static long deleteRefused() {
 		return DELETE_REFUSED.get();
+	}
+
+	/**
+	 * Deletes served through the Java {@link FieldIndexTable.IndexFieldIterator}
+	 * rebuilt from the rows this stream already handed out (DB46 RC-3). The
+	 * native stream itself stays read-only; the wrapper owns the replay.
+	 * @return how often {@code delete()} delegated to a replayed Java iterator
+	 */
+	public static long deletesServedByJava() {
+		return DELETE_SERVED_BY_JAVA.get();
+	}
+
+	static void recordDeleteServedByJava() {
+		DELETE_SERVED_BY_JAVA.incrementAndGet();
 	}
 
 	/**
@@ -344,6 +363,11 @@ public class NativeIndexFieldIterator implements DBFieldIterator {
 		return take(false);
 	}
 
+	/**
+	 * Refuse a delete reached without the wrapper. {@link NativeFallbackFieldIterator}
+	 * intercepts {@code delete()} first and replays onto a Java iterator, so this is
+	 * the guard for a direct caller of this class only.
+	 */
 	@Override
 	public boolean delete() throws IOException {
 		DELETE_REFUSED.incrementAndGet();

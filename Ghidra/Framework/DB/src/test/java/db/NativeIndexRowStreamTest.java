@@ -20,6 +20,7 @@ import static org.junit.Assert.*;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -314,6 +315,111 @@ public class NativeIndexRowStreamTest extends AbstractGenericTest {
 		List<Long> javaRows = rows(table);
 		assertEquals(30, javaRows.size());
 		assertEquals(javaRows, rowsWithKernel(table));
+	}
+
+	/**
+	 * DB46 RC-3: a delete through the native index-value stream must remove every
+	 * record carrying the value the stream just handed out, exactly like the Java
+	 * iterator's {@code delete()}, and the stream must then continue with the next
+	 * distinct value.
+	 * <p>
+	 * Rows: {@code (1,1000) (2,1001) (2,1002) (3,1003)}. Deleting 1 removes one
+	 * record; deleting 2 removes both records of that value.
+	 */
+	@Test
+	public void testIndexFieldDeleteRemovesEveryRecordOfTheValue() throws IOException {
+		Table table = newIndexedLongTable("deleteValue", new long[] { 1, 2, 2, 3 });
+
+		long txId = dbh.startTransaction();
+		try {
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+			DBFieldIterator it = table.indexFieldIterator(0);
+			long delegatedBefore = NativeIndexFieldIterator.deletesServedByJava();
+
+			assertTrue(it.hasNext());
+			assertEquals(1L, ((LongField) it.next()).getLongValue());
+			assertTrue("delete through the native stream must be served", it.delete());
+			assertEquals("value 1 owns one record", 3, table.getRecordCount());
+			assertEquals("the delete is replayed onto a Java iterator", delegatedBefore + 1,
+				NativeIndexFieldIterator.deletesServedByJava());
+
+			assertTrue(it.hasNext());
+			assertEquals(2L, ((LongField) it.next()).getLongValue());
+			assertTrue(it.delete());
+			assertEquals("value 2 owns two records", 1, table.getRecordCount());
+
+			assertTrue(it.hasNext());
+			assertEquals(3L, ((LongField) it.next()).getLongValue());
+			assertTrue(it.delete());
+			assertEquals(0, table.getRecordCount());
+
+			assertFalse("the stream is exhausted after deleting every value", it.hasNext());
+		}
+		finally {
+			dbh.endTransaction(txId, true);
+		}
+	}
+
+	/**
+	 * A delete before any row was handed out has no index value to act on. The Java
+	 * iterator answers false, and the native stream must stay usable rather than
+	 * throwing the old read-only refusal.
+	 */
+	@Test
+	public void testIndexFieldDeleteBeforeAnyRowIsAFalseNoOp() throws IOException {
+		Table table = newIndexedLongTable("deleteBeforeRow", new long[] { 1, 2 });
+
+		long txId = dbh.startTransaction();
+		try {
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+			DBFieldIterator it = table.indexFieldIterator(0);
+			long delegatedBefore = NativeIndexFieldIterator.deletesServedByJava();
+
+			assertFalse("no row handed out - nothing to delete", it.delete());
+			assertEquals("the no-op must not rebuild the Java stream", delegatedBefore,
+				NativeIndexFieldIterator.deletesServedByJava());
+			assertEquals(2, table.getRecordCount());
+
+			assertTrue(it.hasNext());
+			assertEquals(1L, ((LongField) it.next()).getLongValue());
+		}
+		finally {
+			dbh.endTransaction(txId, true);
+		}
+	}
+
+	/**
+	 * A record iterator that is already positioned must not skip a row when the
+	 * delete it performs is carried out by the kernel.
+	 * <p>
+	 * This is the small-scale form of {@code DBIndexedTableTest
+	 * #testRecordIteratorDelete}:891. The index fits in one leaf, so no separator
+	 * has to move; the only thing that can go wrong is the iterator's position.
+	 * Java B-tree iterators re-seek their last handed-out key only when
+	 * {@code modCount} moved, and native index maintenance did not move it - so
+	 * the iterator kept a key index that the removal had already shifted forward
+	 * and skipped value 2.
+	 */
+	@Test
+	public void testLiveRecordIteratorReseeksAfterNativeIndexDelete() throws IOException {
+		Table table = newIndexedLongTable("liveDelete", new long[] { 1, 2, 3, 4 });
+
+		long txId = dbh.startTransaction();
+		try {
+			System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+			RecordIterator it = table.indexIterator(0);
+			List<Long> seen = new ArrayList<>();
+			while (it.hasNext()) {
+				seen.add(it.next().getKey());
+				assertTrue("the delete of the current row must be served", it.delete());
+			}
+			assertEquals("no row may be skipped after a kernel delete",
+				Arrays.asList(1000L, 1001L, 1002L, 1003L), seen);
+			assertEquals(0, table.getRecordCount());
+		}
+		finally {
+			dbh.endTransaction(txId, true);
+		}
 	}
 
 	/* ==================== primary-key stream (LS-2b M1) ==================== */

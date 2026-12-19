@@ -61,6 +61,8 @@ final class NativeFieldKeyTable implements AutoCloseable {
 	private long puts;
 	/** Whether the last put inserted a new key rather than replacing one. */
 	private boolean lastInserted;
+	/** Whether the last delete removed a row (false for a missing key). */
+	private boolean lastDeleted;
 
 	// Perfopt (third cut): reusable downcall scratch. Shared (not confined):
 	// FieldIndexTable maintenance is NOT single-threaded -- the writer is
@@ -248,8 +250,18 @@ final class NativeFieldKeyTable implements AutoCloseable {
 			throw abiFailure(loader, "gn_table_delete_fieldkey", t);
 		}
 		check(loader, rc, "gn_table_delete_fieldkey");
+		lastDeleted = outResult.get(ValueLayout.JAVA_BYTE, 0) != 0;
 		rootBufferId = outRoot.get(ValueLayout.JAVA_INT, 0);
 		return rootBufferId;
+	}
+
+	/**
+	 * Whether the last successful delete removed a row (false for a key that was
+	 * not present, which the kernel reports without an error).
+	 * @return true if an entry was removed
+	 */
+	boolean lastDeleteRemoved() {
+		return lastDeleted;
 	}
 
 	@Override
