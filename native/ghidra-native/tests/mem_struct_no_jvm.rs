@@ -30,8 +30,9 @@ use ghidra_native::db::ffi_table::{
 };
 use ghidra_native::db::mem_struct::{
     encode_overlay_split_tail, gn_mem_rebuild_from_tables, gn_mem_struct_abort,
-    gn_mem_struct_commit, gn_mem_struct_plan, GnMemStructBlockReq, GnMemStructEvent,
-    GnMemStructMutation, GnMemStructOp, GnMemStructPlanRequest, GnMemStructResult,
+    gn_mem_struct_commit, gn_mem_struct_commit_roots, gn_mem_struct_plan, GnMemStructBlockReq,
+    GnMemStructEvent, GnMemStructMutation, GnMemStructOp, GnMemStructPlanRequest,
+    GnMemStructResult, GN_MEM_ROW_ROOT_BLOCKS, GN_MEM_ROW_ROOT_SUBS,
 };
 use ghidra_native::db::row_codec_memory::{
     gn_mem_decode_block_row_v3, gn_mem_decode_sub_row_v3, gn_mem_encode_block_row_v3,
@@ -686,6 +687,27 @@ fn commit(fixture: &Fixture, result: &GnMemStructResult) -> (i32, i32) {
     (rc, new_block)
 }
 
+/// Open one extra handle on a table root: the way `db.Table` re-opens a table
+/// through the root its master `TableRecord` names.
+fn open_at(fixture: &Fixture, root: i64, fields: &[u8]) -> u64 {
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(
+            fixture.bm,
+            i32::try_from(root).expect("root fits a buffer id"),
+            3,
+            3,
+            fields.as_ptr(),
+            fields.len() as i32,
+            &mut table,
+        ),
+        GN_OK,
+        "open at root {root}: {}",
+        last_error()
+    );
+    table
+}
+
 // ---- R0: ABI layout guards (design §4.1) ----
 
 #[test]
@@ -855,6 +877,89 @@ fn r1_split_mid_buffer_makes_two_blocks_two_chains() {
     assert_eq!(fx.read(new_block_key as i32, 0, 4), Ok(vec![0x11; 4]));
     assert_eq!(fx.read(new_block_key as i32, 4, 8), Ok(vec![0x22; 8]));
     assert!(fx.opened(tail.data1), "the new chain is owned by the store");
+}
+
+/// The commit's root pair names the tree each row table is on. This is the
+/// structure-operation half of the root write-back: the shell writes both values
+/// into the master `TableRecord`, and a reopen reads the tables back through
+/// them, so a published root that missed the commit would hide every row it
+/// wrote.
+#[test]
+fn r1b_commit_roots_names_the_tree_each_row_table_is_on() {
+    let fx = Fixture::new();
+    let c1 = fx.chain(&[0x11; 8]);
+    let c2 = fx.chain(&[0x22; 8]);
+    let block = Blk::new(100, "A", 0x1000, 16)
+        .with_sub(500, sub_row(100, BUFFER, 8, 0, c1, 0))
+        .with_sub(501, sub_row(100, BUFFER, 8, 8, c2, 0));
+    fx.write_block(&block);
+    fx.attach(
+        100,
+        &[
+            GnMemSub {
+                kind: 2,
+                chain_id: c1,
+                byte_len: 8,
+                block_offset: 0,
+                chain_base: 0,
+            },
+            GnMemSub {
+                kind: 2,
+                chain_id: c2,
+                byte_len: 8,
+                block_offset: 8,
+                chain_base: 0,
+            },
+        ],
+    );
+
+    let new_block_key = fx.alloc_block_key();
+    let new_sub_key = fx.alloc_sub_key();
+    let mut o = op(OP_SPLIT, 100);
+    o.split_offset = 4;
+    let (rc, result) = plan_op(&fx, o, &block, None, &[new_block_key], &[new_sub_key], 0);
+    assert_eq!(rc, GN_OK, "plan: {}", last_error());
+
+    let mut new_block = -99i32;
+    let mut roots = [-1i64; 2];
+    let rc = unsafe {
+        gn_mem_struct_commit_roots(fx.bm, result.plan, &mut new_block, roots.as_mut_ptr())
+    };
+    assert_eq!(rc, GN_OK, "commit: {}", last_error());
+    assert_eq!(new_block, new_block_key as i32);
+    assert!(
+        roots[GN_MEM_ROW_ROOT_BLOCKS] >= 0,
+        "the block table must publish a real root, got {}",
+        roots[GN_MEM_ROW_ROOT_BLOCKS]
+    );
+    assert!(
+        roots[GN_MEM_ROW_ROOT_SUBS] >= 0,
+        "the sub table must publish a real root, got {}",
+        roots[GN_MEM_ROW_ROOT_SUBS]
+    );
+
+    // Opened on the published roots, both tables hold what the commit wrote: the
+    // split's new block row and its two sub rows (the truncated seam and the
+    // fresh tail). A root from before the commit would miss them, which is
+    // exactly the reopen failure this pair exists to prevent.
+    let blocks_at_root = open_at(&fx, roots[GN_MEM_ROW_ROOT_BLOCKS], &BLOCK_FIELDS);
+    let subs_at_root = open_at(&fx, roots[GN_MEM_ROW_ROOT_SUBS], &SUB_FIELDS);
+    assert!(
+        fx.row_exists(blocks_at_root, new_block_key),
+        "the published block root must hold the split's new row"
+    );
+    assert!(
+        fx.row_exists(subs_at_root, 500),
+        "the published sub root must hold the truncated seam row"
+    );
+    assert!(
+        fx.row_exists(subs_at_root, new_sub_key),
+        "the published sub root must hold the fresh tail row"
+    );
+    unsafe {
+        assert_eq!(gn_table_close(blocks_at_root), GN_OK);
+        assert_eq!(gn_table_close(subs_at_root), GN_OK);
+    }
 }
 
 // ---- R2: split exactly on a sub-block boundary ----

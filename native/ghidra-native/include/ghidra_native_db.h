@@ -2449,6 +2449,16 @@ typedef struct GnMemStructPlanRequest {
     int64_t  gbyte;                          /* 88 */
 } GnMemStructPlanRequest;                    /* sizeof 96, alignof 8 */
 
+/* Index of one row table's root inside the two-slot root pair both
+ * structure-write surfaces publish (`gn_mem_add_block_res.out_root` and
+ * `gn_mem_struct_commit_roots`' `out_roots`). The order is fixed: slot 0 is the
+ * `Memory Blocks` table, slot 1 the `Sub Memory Blocks` table, so one pair
+ * always describes the same two tables. */
+#define GN_MEM_ROW_ROOT_BLOCKS 0
+#define GN_MEM_ROW_ROOT_SUBS   1
+/* Slots one structure write reports (`out_root` / `out_roots` length). */
+#define GN_MEM_ROW_ROOT_COUNT  2
+
 /* Pure plan; see the section comment. out must be non-NULL. */
 GN_API int32_t gn_mem_struct_plan(gn_handle bm,
                                   const GnMemStructPlanRequest *request,
@@ -2456,6 +2466,33 @@ GN_API int32_t gn_mem_struct_plan(gn_handle bm,
 /* Commit a plan once. out_new_block receives the split's new key, else -1. */
 GN_API int32_t gn_mem_struct_commit(gn_handle bm, uint64_t plan,
                                     int32_t *out_new_block);
+/* Commit a plan once AND publish the root each row table moved to.
+ *
+ * Append-only sibling of gn_mem_struct_commit: same plan handle, same work in
+ * the same order, same return codes, same `*out_new_block`. The only difference
+ * is the second output. `out_roots` is a mandatory array of
+ * `GN_MEM_ROW_ROOT_COUNT` int64 slots (`GN_MEM_ROW_ROOT_BLOCKS` /
+ * `GN_MEM_ROW_ROOT_SUBS`); NULL is GN_E_ILLEGAL_ARG (-4) and nothing is
+ * committed, so a caller that forgot the array can not half-commit a plan.
+ *
+ * Each slot is the table's root buffer id, seeded with the root the table had
+ * on entry and replaced after every row write (and every rollback delete) this
+ * commit performs:
+ *  - success: the root after the commit's last write on that table;
+ *  - a refusal that wrote nothing: the entry root, so Java re-adopting it is a
+ *    no-op and the master record keeps the tree it already names;
+ *  - a failure after the first row write: the root the table was left on (a
+ *    commit does not roll back, so the master must follow the writes that
+ *    happened, never the entry root);
+ *  - a bad `bm`, plan or table handle: -1 (fail-closed); Java does not adopt a
+ *    negative root.
+ * The kernel never writes the master `TableRecord`; the shell does, through
+ * `db.Table.updateRootBufferIdFromNative`.
+ * No existing struct, export, field, error-code value or `GN_ABI_VERSION`
+ * changes: this is a new symbol beside the old one. */
+GN_API int32_t gn_mem_struct_commit_roots(gn_handle bm, uint64_t plan,
+                                          int32_t *out_new_block,
+                                          int64_t *out_roots);
 /* Discard a plan without writing. Second abort / unknown plan = -1. */
 GN_API int32_t gn_mem_struct_abort(gn_handle bm, uint64_t plan);
 /* initializeBlocks(): reload all images from the tables; out_blocks = rows. */
@@ -2780,10 +2817,26 @@ GN_API int32_t gn_mem_sub_block_plan_mapped(int64_t total_len, int64_t max_sub_b
  *  - `sub_keys_out` receives the keys in the original `subs` order and must
  *    not overlap `sub_keys`; `sub_keys_capacity` is its element count.
  *
- * Result (`size` >= 16; fields beyond 16 stay untouched): `block_id` is the
+ * Result (`size` >= 16; fields beyond `size` stay untouched): `block_id` is the
  * final block key or -1 on every refusal; `sub_count` is the number of keys
  * written, or on GN_E_BUFFER_TOO_SMALL (-9) the required capacity, in which
- * case the call wrote nothing.
+ * case the call wrote nothing. `size` 16 is the legacy prefix (no roots);
+ * `size` 32 additionally receives the two table roots described below.
+ *
+ * Roots (append-only, DA192 precedent): `out_root[GN_MEM_ROW_ROOT_BLOCKS]` is
+ * the `Memory Blocks` root and `out_root[GN_MEM_ROW_ROOT_SUBS]` the
+ * `Sub Memory Blocks` root this call leaves the tables on. Both are seeded with
+ * the root the table had on entry, then replaced by the root `gn_table_put` /
+ * `gn_table_delete` reports for every row write and every rollback delete, so:
+ *  - success: the root after this call's last write on that table;
+ *  - a refusal that wrote nothing: the entry root (adopting it is a no-op);
+ *  - a failure after the first row write (including a failed rollback): the
+ *    root the table was left on, never the entry root;
+ *  - a bad `bm` or table handle: -1 (fail-closed; Java does not adopt it).
+ * They are written only when the caller's `size` covers the appended field, so
+ * a 16-byte result keeps the pre-change behaviour bit for bit. The kernel never
+ * writes the master `TableRecord`; the shell does, through
+ * `db.Table.updateRootBufferIdFromNative` (the A13 precedent, DA134).
  *
  * Error codes: -4 for a NULL/undersized request or result, a nonzero
  * `reserved`, a bad row/count/key argument, an occupied or duplicate key, or a
@@ -2814,11 +2867,12 @@ typedef struct gn_mem_add_block_req {
 } gn_mem_add_block_req;             /* sizeof 88, alignof 8 */
 
 typedef struct gn_mem_add_block_res {
-    uint32_t size;                  /* offset 0: sizeof(gn_mem_add_block_res) = 16 */
+    uint32_t size;                  /* offset 0: sizeof(gn_mem_add_block_res) = 32 */
     int32_t  block_id;              /* offset 4: -1 on refusal */
     uint32_t sub_count;             /* offset 8: written count, or -9 required */
     uint32_t reserved;              /* offset 12: must be 0 */
-} gn_mem_add_block_res;             /* sizeof 16, alignof 8 */
+    int64_t  out_root[GN_MEM_ROW_ROOT_COUNT]; /* offset 16: {blocks, subs} roots */
+} gn_mem_add_block_res;             /* sizeof 32, alignof 8 */
 
 #if defined(__cplusplus)
 static_assert(sizeof(gn_mem_add_block_req) == 88,
@@ -2835,12 +2889,14 @@ static_assert(offsetof(gn_mem_add_block_req, sub_keys_out) == 72,
               "gn_mem_add_block_req.sub_keys_out must be at offset 72");
 static_assert(offsetof(gn_mem_add_block_req, sub_keys_capacity) == 80,
               "gn_mem_add_block_req.sub_keys_capacity must be at offset 80");
-static_assert(sizeof(gn_mem_add_block_res) == 16,
-              "gn_mem_add_block_res must be 16 bytes");
+static_assert(sizeof(gn_mem_add_block_res) == 32,
+              "gn_mem_add_block_res must be 32 bytes");
 static_assert(offsetof(gn_mem_add_block_res, block_id) == 4,
               "gn_mem_add_block_res.block_id must be at offset 4");
 static_assert(offsetof(gn_mem_add_block_res, sub_count) == 8,
               "gn_mem_add_block_res.sub_count must be at offset 8");
+static_assert(offsetof(gn_mem_add_block_res, out_root) == 16,
+              "gn_mem_add_block_res.out_root must be at offset 16");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(gn_mem_add_block_req) == 88,
                "gn_mem_add_block_req must be 88 bytes");
@@ -2856,12 +2912,14 @@ _Static_assert(offsetof(gn_mem_add_block_req, sub_keys_out) == 72,
                "gn_mem_add_block_req.sub_keys_out must be at offset 72");
 _Static_assert(offsetof(gn_mem_add_block_req, sub_keys_capacity) == 80,
                "gn_mem_add_block_req.sub_keys_capacity must be at offset 80");
-_Static_assert(sizeof(gn_mem_add_block_res) == 16,
-               "gn_mem_add_block_res must be 16 bytes");
+_Static_assert(sizeof(gn_mem_add_block_res) == 32,
+               "gn_mem_add_block_res must be 32 bytes");
 _Static_assert(offsetof(gn_mem_add_block_res, block_id) == 4,
                "gn_mem_add_block_res.block_id must be at offset 4");
 _Static_assert(offsetof(gn_mem_add_block_res, sub_count) == 8,
                "gn_mem_add_block_res.sub_count must be at offset 8");
+_Static_assert(offsetof(gn_mem_add_block_res, out_root) == 16,
+               "gn_mem_add_block_res.out_root must be at offset 16");
 #endif
 
 GN_API int32_t gn_mem_struct_add_block(gn_handle bm,

@@ -85,6 +85,20 @@ const MAX_BLOCK_SIZE: i64 = 16 * GBYTE;
 /// row codec), so a corrupt length cannot turn into an unbounded row loop.
 const MAX_SUBS: usize = 1 << 20;
 
+/// Slots of the root pair one structure write reports (header
+/// `GN_MEM_ROW_ROOT_COUNT`): the `Memory Blocks` root and the
+/// `Sub Memory Blocks` root, in that fixed order.
+pub const GN_MEM_ROW_ROOT_COUNT: usize = 2;
+/// Index of the `Memory Blocks` root in that pair (`GN_MEM_ROW_ROOT_BLOCKS`).
+pub const GN_MEM_ROW_ROOT_BLOCKS: usize = 0;
+/// Index of the `Sub Memory Blocks` root (`GN_MEM_ROW_ROOT_SUBS`).
+pub const GN_MEM_ROW_ROOT_SUBS: usize = 1;
+
+/// Smallest `gn_mem_add_block_res.size` a caller may pass: the 16-byte prefix
+/// the result had before the roots were appended. A call that passes it gets
+/// the pre-change behaviour, roots included in nothing.
+pub const GN_MEM_ADD_BLOCK_RES_LEGACY_SIZE: u32 = 16;
+
 /* ------------------------------------------------------------------ *
  * Operation / mutation / event / result ABI (design §4.1)
  * ------------------------------------------------------------------ */
@@ -363,21 +377,24 @@ pub struct GnMemAddBlockReq {
     pub reserved: u32,
 }
 
-/// C11 (A02) add-block result (header `gn_mem_add_block_res`): 16 bytes, with
+/// C11 (A02) add-block result (header `gn_mem_add_block_res`): 32 bytes, with
 /// `size` as the caller's version prefix. `block_id` is `-1` on every refusal;
 /// `sub_count` is the number of keys written, or the required capacity on
-/// `GN_E_BUFFER_TOO_SMALL` (-9).
+/// `GN_E_BUFFER_TOO_SMALL` (-9). `out_root` carries the root each row table was
+/// left on; it is only written when the caller's `size` covers it, so a 16-byte
+/// ([`GN_MEM_ADD_BLOCK_RES_LEGACY_SIZE`]) result behaves exactly as before.
 #[repr(C)]
 pub struct GnMemAddBlockRes {
     pub size: u32,
     pub block_id: i32,
     pub sub_count: u32,
     pub reserved: u32,
+    pub out_root: [i64; GN_MEM_ROW_ROOT_COUNT],
 }
 
 const _: () = {
     assert!(size_of::<GnMemAddBlockReq>() == 88);
-    assert!(size_of::<GnMemAddBlockRes>() == 16);
+    assert!(size_of::<GnMemAddBlockRes>() == 32);
     assert!(offset_of!(GnMemAddBlockReq, size) == 0);
     assert!(offset_of!(GnMemAddBlockReq, sub_count) == 4);
     assert!(offset_of!(GnMemAddBlockReq, blocks_table) == 8);
@@ -393,6 +410,7 @@ const _: () = {
     assert!(offset_of!(GnMemAddBlockReq, reserved) == 84);
     assert!(offset_of!(GnMemAddBlockRes, block_id) == 4);
     assert!(offset_of!(GnMemAddBlockRes, sub_count) == 8);
+    assert!(offset_of!(GnMemAddBlockRes, out_root) == 16);
 };
 
 /* ------------------------------------------------------------------ *
@@ -550,32 +568,61 @@ fn read_body(table: u64, key: i64) -> Result<Option<Vec<u8>>, i32> {
     Ok(Some(Vec::new()))
 }
 
-fn put_body(table: u64, key: i64, body: &[u8]) -> i32 {
-    let mut root = -1i32;
+/// Put one row and hand its table's new root back through `root`.
+///
+/// `root` starts as the root the table had on entry (the export seeds it). A
+/// successful `gn_table_put` replaces it with the root this write produced; a
+/// refused put reports no root of its own, so the table is re-read instead - a
+/// caller that publishes `root` must never name a tree the table left behind.
+fn put_body(table: u64, key: i64, body: &[u8], root: &mut i32) -> i32 {
+    let mut written_root = -1i32;
     let mut inserted = 0u8;
-    unsafe {
+    let rc = unsafe {
         gn_table_put(
             table,
             key,
             body.as_ptr(),
             body.len() as i32,
-            &mut root,
+            &mut written_root,
             &mut inserted,
         )
+    };
+    if rc == GN_OK {
+        *root = written_root;
+    } else {
+        refresh_root(table, root);
     }
+    rc
 }
 
-fn delete_body(table: u64, key: i64) -> i32 {
-    let mut root = -1i32;
+/// Delete one row and hand its table's new root back through `root` (see
+/// [`put_body`]).
+fn delete_body(table: u64, key: i64, root: &mut i32) -> i32 {
+    let mut written_root = -1i32;
     let mut deleted = 0u8;
-    let rc = unsafe { gn_table_delete(table, key, &mut root, &mut deleted) };
+    let rc = unsafe { gn_table_delete(table, key, &mut written_root, &mut deleted) };
     if rc != GN_OK {
+        refresh_root(table, root);
         return rc;
     }
     if deleted == 0 {
+        refresh_root(table, root);
         return plan_drift();
     }
+    *root = written_root;
     GN_OK
+}
+
+/// Re-read the root `table` reports right now so `root` keeps describing it.
+///
+/// Used only on paths where `gn_table_put` / `gn_table_delete` refused and
+/// therefore reported no root (-1 is their fail-closed placeholder). A table
+/// that can not be read keeps the last root the caller saw: publishing a made-up
+/// root would be worse than publishing a stale one.
+fn refresh_root(table: u64, root: &mut i32) {
+    if let Ok(current) = super::table::current_root(table) {
+        *root = current;
+    }
 }
 
 fn parse_records(page: &[u8], count: i32, out: &mut Vec<(i64, Vec<u8>)>) -> Result<(), i32> {
@@ -1942,9 +1989,26 @@ fn run_chain_op(bm: u64, op: &ChainOp, out: &mut Vec<i32>) -> i32 {
 /// every operation that creates no block. The plan stays registered after a
 /// successful commit so the result arrays the caller is pointing at stay valid;
 /// `abort` releases it. A second commit is refused with `-1`.
+///
+/// `roots` is seeded with the entry root of each row table and then follows
+/// every row write and delete this commit performs, so both exports can publish
+/// the tree each table is left on (see `gn_mem_struct_commit_roots` in the
+/// header). A commit does not roll back, so a failure after the first write
+/// publishes the root of the half-written tree, never the entry root.
 #[no_mangle]
 pub extern "C" fn gn_mem_struct_commit(bm: u64, plan: u64, out_new_block: *mut i32) -> i32 {
-    ffi_body(|| {
+    ffi_body(|| commit_plan(bm, plan, out_new_block, &mut [-1i32; GN_MEM_ROW_ROOT_COUNT]))
+}
+
+/// The body [`gn_mem_struct_commit`] and [`gn_mem_struct_commit_roots`] share:
+/// same plan, same order, same codes; only the root publication differs.
+fn commit_plan(
+    bm: u64,
+    plan: u64,
+    out_new_block: *mut i32,
+    roots: &mut [i32; GN_MEM_ROW_ROOT_COUNT],
+) -> i32 {
+    {
         if out_new_block.is_null() {
             return mem_illegal("null new-block pointer");
         }
@@ -1960,6 +2024,10 @@ pub extern "C" fn gn_mem_struct_commit(bm: u64, plan: u64, out_new_block: *mut i
             set_err("structure plan is already committed", -1);
             return -1;
         }
+        // Entry roots: every refusal below wrote nothing, and the caller's
+        // master record already names these trees.
+        refresh_root(plan.blocks_table, &mut roots[GN_MEM_ROW_ROOT_BLOCKS]);
+        refresh_root(plan.subs_table, &mut roots[GN_MEM_ROW_ROOT_SUBS]);
         // The rows the plan was built from must still be current.
         for (table, key, body) in &plan.snapshots {
             match read_body(*table, *key) {
@@ -1996,7 +2064,12 @@ pub extern "C" fn gn_mem_struct_commit(bm: u64, plan: u64, out_new_block: *mut i
                 Ok(body) => body,
                 Err(code) => return code,
             };
-            let rc = put_body(plan.blocks_table, key, &body);
+            let rc = put_body(
+                plan.blocks_table,
+                key,
+                &body,
+                &mut roots[GN_MEM_ROW_ROOT_BLOCKS],
+            );
             if rc != GN_OK {
                 return rc;
             }
@@ -2018,19 +2091,24 @@ pub extern "C" fn gn_mem_struct_commit(bm: u64, plan: u64, out_new_block: *mut i
                 Ok(body) => body,
                 Err(code) => return code,
             };
-            let rc = put_body(plan.subs_table, key, &body);
+            let rc = put_body(
+                plan.subs_table,
+                key,
+                &body,
+                &mut roots[GN_MEM_ROW_ROOT_SUBS],
+            );
             if rc != GN_OK {
                 return rc;
             }
         }
         for (key, _) in plan.sub_deletes.clone() {
-            let rc = delete_body(plan.subs_table, key);
+            let rc = delete_body(plan.subs_table, key, &mut roots[GN_MEM_ROW_ROOT_SUBS]);
             if rc != GN_OK {
                 return rc;
             }
         }
         for (key, _) in plan.block_deletes.clone() {
-            let rc = delete_body(plan.blocks_table, key);
+            let rc = delete_body(plan.blocks_table, key, &mut roots[GN_MEM_ROW_ROOT_BLOCKS]);
             if rc != GN_OK {
                 return rc;
             }
@@ -2098,6 +2176,41 @@ pub extern "C" fn gn_mem_struct_commit(bm: u64, plan: u64, out_new_block: *mut i
         };
         unsafe { *out_new_block = new_block };
         GN_OK
+    }
+}
+
+/// Commit a plan once and publish the root each row table was left on.
+///
+/// Append-only sibling of [`gn_mem_struct_commit`]: identical work, order and
+/// codes, plus a mandatory two-slot `out_roots` array
+/// (`GN_MEM_ROW_ROOT_BLOCKS` / `GN_MEM_ROW_ROOT_SUBS`). A NULL array is
+/// GN_E_ILLEGAL_ARG (-4) and commits nothing, so a caller can not half-commit by
+/// forgetting it. Slot semantics are the ones the header states: entry root
+/// when nothing was written, post-write root otherwise, -1 fail-closed for a bad
+/// handle (Java never adopts a negative root).
+#[no_mangle]
+pub extern "C" fn gn_mem_struct_commit_roots(
+    bm: u64,
+    plan: u64,
+    out_new_block: *mut i32,
+    out_roots: *mut i64,
+) -> i32 {
+    ffi_body(|| {
+        if out_roots.is_null() {
+            return mem_illegal("null out_roots pointer");
+        }
+        let mut roots = [-1i32; GN_MEM_ROW_ROOT_COUNT];
+        let rc = commit_plan(bm, plan, out_new_block, &mut roots);
+        // Publishes on failure too: a commit stopped after its first row write
+        // leaves the tables somewhere, and the master must follow that tree.
+        unsafe {
+            std::ptr::write(out_roots, i64::from(roots[GN_MEM_ROW_ROOT_BLOCKS]));
+            std::ptr::write(
+                out_roots.add(GN_MEM_ROW_ROOT_SUBS),
+                i64::from(roots[GN_MEM_ROW_ROOT_SUBS]),
+            );
+        }
+        rc
     })
 }
 
@@ -2466,13 +2579,25 @@ fn key_base_index(key: i64) -> i64 {
 }
 
 /// Undo the rows a failed add-block wrote, newest first.
-fn rollback_rows(written: &[(u64, i64)]) {
+///
+/// The add writes at most the two row tables, so `table != blocks_table` means
+/// the sub-block table. Each delete updates the root of the table it touched, so
+/// the pair the export publishes follows the rollback even when a delete itself
+/// fails (that root is what the master record must name).
+fn rollback_rows(
+    written: &[(u64, i64)],
+    blocks_table: u64,
+    roots: &mut [i32; GN_MEM_ROW_ROOT_COUNT],
+) {
     for (table, key) in written.iter().rev() {
-        let mut root = -1i32;
-        let mut deleted = 0u8;
-        unsafe {
-            gn_table_delete(*table, *key, &mut root, &mut deleted);
-        }
+        let slot = if *table == blocks_table {
+            GN_MEM_ROW_ROOT_BLOCKS
+        } else {
+            GN_MEM_ROW_ROOT_SUBS
+        };
+        // The status is deliberately dropped: `add_block_impl` reports the
+        // original failure, and the root is updated either way.
+        delete_body(*table, *key, &mut roots[slot]);
     }
 }
 
@@ -2545,6 +2670,7 @@ fn add_block_impl(
     sub_rows: &[GnMemSubRowV3],
     requested: &[i64],
     out: &mut AddBlockOutcome,
+    roots: &mut [i32; GN_MEM_ROW_ROOT_COUNT],
 ) -> i32 {
     let blocks_table = req.blocks_table;
     let subs_table = req.subs_table;
@@ -2644,17 +2770,28 @@ fn add_block_impl(
     if let Err(code) = mem_addr_index::add_block_desc(bm, desc) {
         return code;
     }
-    fn undo(written: &[(u64, i64)], bm: u64, block_id: i32) {
-        rollback_rows(written);
+    fn undo(
+        written: &[(u64, i64)],
+        bm: u64,
+        block_id: i32,
+        blocks_table: u64,
+        roots: &mut [i32; GN_MEM_ROW_ROOT_COUNT],
+    ) {
+        rollback_rows(written, blocks_table, roots);
         mem_addr_index::remove_block_desc(bm, block_id);
     }
     // 6. Rows: the block row first (its key is the sub rows' `parent_id`),
     // then one alloc+put per sub row — the only order in which
     // `gn_table_alloc_key` cannot hand out the same key twice.
     let mut written: Vec<(u64, i64)> = Vec::new();
-    let rc = put_body(blocks_table, final_key, &block_body);
+    let rc = put_body(
+        blocks_table,
+        final_key,
+        &block_body,
+        &mut roots[GN_MEM_ROW_ROOT_BLOCKS],
+    );
     if rc != GN_OK {
-        undo(&written, bm, block_id);
+        undo(&written, bm, block_id, blocks_table, roots);
         return rc;
     }
     written.push((blocks_table, final_key));
@@ -2666,7 +2803,7 @@ fn add_block_impl(
             let mut key = 0i64;
             let rc = unsafe { gn_table_alloc_key(subs_table, &mut key) };
             if rc != GN_OK {
-                undo(&written, bm, block_id);
+                undo(&written, bm, block_id, blocks_table, roots);
                 return rc;
             }
             key
@@ -2676,13 +2813,13 @@ fn add_block_impl(
         let body = match encode_sub(&sub_row) {
             Ok(body) => body,
             Err(code) => {
-                undo(&written, bm, block_id);
+                undo(&written, bm, block_id, blocks_table, roots);
                 return code;
             }
         };
-        let rc = put_body(subs_table, key, &body);
+        let rc = put_body(subs_table, key, &body, &mut roots[GN_MEM_ROW_ROOT_SUBS]);
         if rc != GN_OK {
-            undo(&written, bm, block_id);
+            undo(&written, bm, block_id, blocks_table, roots);
             return rc;
         }
         written.push((subs_table, key));
@@ -2710,7 +2847,7 @@ fn add_block_impl(
         Ok(())
     });
     if let Err(code) = published {
-        undo(&written, bm, block_id);
+        undo(&written, bm, block_id, blocks_table, roots);
         return code;
     }
     // 8. Report the keys actually used; the export copies them to the caller.
@@ -2728,6 +2865,12 @@ fn add_block_impl(
 /// pointers, output capacity (-9 before any encoding or table access), the
 /// block key, then the kernel body. The result is fail-closed (`-1/0`) from the
 /// first writable point; `-9` reports the required `sub_count`.
+///
+/// The appended `out_root` pair is written on every path once the caller's
+/// `size` covers it: the seed is the root each table had on entry, and each row
+/// write (and rollback delete) replaces its table's slot (see
+/// [`put_body`] / [`rollback_rows`]). A 16-byte result is the pre-change
+/// prefix and receives no roots.
 #[no_mangle]
 pub extern "C" fn gn_mem_struct_add_block(
     bm: u64,
@@ -2738,12 +2881,17 @@ pub extern "C" fn gn_mem_struct_add_block(
         if req.is_null() || res.is_null() {
             return illegal_arg("null add-block request or result");
         }
-        if unsafe { (*res).size } < size_of::<GnMemAddBlockRes>() as u32 {
-            return illegal_arg("result size is smaller than gn_mem_add_block_res");
+        let result_size = unsafe { (*res).size };
+        if result_size < GN_MEM_ADD_BLOCK_RES_LEGACY_SIZE {
+            return illegal_arg("result size is smaller than the result prefix");
         }
+        let carries_roots = result_size >= size_of::<GnMemAddBlockRes>() as u32;
         unsafe {
             (*res).block_id = -1;
             (*res).sub_count = 0;
+            if carries_roots {
+                (*res).out_root = [-1; GN_MEM_ROW_ROOT_COUNT];
+            }
         }
         let req = unsafe { &*req };
         if req.size < size_of::<GnMemAddBlockReq>() as u32 {
@@ -2754,6 +2902,16 @@ pub extern "C" fn gn_mem_struct_add_block(
         }
         if let Err(code) = with_bm(bm, |_| Ok(())) {
             return code;
+        }
+        // Entry roots: a refusal below wrote nothing, so these are the trees the
+        // caller's master record already names. Read before any write and keep
+        // -1 when a table can not be read (fail-closed; Java skips a negative).
+        let mut roots = [-1i32; GN_MEM_ROW_ROOT_COUNT];
+        for (slot, table) in [
+            (GN_MEM_ROW_ROOT_BLOCKS, req.blocks_table),
+            (GN_MEM_ROW_ROOT_SUBS, req.subs_table),
+        ] {
+            refresh_root(table, &mut roots[slot]);
         }
         if req.row.is_null() {
             return illegal_arg("null block row");
@@ -2801,7 +2959,15 @@ pub extern "C" fn gn_mem_struct_add_block(
             block_id: -1,
             used: Vec::new(),
         };
-        let rc = add_block_impl(bm, req, row, sub_rows, requested, &mut outcome);
+        let rc = add_block_impl(bm, req, row, sub_rows, requested, &mut outcome, &mut roots);
+        // Publish the roots before the status check: a call that wrote and then
+        // rolled back still leaves the tables somewhere, and the master record
+        // must follow that tree, not the entry root.
+        if carries_roots {
+            unsafe {
+                (*res).out_root = [i64::from(roots[0]), i64::from(roots[1])];
+            }
+        }
         if rc != GN_OK {
             return rc;
         }
