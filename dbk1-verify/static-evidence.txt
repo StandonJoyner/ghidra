@@ -1,0 +1,146 @@
+DBK-1 静态取证（只读）
+基线：master d9fa33dc8e28c991a66fe6742ee549070385d804
+工作树：/workspace/ghidra-ytuhw5mw（未改任何产品/测试/文档文件）
+
+======================================================================
+1. DBK-1 记录到底在哪
+======================================================================
+- 唯一正式 DBK-1 条目：docs/programdb/decision-log-da153-slices.md:772-789
+  标题：DA201 `DBIndexedTableTest` 22/24 定性：Binary indexed key `0x35` 不支持，登记 DBK-1
+  要点：
+    * 22/24 失败统一为 `gn_table_open failed: error -4: unsupported key type`
+    * `-4=GN_E_ILLEGAL_ARG`，抛出点 native/ghidra-native/src/db/btree/fieldkey.rs 的 key_shape
+    * 键 = `(primary<<4)|indexed`；测试主键 LongField=3，索引 BinaryField=5 ⇒ 0x35
+    * 解除条件：`DBIndexedTableTest` 24/24 绿 + 新红绿用例
+- DA165 不含 DBK-1：docs/programdb/decision-log-da120-152-slices.md:1440 是 `LS-5a M3 取证关账`，
+  全文件无 `DBK` 字样（grep 结果仅 decision-log-da153-slices.md / decision-log.md / STAGE-INDEX.md 命中 DBK）。
+- 旁证（2026-12-18 复核更正）：docs/programdb/decision-log-da153-slices.md:907-928 已明确写
+  「DA201 归因需重做」——master 的 key_shape(:96-127) 已支持 0x35，单测 :314 断言 Var{Some(8)}，
+  与 DA201 的旧 `-4 unsupported key type` 归因相反；不能沿用旧归因。
+- 46 条残项台账在 DA205：docs/programdb/decision-log-da153-slices.md:871-894
+  `DBFixedKeyIndexedTableTest=22`、`DBIndexedTableTest=22`、`DBFixedKeySparseIndexedTableTest=1`、
+  `NativeCodeRowCodecTest=1`，合计 46。
+
+======================================================================
+2. 24 例名单的重建依据（不是按名字猜）
+======================================================================
+(a) 现行测试树：Ghidra/Framework/DB/src/test/java/db/DBIndexedTableTest.java
+    @Test 计数 = 24（grep -c '@Test' = 24；public void test = 24）；无 @Ignore、无 Assume/assumeTrue。
+(b) 历史实际运行的 XML：docs/programdb/evidence/l1-btree/g6/dbtest-correctness-regression/native-results/
+    TEST-db.DBIndexedTableTest.xml 的 <testcase name=...> 恰好 24 个，且与 (a) 的 24 个方法名集合完全相等。
+(c) 22 例失败名单（三份互相独立、逐例同名）：
+    - docs/programdb/evidence/rust-core/ls1/d8/logs/post-d8-dbindexedtable-failing-cases.txt（22 行）
+    - docs/programdb/evidence/rust-core/m5/db-full/failures-baseline-827c7dcc.txt（DBIndexedTableTest# 22 行）
+    - docs/programdb/evidence/rust-core/m5/db-full/failures-r2-final.txt（DBIndexedTableTest# 22 行）
+(d) 24 - 22 的补集恰为两例：testEmptyLongKeyIterator、testRecordIteratorExtents；
+    与 DA201 §三「两例通过原因未逐例核对」点名的两例一致。
+结论：24 例名单 = (b) 的 24 个 testcase 名 = (a) 的 24 个 @Test 方法；22 例失败集 = (c) 三份名单。
+逐例机器可读表见 24-cases.tsv。
+
+为什么 22 例会碰 0x35：
+- DBTestUtils.ALL_TYPES = 10（DBTestUtils.java:44）
+- 字段：Boolean, Byte, Int, Short, Long, String, Binary, Fixed10（:61-62）
+- 索引列：{2,3,4,5,6,7} = Int, Short, Long, String, Binary, Fixed10（:65-67）
+- createLongKeyTable(..., createIndex=true) 调 getAllowedIndexColumns（:143-148）；
+  Field.canIndex 排除 Boolean/Byte（Field.java:559-567），所以索引列正是上述 6 列，含 Binary。
+- IndexField 键类型 = (primary<<4)|indexed（IndexField.java:270-280）；Long 主键 + Binary 索引 = 0x35。
+- 22 例均用 ALL_TYPES：DBIndexedTableTest.java:154, 875/878, 901/904, 943/946, 995/998,
+  1093-1153, 1202/1205, 1212/1215, 1223。
+两例为什么不碰 0x35：
+- testEmptyLongKeyIterator：DBIndexedTableTest.java:174 建 0 条记录；没有索引行可读。
+- testRecordIteratorExtents：DBIndexedTableTest.java:1160 用 SINGLE_SHORT；索引键 0x31（Short,Long），可路由。
+
+======================================================================
+3. 0x35 现在走 Java 回退（静态可判）
+======================================================================
+开关与默认：
+- NativeIndexFieldIterator.java:57-58 `ENABLED_PROPERTY = "ghidra.db.nativeL2IndexRow.enabled"`
+- 同文件 :78-80 `isEnabled()` 默认值 = "true"（DA158 已翻默认开）
+
+门控（在碰内核之前）：
+- NativeIndexFieldIterator.java:113-119 `isRoutableKeyType(byte)`：
+    if (type == 0x35 || type == 0x37) return false;
+    return type < 0x70 || type > 0x76;
+- FieldIndexTable.java:428-430 `columnId() = indexTable.getName() + "#" + indexColumn`
+- FieldIndexTable.java:447-453 `refusesUnmappedKeyOrder()`：
+    if (isRoutableKeyType(...)) return false;
+    recordUnsupported(columnId(), "key_order_unmapped");
+    return true;
+- 四个原生入口均在入口处调用它并返回 null（整段回 Java）：
+    findPrimaryKeysNative            :152-158
+    nativePrimaryKeyIterator         :480-486
+    nativeSingleValueKeyIterator     :776-785
+    nativeIndexIterator              :888-894
+- 计数说明：NativeIndexFieldIterator.java:193-208 `recordUnsupported` 只累加计数；
+  `unsupportedBreakdown()` 输出 `REASON ...` / `COLUMN <表名>#<列> reason=...` 两族行。
+- 已有回归用例直接钉住这个语义：
+    NativeIndexRowRoutingTest.java:49-50 明确本类不依赖内核 DLL，门控发生在碰内核之前；
+    :127-157 `binaryIndexPointQueryStaysOnJava` 断言 unsupported +1、servedRows 不增、
+            pointQueries 不增、breakdown 含 `key_order_unmapped` 与 `<表>#0 reason=key_order_unmapped`；
+    :179-207 `allFourEntryPointsRefuseTheKeyOrder` 断言四个入口共 +4；
+    :297-299 断言 0x37 的 breakdown 含 `fix37routes#0 reason=key_order_unmapped`。
+
+关键含义：0x35 的“绿”不是内核读出来的。FieldIndexTable 在打开 kernel table 之前就返回 null，
+由 Java B-tree 作答；即使 .so 缺失、build-id 不匹配、原生 raw cursor 不可用，0x35 也会是这条回退。
+
+======================================================================
+4. 原生能力是否仍然缺：缺，且不止一处
+======================================================================
+4.1 key_shape 这一半已经满足（DA201 字面终态的前半）
+- fieldkey.rs:96-127 `key_shape`：
+    if key_type == STRING || key_type == BINARY -> Var{pk_len: None}
+    ...
+    if indexed == STRING || indexed == BINARY -> Var{pk_len: Some(primary_length)}
+- fieldkey.rs:305-316 单测 `key_shape_maps_every_supported_key_byte` 明确断言
+    `key_shape(0x35) == Ok(KeyShape::Var { pk_len: Some(8) })` // IndexField(Binary,Long)
+  （这是 Rust 单测源码；本沙箱无链接器，未执行，只作静态引用。）
+
+4.2 KeyOrder 没有 0x35（能力仍缺的核心）
+- table.rs:94-155 `KeyOrder::for_key_type`：
+    只列 0x00, 0x03, 0x30, 0x31, 0x32, 0x33, 0x34|0x84, 0x36, 0x80, 0x81, 0x82；
+    没有 0x35、没有 0x37、没有 0x70-0x76；
+    默认 `_ => Self::unsigned()`（:153）。
+- 因此即使 key_shape 接受 0x35，内核会按无符号字节序比较 `[len][binary][long pk]`，
+  尾部的 signed long 主键序与 Java 不一致；这也是 isRoutableKeyType 拒绝 0x35 的直接原因。
+
+4.3 Var-key 比较器本身也不是二进制语义
+- fieldkey.rs:266-292 `compare_var_keys` 对值部分调用 `compare_string_values`；
+- fieldkey.rs:233-260 `compare_string_values` 按 UTF-16 code unit 比较，且先尝试 UTF-8 解码，
+  解码失败才退回 bytewise。
+- Java 侧 BinaryField.compareTo（BinaryField.java:146-171）是逐字节 unsigned、再比长度。
+- 所以“Var-key family 支持二进制键”这一半并未实现：它复用的是 String 比较器；
+  对合法 UTF-8 的二进制负载，UTF-16 序与 bytewise 序会分叉。
+- NativeIndexFieldIterator.java:91-101 的 javadoc 也自述：
+  Binary index values compare by BinaryField.compareTo on Java, bytewise on the kernel；
+  0x35 没有 kernel key order，四个入口整体拒绝。
+
+4.4 结论
+- DA201 的解除条件只写了“24/24 绿”。按该字面条件，DA220 记录已满足。
+- 但 DBK-1 的终态“key_shape 返回 Var{pk_len:Some(8)} 且 Var-key family 支持二进制键”只完成了前半；
+  后半（KeyOrder 0x35 映射 + 二进制 bytewise 比较）仍然缺。
+- 因此：24/24 绿 = 门控回退换来的绿，不是 IndexField(Binary,…) 原生能力落地。
+
+======================================================================
+5. DA220 的 24/24 推导依据
+======================================================================
+- DA220：docs/programdb/decision-log-da153-slices.md:1535-1611
+  基线 d0665be6；CI native 全量 run 50551039309，head 861bbfcc；
+  `:DB:test` 641/0/0/30；失败集 `gone=46`、`new=0`；DB 30 skip 为既有跳过。
+- 46 条基线失败集恰好 = DBFixedKeyIndexedTableTest 22 + DBIndexedTableTest 22
+  + DBFixedKeySparseIndexedTableTest 1 + NativeCodeRowCodecTest 1（两份 failures 文件均 46 行）。
+- `gone=46` 表示这 46 个逐例失败全部消失；其中 22 个就是本报告的 22 例。
+- 另两例从未在失败集；类内无 @Ignore/Assume；skip 总数 30 未变，故不存在“失败改 skip”凑绿。
+- 所以：在 DA220 记录口径下，24/24 可逐例判绿（22 例 gone + 2 例从未红）。
+- 限制：本仓库是 shallow/single-commit 快照（env-probe.txt：commit_count=1, shallow=true），
+  无法用 git diff 证明 d0665be6..d9fa33dc 之间 DB/native 代码未变；本轮也无 JDK/Gradle 复跑。
+  因此这是“记录口径已绿”，不是“本轮实测已绿”。
+
+======================================================================
+6. 本沙箱不能跑 :DB:test 的事实
+======================================================================
+- java/javac/jshell/gradle/mvn 全部 NOT FOUND；JAVA_HOME 未设置；/usr/lib/jvm 不存在。
+- ./gradlew --version 直接报 `JAVA_HOME is not set and no 'java' command could be found`（exit 1）。
+- cc/gcc/clang/ld/make/cmake 全部 NOT FOUND；虽然有 rustc/cargo 与 rust-lld，
+  但系统缺 crt1.o/crti.o/libc.so，无法链接出可执行的 Rust 测试二进制。
+- 结论：按任务约定停在环境门槛；未编译 Java、未跑 :DB:test、未跑 cargo test，
+  不伪造任何 PASS/FAIL/SKIP 数字。

@@ -1,0 +1,309 @@
+# DBK-1 read-only verification workflow.
+#
+# Answers two questions with actual JUnit XML and kernel counters:
+#   1. Are all 24 db.DBIndexedTableTest cases green with the native index-row gate on?
+#   2. Is 0x35 (IndexField(Binary, Long)) served natively, or refused to Java?
+#
+# It also proves the run is not vacuous: a routable 0x33 point query must be
+# answered by the kernel in the same JVM. Without that positive control, a green
+# DBIndexedTableTest could simply mean the native DLL was missing and every read
+# fell back to Java.
+#
+# Place this file at .github/workflows/dbk1-verify.yml and run it via
+# workflow_dispatch. It does not modify tracked sources; the probe source and
+# init scripts live under build/dbk1/.
+
+name: dbk1-verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dbk1-24:
+    name: dbk1-24
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout the pinned baseline
+        uses: actions/checkout@v4
+        with:
+          ref: d9fa33dc8e28c991a66fe6742ee549070385d804
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the Rust native kernel
+        working-directory: native/ghidra-native
+        run: CARGO_TARGET_DIR=build/rust-target cargo build --release
+
+      # The native-mem init script resolves the module copy at this path and
+      # hashes it into build/resources/main/ghidra_native_build.properties.
+      - name: Stage native module copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/dbk1
+          mkdir -p Ghidra/Framework/DB/build/os/win_x86_64
+          ln -sf "$PWD/native/ghidra-native/build/rust-target/release/libghidra_native.so" \
+            Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll
+          sha256sum native/ghidra-native/build/rust-target/release/libghidra_native.so \
+            | tee build/native.sha256
+
+      - name: Fetch dependencies
+        run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      - name: Write the index-row switch init script
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > build/dbk1/index.init.gradle <<'EOF'
+          allprojects { p ->
+            p.tasks.withType(Test).configureEach { t ->
+              systemProperty 'ghidra.db.nativeL2IndexRow.enabled', 'true'
+              t.testLogging {
+                showStandardStreams = true
+                events 'passed', 'failed', 'skipped'
+              }
+            }
+          }
+          EOF
+
+      - name: Run DBIndexedTableTest with the native index-row gate on
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            -I docs/programdb/tools/native-mem.init.gradle \
+            -I build/dbk1/index.init.gradle \
+            :DB:test --tests 'db.DBIndexedTableTest' --console=plain \
+            | tee build/dbk1/DBIndexedTableTest.log
+
+      - name: Assert per-case 24/24 PASS and print the table
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          expected = [
+              'testEmptyLongKeyIterator',
+              'testFindRecordsSmallVLR',
+              'testFindRecordsBigVLR',
+              'testFindStoredRecordsSmallVLR',
+              'testFindStoredRecordsEmptyVLR',
+              'testFindStoredRecordsNullVLR',
+              'testFindStoredRecordsBigVLR',
+              'testRandomRecordIterator',
+              'testForwardRecordIterator',
+              'testBackwardRecordIterator',
+              'testStoredRandomRecordIterator',
+              'testStoredForwardRecordIterator',
+              'testStoredBackwardRecordIterator',
+              'testRandomUpdateRecordIterator',
+              'testForwardUpdateRecordIterator',
+              'testBackwardUpdateRecordIterator',
+              'testStoredUpdateRandomRecordIterator',
+              'testStoredUpdateForwardRecordIterator',
+              'testStoredUpdateBackwardRecordIterator',
+              'testRandomRecordIteratorUndoRedo',
+              'testRecordIteratorExtents',
+              'testRecordIteratorDelete',
+              'testIndexFieldIteratorDelete',
+              'testConsistencyAndIndexRebuild',
+          ]
+          path = 'Ghidra/Framework/DB/build/test-results/test/TEST-db.DBIndexedTableTest.xml'
+          root = ET.parse(path).getroot()
+          print('suite totals: tests=%s failures=%s errors=%s skipped=%s' % (
+              root.get('tests'), root.get('failures'), root.get('errors'), root.get('skipped')))
+          cases = {}
+          for tc in root.findall('testcase'):
+              if tc.find('failure') is not None:
+                  status = 'FAIL'
+              elif tc.find('error') is not None:
+                  status = 'ERROR'
+              elif tc.find('skipped') is not None:
+                  status = 'SKIP'
+              else:
+                  status = 'PASS'
+              cases[tc.get('name')] = status
+          print('idx\tstatus\ttest_method')
+          for i, name in enumerate(expected, 1):
+              print('%d\t%s\t%s' % (i, cases.get(name, 'MISSING'), name))
+          missing = [n for n in expected if n not in cases]
+          extra = [n for n in cases if n not in expected]
+          bad = {n: s for n, s in cases.items() if s != 'PASS'}
+          if len(cases) != 24 or missing or extra or bad:
+              sys.exit('expected 24/24 PASS, got cases=%d missing=%r extra=%r bad=%r'
+                  % (len(cases), missing, extra, bad))
+          if (root.get('tests'), root.get('failures'), root.get('errors'), root.get('skipped')) != (
+                  '24', '0', '0', '0'):
+              sys.exit('suite totals are not 24/0/0/0')
+          PY
+
+      - name: Write the 0x35 counter/breakdown probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/dbk1/probe-src/db
+          cat > build/dbk1/probe-src/db/Dbk1BreakdownProbeTest.java <<'EOF'
+          package db;
+
+          import static org.junit.Assert.*;
+
+          import java.io.IOException;
+
+          import org.junit.Test;
+
+          public class Dbk1BreakdownProbeTest {
+
+              @Test
+              public void zero35IsRefusedByKeyOrderGateNotByKernelFailure() throws IOException {
+                  String saved = System.getProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+                  System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, "true");
+                  DBHandle dbh = new DBHandle(256, 4 * 1024 * 1024);
+                  try {
+                      Table longTable;
+                      Table binTable;
+                      long tx = dbh.startTransaction();
+                      try {
+                          longTable = DBTestUtils.createLongKeyTable(dbh, "dbk1long",
+                              DBTestUtils.SINGLE_LONG, true, false);
+                          DBRecord lr = longTable.getSchema().createRecord(1000L);
+                          lr.setField(0, new LongField(7L));
+                          longTable.putRecord(lr);
+
+                          binTable = DBTestUtils.createLongKeyTable(dbh, "dbk1bin",
+                              DBTestUtils.SINGLE_BINARY, true, false);
+                          DBRecord br = binTable.getSchema().createRecord(1000L);
+                          br.setField(0, new BinaryField(new byte[] { 0x01, 0x02 }));
+                          binTable.putRecord(br);
+                      }
+                      finally {
+                          dbh.endTransaction(tx, true);
+                      }
+
+                      long pq0 = NativeIndexFieldIterator.pointQueries();
+                      Field[] lkeys = longTable.findRecords(new LongField(7L), 0);
+                      long positivePointQueries =
+                          NativeIndexFieldIterator.pointQueries() - pq0;
+                      assertEquals(1, lkeys.length);
+                      assertEquals(new LongField(1000L), lkeys[0]);
+
+                      long u0 = NativeIndexFieldIterator.unsupportedIterators();
+                      long s0 = NativeIndexFieldIterator.servedRows();
+                      long p0 = NativeIndexFieldIterator.pointQueries();
+                      long f0 = NativeIndexFieldIterator.fallbackWarnings();
+
+                      Field[] bkeys =
+                          binTable.findRecords(new BinaryField(new byte[] { 0x01, 0x02 }), 0);
+
+                      long unsupported = NativeIndexFieldIterator.unsupportedIterators() - u0;
+                      long served = NativeIndexFieldIterator.servedRows() - s0;
+                      long pointQueries = NativeIndexFieldIterator.pointQueries() - p0;
+                      long fallbacks = NativeIndexFieldIterator.fallbackWarnings() - f0;
+
+                      assertEquals(1, bkeys.length);
+                      assertEquals(new LongField(1000L), bkeys[0]);
+
+                      System.out.println("DBK1_IS_ROUTABLE_0x35="
+                          + NativeIndexFieldIterator.isRoutableKeyType((byte) 0x35));
+                      System.out.println("DBK1_POSITIVE_CONTROL_POINT_QUERIES_DELTA="
+                          + positivePointQueries);
+                      System.out.println("DBK1_UNSUPPORTED_DELTA=" + unsupported);
+                      System.out.println("DBK1_SERVED_ROWS_DELTA=" + served);
+                      System.out.println("DBK1_POINT_QUERIES_DELTA=" + pointQueries);
+                      System.out.println("DBK1_FALLBACK_WARNINGS_DELTA=" + fallbacks);
+                      System.out.println("DBK1_BREAKDOWN_BEGIN");
+                      System.out.print(NativeIndexFieldIterator.unsupportedBreakdown());
+                      System.out.println("DBK1_BREAKDOWN_END");
+
+                      assertFalse("0x35 must not be routable",
+                          NativeIndexFieldIterator.isRoutableKeyType((byte) 0x35));
+                      assertTrue("positive control failed: a routable 0x33 point query did not "
+                          + "reach the kernel; the 24/24 green would be vacuous",
+                          positivePointQueries >= 1);
+                      assertEquals("0x35 point query must be refused exactly once",
+                          1, unsupported);
+                      assertEquals("0x35 must not serve native rows", 0, served);
+                      assertEquals("0x35 must not answer a native point query", 0, pointQueries);
+                      assertEquals("0x35 must be refused by the key-order gate, "
+                          + "not by a kernel failure", 0, fallbacks);
+                      String breakdown = NativeIndexFieldIterator.unsupportedBreakdown();
+                      assertTrue("breakdown must attribute the refusal to key order: " + breakdown,
+                          breakdown.contains("key_order_unmapped"));
+                      assertTrue("breakdown must name dbk1bin#0: " + breakdown,
+                          breakdown.contains("dbk1bin#0 reason=key_order_unmapped"));
+                  }
+                  finally {
+                      dbh.close();
+                      if (saved == null) {
+                          System.clearProperty(NativeIndexFieldIterator.ENABLED_PROPERTY);
+                      }
+                      else {
+                          System.setProperty(NativeIndexFieldIterator.ENABLED_PROPERTY, saved);
+                      }
+                  }
+              }
+          }
+          EOF
+          cat > build/dbk1/probe.init.gradle <<'EOF'
+          gradle.projectsEvaluated {
+            def db = gradle.rootProject.findProject(':DB')
+            db.sourceSets.test.java.srcDir(new File(db.rootDir, 'build/dbk1/probe-src'))
+          }
+          allprojects { p ->
+            p.tasks.withType(Test).configureEach { t ->
+              systemProperty 'ghidra.db.nativeL2IndexRow.enabled', 'true'
+              t.testLogging {
+                showStandardStreams = true
+                events 'passed', 'failed', 'skipped'
+              }
+            }
+          }
+          EOF
+
+      - name: Run the 0x35 counter/breakdown probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            -I docs/programdb/tools/native-mem.init.gradle \
+            -I build/dbk1/probe.init.gradle \
+            :DB:test --tests 'db.Dbk1BreakdownProbeTest' --console=plain \
+            | tee build/dbk1/Dbk1BreakdownProbeTest.log
+
+      - name: Assert the fallback attribution lines
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=build/dbk1/Dbk1BreakdownProbeTest.log
+          grep -F 'DBK1_IS_ROUTABLE_0x35=false' "$log"
+          grep -E 'DBK1_POSITIVE_CONTROL_POINT_QUERIES_DELTA=[1-9][0-9]*[[:space:]]*$' "$log"
+          grep -E 'DBK1_UNSUPPORTED_DELTA=1[[:space:]]*$' "$log"
+          grep -E 'DBK1_SERVED_ROWS_DELTA=0[[:space:]]*$' "$log"
+          grep -E 'DBK1_POINT_QUERIES_DELTA=0[[:space:]]*$' "$log"
+          grep -E 'DBK1_FALLBACK_WARNINGS_DELTA=0[[:space:]]*$' "$log"
+          grep -F 'REASON key_order_unmapped count=' "$log"
+          grep -F 'dbk1bin#0 reason=key_order_unmapped count=' "$log"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbk1-verify
+          path: |
+            build/dbk1/*.log
+            build/native.sha256
+            Ghidra/Framework/DB/build/test-results/test/TEST-db.DBIndexedTableTest.xml
+            Ghidra/Framework/DB/build/test-results/test/TEST-db.Dbk1BreakdownProbeTest.xml
+            Ghidra/Framework/DB/build/resources/main/ghidra_native_build.properties

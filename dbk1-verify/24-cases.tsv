@@ -1,0 +1,25 @@
+idx	test_method	src_line	schema	DA201_2026-12-17	DA220_2026-12-20_derived	local_run_2026-12-20	basis
+1	testEmptyLongKeyIterator	173	ALL_TYPES	PASS	PASS	NOT_RUN(no JDK/Gradle)	不在 22 例失败集；:174 建 0 条记录，无索引行可读
+2	testFindRecordsSmallVLR	211	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+3	testFindRecordsBigVLR	216	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+4	testFindStoredRecordsSmallVLR	221	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+5	testFindStoredRecordsEmptyVLR	226	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+6	testFindStoredRecordsNullVLR	231	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+7	testFindStoredRecordsBigVLR	236	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+8	testRandomRecordIterator	1092	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+9	testForwardRecordIterator	1097	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+10	testBackwardRecordIterator	1102	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+11	testStoredRandomRecordIterator	1107	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+12	testStoredForwardRecordIterator	1112	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+13	testStoredBackwardRecordIterator	1117	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+14	testRandomUpdateRecordIterator	1122	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+15	testForwardUpdateRecordIterator	1127	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+16	testBackwardUpdateRecordIterator	1132	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+17	testStoredUpdateRandomRecordIterator	1137	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+18	testStoredUpdateForwardRecordIterator	1142	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+19	testStoredUpdateBackwardRecordIterator	1147	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+20	testRandomRecordIteratorUndoRedo	1152	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+21	testRecordIteratorExtents	1157	SINGLE_SHORT	PASS	PASS	NOT_RUN(no JDK/Gradle)	不在 22 例失败集；:1160 用 SINGLE_SHORT，索引键 0x31 可路由
+22	testRecordIteratorDelete	1201	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+23	testIndexFieldIteratorDelete	1211	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
+24	testConsistencyAndIndexRebuild	1221	ALL_TYPES	FAIL	PASS	NOT_RUN(no JDK/Gradle)	在 DA201/D8 与 M5 两份 22 例失败集中同名；DA220 记 gone=46/new=0，逐例消失
