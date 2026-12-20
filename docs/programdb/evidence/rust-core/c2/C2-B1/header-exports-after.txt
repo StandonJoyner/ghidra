@@ -1,0 +1,3 @@
+# C2 B1 header/export consistency after (expect declarations == exports)
+declarations=315 exports=315
+RESULT PASS: every export is declared and every declaration is exported

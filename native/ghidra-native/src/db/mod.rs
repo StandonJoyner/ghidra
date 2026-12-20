@@ -51,6 +51,7 @@ pub mod intint;
 pub mod mem;
 pub mod mem_addr_index;
 pub mod mem_mapped;
+pub mod mem_search;
 pub mod mem_struct;
 pub mod native_reader;
 pub mod recovery;

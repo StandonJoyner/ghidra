@@ -1,0 +1,3 @@
+# C2 B1 header/export consistency baseline at 87ba47e7
+declarations=311 exports=311
+RESULT PASS: every export is declared and every declaration is exported

@@ -171,6 +171,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use super::address_map;
@@ -181,6 +182,7 @@ use super::events::{
 use super::ffi_bmgr::{ffi_body, with_bm};
 use super::mem::{BlockImage, Span, SubBlock, SubKind};
 use super::mem_mapped::{validate_record, GnMemMappedSub};
+use super::mem_search::{SearchCursor, SearchRange, SearchSpec, StepStatus};
 use super::table::{self, Bounds, Direction};
 // `ffi_body!` expands to `catch_unwind` / `AssertUnwindSafe` / `set_err` /
 // `GN_E_INTERNAL` at the *call* site, so this module names them itself.
@@ -5254,5 +5256,644 @@ pub extern "C" fn gn_mem_has_file_bytes_chains(bm: u64, block_id: i32) -> i32 {
         } else {
             0
         }
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * K06 byte search (C2 B1, DA199): `gn_mem_search_open/step/close`
+ * ------------------------------------------------------------------ *
+ *
+ * `MemoryMapDBBase.findBytes` walks an `AddressSet` and asks `match` about
+ * every candidate address. Both halves move here: [`super::mem_search`] holds
+ * the candidate walk and the `match` rule, and these three entry points carry
+ * the pattern in, hand one budgeted slice of the walk back per call, and take
+ * the cursor down again.
+ *
+ * The candidate set stays Java's: the two `findBytes` overloads read
+ * `loadedAndInitialized` and `allInitialized`, whose construction includes the
+ * mapped-block intersection and the `isLoaded` bit
+ * (`MemoryMapDBBase$MemoryAddressSetViews.addBlockAddresses`, `:3092-3121`).
+ * Re-deriving that in the kernel would be a second copy of product semantics
+ * owned by K09/LS-2, and an `AddressSet` may span overlay spaces, which one
+ * `space_id` cannot express. So the shell passes the set as its ordered ranges
+ * — `AddressSetView.getAddressRanges(start, forward)`, already clipped to the
+ * caller's `start`/`end` — and the kernel only walks them.
+ *
+ * # Lifecycle
+ *
+ * A cursor is created by `open`, lives process-wide in [`SEARCH_CURSORS`] under
+ * a monotonically allocated id (never reused, like the buffer-manager slots),
+ * and is removed by `close`. It records the handle and the opening thread: a
+ * `step`/`close` from another thread or with another handle is `-2`, because
+ * DA200 fixes the threading model at "synchronous, caller's Java thread, no
+ * Rust worker" — a cursor that moved threads would have no lock to carry.
+ *
+ * `close` is idempotent (a second call is `0`) and tolerates a dead manager: a
+ * cursor outliving its manager is unreachable garbage, exactly like the
+ * [`MemStore`] entries above, so there is nothing to report.
+ *
+ * # Statuses vs error codes
+ *
+ * Exhaustion is a *result*, not an error: `step` returns `0` and puts
+ * `FOUND`/`EXHAUSTED`/`BUDGET` in `out->status`. The mem namespace stays
+ * `{0, -1, -2}`; a read that cannot produce the window (hole, uninitialized
+ * span, unregistered mapped span, missing image) is deliberately **not** an
+ * error but a non-match, because Java's `match` swallows every exception and
+ * returns `0` (`:1981-1983`).
+ */
+
+/// Upper bound on the candidate ranges one search may carry (1 Mi ranges, far
+/// above any `AddressSet`); checked before the array is read.
+const MAX_SEARCH_RANGES: usize = 1 << 20;
+
+/// Upper bound on the pattern length (1 MiB), checked before the arrays are
+/// read so a corrupt length cannot walk past the caller's buffer.
+const MAX_SEARCH_PATTERN: usize = 1 << 20;
+
+/// One candidate range as it crosses the ABI: `[lo, hi]` inclusive space
+/// offsets, 24 bytes, 8-byte aligned. The list order is the scan order.
+///
+/// `space_id` is Java's `AddressSpace.getSpaceID()`; `reserved` must be zero so
+/// a future per-range flag has a place to go without a layout change.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnMemSearchRange {
+    pub space_id: u32,
+    pub reserved: i32,
+    pub lo: i64,
+    pub hi: i64,
+}
+
+/// `sizeof(gn_mem_search_range)`.
+pub const GN_MEM_SEARCH_RANGE_SIZE: usize = 24;
+
+/// One `step` outcome, 24 bytes, 8-byte aligned.
+///
+/// `skipped` counts the addresses the skip rule passed over without testing
+/// them, so the shell can report the same progress the Java scan did
+/// (`monitor.incrementProgress(skipped + 1)` per examined address).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnMemSearchStepRes {
+    /// `sizeof(gn_mem_search_step_res)`; the kernel checks `>= 24`.
+    pub size: u32,
+    /// One of `GN_MEM_SEARCH_*`.
+    pub status: u32,
+    /// Space of the found address (`FOUND` only).
+    pub space_id: u32,
+    /// Candidate addresses the skip rule passed over in this step.
+    pub skipped: u32,
+    /// Space offset of the found address (`FOUND` only).
+    pub offset: i64,
+}
+
+/// `sizeof(gn_mem_search_step_res)`.
+pub const GN_MEM_SEARCH_STEP_SIZE: usize = 24;
+
+/// The scan stopped at a match; `space_id`/`offset` name it.
+pub const GN_MEM_SEARCH_FOUND: u32 = 0;
+/// The candidate set is exhausted; there is no match.
+pub const GN_MEM_SEARCH_EXHAUSTED: u32 = 1;
+/// The budget ran out before a match; `step` again to continue.
+pub const GN_MEM_SEARCH_BUDGET: u32 = 2;
+/// `flags` bit0: scan forward. Clear means backward, like Java's `forward`.
+pub const GN_MEM_SEARCH_FORWARD: u32 = 1;
+
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<GnMemSearchRange>() == GN_MEM_SEARCH_RANGE_SIZE);
+    assert!(align_of::<GnMemSearchRange>() == 8);
+    assert!(offset_of!(GnMemSearchRange, space_id) == 0);
+    assert!(offset_of!(GnMemSearchRange, reserved) == 4);
+    assert!(offset_of!(GnMemSearchRange, lo) == 8);
+    assert!(offset_of!(GnMemSearchRange, hi) == 16);
+    assert!(size_of::<GnMemSearchStepRes>() == GN_MEM_SEARCH_STEP_SIZE);
+    assert!(align_of::<GnMemSearchStepRes>() == 8);
+    assert!(offset_of!(GnMemSearchStepRes, size) == 0);
+    assert!(offset_of!(GnMemSearchStepRes, status) == 4);
+    assert!(offset_of!(GnMemSearchStepRes, space_id) == 8);
+    assert!(offset_of!(GnMemSearchStepRes, skipped) == 12);
+    assert!(offset_of!(GnMemSearchStepRes, offset) == 16);
+};
+
+/// One open cursor plus the facts that scope it (handle and thread).
+struct SearchEntry {
+    bm: u64,
+    thread: std::thread::ThreadId,
+    cursor: SearchCursor,
+}
+
+/// The open cursors, process-wide. Keys are never reused: the id counter is
+/// monotonic and starts at 1, so `0` is never a valid cursor.
+static SEARCH_CURSORS: LazyLock<Mutex<HashMap<u64, SearchEntry>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Hands out cursor ids; `0` stays invalid.
+static NEXT_SEARCH_CURSOR: AtomicU64 = AtomicU64::new(1);
+
+/// Take the cursor registry, recovering from a poisoned mutex (a panic in one
+/// search must not brick every other cursor).
+fn search_cursors() -> MutexGuard<'static, HashMap<u64, SearchEntry>> {
+    SEARCH_CURSORS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+}
+
+/// A cursor taken out of the registry for the duration of one call, put back by
+/// `Drop` — so a `-2` return or an unwinding panic cannot lose it.
+struct TakenSearch {
+    id: u64,
+    entry: Option<SearchEntry>,
+}
+
+impl Drop for TakenSearch {
+    fn drop(&mut self) {
+        if let Some(entry) = self.entry.take() {
+            search_cursors().insert(self.id, entry);
+        }
+    }
+}
+
+/// Remove `id` from the registry after checking it belongs to `bm` and to the
+/// calling thread.
+fn take_search_cursor(id: u64, bm: u64) -> Result<TakenSearch, i32> {
+    let entry = match search_cursors().remove(&id) {
+        Some(entry) => entry,
+        None => return Err(illegal_arg(&format!("unknown search cursor {}", id))),
+    };
+    if entry.bm != bm {
+        let code = illegal_arg(&format!(
+            "search cursor {} belongs to buffer manager {:#x}, not {:#x}",
+            id, entry.bm, bm
+        ));
+        search_cursors().insert(id, entry);
+        return Err(code);
+    }
+    if entry.thread != std::thread::current().id() {
+        let code = illegal_arg(&format!(
+            "search cursor {} was opened on another thread",
+            id
+        ));
+        search_cursors().insert(id, entry);
+        return Err(code);
+    }
+    Ok(TakenSearch {
+        id,
+        entry: Some(entry),
+    })
+}
+
+/// Fill `out` with the window at `(space_id, offset)`, or answer `false` when
+/// any byte of it cannot be produced.
+///
+/// This is the cross-read loop's block walk without its status vocabulary: a
+/// search only ever asks "did I get the whole window", and every way of not
+/// getting it — a missing block, an uninitialized head, an unregistered mapped
+/// span, a block with no image, a chain that died — is the same non-match
+/// (`match`'s `catch (Exception e) { return 0; }`).
+fn read_search_window(bm: u64, space_id: u32, offset: i64, out: &mut [u8]) -> bool {
+    let mut count = 0usize;
+    while count < out.len() {
+        let at = offset.wrapping_add(count as i64);
+        let Some(hit) = crate::db::mem_addr_index::find_block_for_read(bm, space_id, at) else {
+            return false;
+        };
+        match image_first_kind(bm, hit.block_id) {
+            Ok(SubKind::Uninitialized) | Err(_) => return false,
+            Ok(_) => {}
+        }
+        // Safety: `count < out.len()`, so `count` bytes of `out` are already
+        // written and the rest is live and writable.
+        let dst = unsafe { out.as_mut_ptr().add(count) };
+        let remaining = (out.len() - count) as i64;
+        match read_block_into(bm, hit.block_id, hit.block_offset, dst, remaining) {
+            // A window that stops on an `Uninitialized` span is a short read for
+            // Java, so the whole window counts as unreadable.
+            Ok((read, false)) if read > 0 => count += read as usize,
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Body of [`gn_mem_search_open`], inside the panic guard.
+fn search_open_checked(
+    bm: u64,
+    ranges: *const GnMemSearchRange,
+    range_count: u32,
+    pattern: *const u8,
+    mask: *const u8,
+    len: u32,
+    flags: u32,
+    out_cursor: *mut u64,
+) -> i32 {
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    if out_cursor.is_null() || out_cursor as usize % std::mem::align_of::<u64>() != 0 {
+        return illegal_arg("null or misaligned search cursor");
+    }
+    if flags & !GN_MEM_SEARCH_FORWARD != 0 {
+        return illegal_arg(&format!("search flags {:#x} carry an unknown bit", flags));
+    }
+    let len = len as usize;
+    if len > MAX_SEARCH_PATTERN {
+        return illegal_arg(&format!(
+            "search pattern length {} exceeds the limit of {}",
+            len, MAX_SEARCH_PATTERN
+        ));
+    }
+    if len > 0 && pattern.is_null() {
+        return illegal_arg("null search pattern");
+    }
+    let count = range_count as usize;
+    if count > MAX_SEARCH_RANGES {
+        return illegal_arg(&format!(
+            "search range count {} exceeds the limit of {}",
+            count, MAX_SEARCH_RANGES
+        ));
+    }
+    if count > 0 && ranges.is_null() {
+        return illegal_arg("null search range array");
+    }
+    if count > 0 && ranges as usize % std::mem::align_of::<GnMemSearchRange>() != 0 {
+        return illegal_arg("misaligned search range array");
+    }
+    let mut decoded = Vec::with_capacity(count);
+    if count > 0 {
+        // Safety: non-NULL, aligned and bounded above, so the caller's contract
+        // is `count` initialised descriptors.
+        let raw = unsafe { slice::from_raw_parts(ranges, count) };
+        for (index, range) in raw.iter().enumerate() {
+            if range.reserved != 0 {
+                return illegal_arg(&format!(
+                    "search range {} has a nonzero reserved field",
+                    index
+                ));
+            }
+            let lo = range.lo as u64;
+            let hi = range.hi as u64;
+            if lo > hi {
+                return illegal_arg(&format!(
+                    "search range {} is inverted: lo {} > hi {}",
+                    index, range.lo, range.hi
+                ));
+            }
+            decoded.push(SearchRange {
+                space_id: range.space_id,
+                lo,
+                hi,
+            });
+        }
+    }
+    let pattern_bytes = if len > 0 {
+        // Safety: checked non-NULL with a bounded length above.
+        unsafe { slice::from_raw_parts(pattern, len) }.to_vec()
+    } else {
+        Vec::new()
+    };
+    let mask_bytes = if len > 0 && !mask.is_null() {
+        // Safety: same contract as the pattern array.
+        Some(unsafe { slice::from_raw_parts(mask, len) }.to_vec())
+    } else {
+        None
+    };
+    let cursor_id = NEXT_SEARCH_CURSOR.fetch_add(1, AtomicOrdering::Relaxed);
+    let entry = SearchEntry {
+        bm,
+        thread: std::thread::current().id(),
+        cursor: SearchCursor::new(SearchSpec {
+            ranges: decoded,
+            pattern: pattern_bytes,
+            mask: mask_bytes,
+            forward: flags & GN_MEM_SEARCH_FORWARD != 0,
+        }),
+    };
+    search_cursors().insert(cursor_id, entry);
+    // Safety: non-NULL and 8-byte aligned (checked above).
+    unsafe { *out_cursor = cursor_id };
+    GN_OK
+}
+
+/// Body of [`gn_mem_search_step`], inside the panic guard.
+fn search_step_checked(bm: u64, cursor: u64, budget: u32, out: *mut GnMemSearchStepRes) -> i32 {
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    if out.is_null() || out as usize % std::mem::align_of::<GnMemSearchStepRes>() != 0 {
+        return illegal_arg("null or misaligned search step result");
+    }
+    if budget == 0 {
+        return illegal_arg("search step budget must be positive");
+    }
+    let mut taken = match take_search_cursor(cursor, bm) {
+        Ok(taken) => taken,
+        Err(code) => return code,
+    };
+    let entry = taken
+        .entry
+        .as_mut()
+        .expect("take_search_cursor always returns a cursor");
+    let outcome = entry.cursor.step(budget, |space_id, offset, window| {
+        // The cursor works in the `u64` bit pattern of the Java offset; the
+        // block walk speaks `i64` like the rest of the mem ABI.
+        read_search_window(bm, space_id, offset as i64, window)
+    });
+    let status = match outcome.status {
+        StepStatus::Found => GN_MEM_SEARCH_FOUND,
+        StepStatus::Exhausted => GN_MEM_SEARCH_EXHAUSTED,
+        StepStatus::Budget => GN_MEM_SEARCH_BUDGET,
+    };
+    let (space_id, offset) = outcome.found.unwrap_or((0, 0));
+    let result = GnMemSearchStepRes {
+        size: GN_MEM_SEARCH_STEP_SIZE as u32,
+        status,
+        space_id,
+        skipped: outcome.skipped,
+        offset: offset as i64,
+    };
+    // Safety: non-NULL and aligned (checked above).
+    unsafe { std::ptr::write_unaligned(out, result) };
+    GN_OK
+}
+
+/// Open one byte-search cursor (K06, DA199).
+///
+/// `ranges` is the candidate set in scan order — ascending for a forward search,
+/// descending for a backward one — as the shell reads it from
+/// `AddressSetView.getAddressRanges(start, forward)` clipped to the caller's
+/// `start`/`end`. The kernel never derives or reorders the set: it carries the
+/// mapped-intersection and `isLoaded` semantics of
+/// `MemoryMapDBBase$MemoryAddressSetViews` and can span overlay spaces.
+///
+/// `flag == 0` scans backward, bit0 scans forward, matching Java's `forward`.
+/// `mask == NULL` means "no mask" (Java `masks == null`). A zero-length pattern
+/// is legal and matches at the first candidate, which is what Java's
+/// `Arrays.equals` on an empty array does.
+///
+/// Returns `0` and writes the cursor id, `-1` for an invalid handle, `-2` for a
+/// NULL/misaligned pointer, an unknown flag bit, an oversized pattern or range
+/// count, a null pattern with `len > 0`, a nonzero `reserved`, or an inverted
+/// range.
+#[no_mangle]
+pub extern "C" fn gn_mem_search_open(
+    bm: u64,
+    ranges: *const GnMemSearchRange,
+    range_count: u32,
+    pattern: *const u8,
+    mask: *const u8,
+    len: u32,
+    flags: u32,
+    out_cursor: *mut u64,
+) -> i32 {
+    ffi_body!({
+        search_open_checked(
+            bm,
+            ranges,
+            range_count,
+            pattern,
+            mask,
+            len,
+            flags,
+            out_cursor,
+        )
+    })
+}
+
+/// Walk up to `budget` candidate addresses of one search cursor.
+///
+/// `out->status` is `FOUND` (`space_id`/`offset` name the match, and the cursor
+/// has moved past it), `EXHAUSTED` (no match left) or `BUDGET` (call again).
+/// `out->skipped` counts the addresses the skip rule passed over, so the shell
+/// can feed `TaskMonitor` the same increments the Java scan produced.
+///
+/// A window that cannot be read is a non-match, not an error: Java's `match`
+/// catches every exception and returns `0`, so a hole, an uninitialized span or
+/// a missing image all mean "advance one address and keep looking".
+#[no_mangle]
+pub extern "C" fn gn_mem_search_step(
+    bm: u64,
+    cursor: u64,
+    budget: u32,
+    out: *mut GnMemSearchStepRes,
+) -> i32 {
+    ffi_body!({ search_step_checked(bm, cursor, budget, out) })
+}
+
+/// Close one search cursor. Idempotent, and tolerant of a manager that is
+/// already gone (the cursor is then unreachable garbage, like a dead
+/// [`MemStore`] entry).
+///
+/// `-2` when the id belongs to another manager or was opened on another thread.
+#[no_mangle]
+pub extern "C" fn gn_mem_search_close(bm: u64, cursor: u64) -> i32 {
+    ffi_body!({
+        let entry = search_cursors().remove(&cursor);
+        match entry {
+            None => GN_OK,
+            Some(entry) => {
+                if entry.bm != bm {
+                    let code = illegal_arg(&format!(
+                        "search cursor {} belongs to buffer manager {:#x}, not {:#x}",
+                        cursor, entry.bm, bm
+                    ));
+                    search_cursors().insert(cursor, entry);
+                    return code;
+                }
+                if entry.thread != std::thread::current().id() {
+                    let code = illegal_arg(&format!(
+                        "search cursor {} was opened on another thread",
+                        cursor
+                    ));
+                    search_cursors().insert(cursor, entry);
+                    return code;
+                }
+                GN_OK
+            }
+        }
+    })
+}
+
+/// Run the cross-block read loop into `out` with no `out_len` argument: the
+/// caller has already validated the pointers.
+fn read_cross_into(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    out: *mut u8,
+    len: u32,
+) -> (i32, GnCrossReadResult) {
+    let mut result = GnCrossReadResult {
+        count: 0,
+        status: READ_OK,
+        reserved: [0; 2],
+        end_addr: start_offset,
+    };
+    let rc = cross_read_checked(bm, space_id, start_offset, out, len, &mut result);
+    (rc, result)
+}
+
+/* ------------------------------------------------------------------ *
+ * K07 multi-byte read (C2 B1, DA199): `gn_mem_get_multibyte`
+ * ------------------------------------------------------------------ */
+
+/// One multi-byte read's outcome, 24 bytes, 8-byte aligned.
+///
+/// `status` is the `GN_CROSS_READ_*` vocabulary of [`gn_mem_get_bytes_at`], so
+/// the shell can rebuild the same four `MemoryAccessException` texts it always
+/// produced; `count` is in **elements**, already rounded down (a short read is
+/// not zero-padded).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnMemMultibyteRes {
+    /// `sizeof(gn_mem_multibyte_res)`; the kernel checks `>= 24`.
+    pub size: u32,
+    /// `GN_CROSS_READ_*`.
+    pub status: u32,
+    /// Elements decoded into `out`.
+    pub count: i64,
+    /// Address the read loop stopped at (diagnostic only).
+    pub end_addr: i64,
+}
+
+/// `sizeof(gn_mem_multibyte_res)`.
+pub const GN_MEM_MULTIBYTE_RES_SIZE: usize = 24;
+
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<GnMemMultibyteRes>() == GN_MEM_MULTIBYTE_RES_SIZE);
+    assert!(align_of::<GnMemMultibyteRes>() == 8);
+    assert!(offset_of!(GnMemMultibyteRes, size) == 0);
+    assert!(offset_of!(GnMemMultibyteRes, status) == 4);
+    assert!(offset_of!(GnMemMultibyteRes, count) == 8);
+    assert!(offset_of!(GnMemMultibyteRes, end_addr) == 16);
+};
+
+/// Upper bound on one multi-byte request's byte count: the cross-read loop takes
+/// a `u32` length, so the product must fit it.
+const MAX_MULTIBYTE_BYTES: i64 = u32::MAX as i64;
+
+/// Body of [`gn_mem_get_multibyte`], inside the panic guard.
+fn multibyte_checked(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    width: u32,
+    big_endian: u32,
+    count: u32,
+    out: *mut u8,
+    out_cap: i64,
+    res: *mut GnMemMultibyteRes,
+) -> i32 {
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    if res.is_null() || res as usize % std::mem::align_of::<GnMemMultibyteRes>() != 0 {
+        return illegal_arg("null or misaligned multibyte result");
+    }
+    if !matches!(width, 2 | 4 | 8) {
+        return illegal_arg(&format!("multibyte width {} is not 2, 4 or 8", width));
+    }
+    if big_endian > 1 {
+        return illegal_arg(&format!(
+            "multibyte endianness flag {} is not 0 or 1",
+            big_endian
+        ));
+    }
+    let bytes = (width as i64) * (count as i64);
+    if bytes > MAX_MULTIBYTE_BYTES {
+        return illegal_arg(&format!(
+            "multibyte request of {} x {} bytes does not fit the read loop",
+            width, count
+        ));
+    }
+    if out_cap < bytes {
+        return illegal_arg(&format!(
+            "multibyte destination capacity {} is smaller than the {} bytes requested",
+            out_cap, bytes
+        ));
+    }
+    if bytes > 0 {
+        if out.is_null() {
+            return illegal_arg("null multibyte destination buffer");
+        }
+        if out as usize % OUT_ALIGN != 0 {
+            return illegal_arg(&format!(
+                "multibyte destination buffer {:#x} is not {}-byte aligned",
+                out as usize, OUT_ALIGN
+            ));
+        }
+    }
+    // The read is the cross-block loop itself, so the short-read and status
+    // vocabularies cannot drift from `gn_mem_get_bytes_at`.
+    let (rc, read) = read_cross_into(bm, space_id, start_offset, out, bytes as u32);
+    if rc != GN_OK {
+        return rc;
+    }
+    let elements = read.count / width as i64;
+    if elements > 0 {
+        // Safety: `read.count <= bytes` and the caller's buffer is `out_cap >=
+        // bytes` long, so the first `elements * width` bytes are writable.
+        let written = unsafe { slice::from_raw_parts_mut(out, (elements * width as i64) as usize) };
+        super::mem_search::decode_in_place(
+            written,
+            width as usize,
+            big_endian == 1,
+            elements as usize,
+        );
+    }
+    let result = GnMemMultibyteRes {
+        size: GN_MEM_MULTIBYTE_RES_SIZE as u32,
+        status: read.status as u32,
+        count: elements,
+        end_addr: read.end_addr,
+    };
+    // Safety: non-NULL and aligned (checked above).
+    unsafe { std::ptr::write_unaligned(res, result) };
+    GN_OK
+}
+
+/// Read `count` multi-byte elements of `width` bytes from `(space_id,
+/// start_offset)` and write them to `out` in **host** byte order (K07, DA199).
+///
+/// The Java callers are `getShorts`/`getInts`/`getLongs`, which read a window
+/// through the cross-block loop and then assemble the values. Both halves move
+/// here: the window is produced by the same loop `gn_mem_get_bytes_at` uses (so
+/// a hole, an uninitialized span and an unregistered mapped span stop exactly
+/// where they always did), and the endianness assembly happens in the kernel.
+///
+/// `width` is 2, 4 or 8; `big_endian` is the caller's endianness flag (Java's
+/// `isBigEndian`); `count` is in elements and `width * count` must fit a `u32`.
+/// `out` holds `out_cap` bytes (>= `width * count`, 8-byte aligned) and receives
+/// `count` elements; `res->count` is how many were actually decoded — a short
+/// read rounds down, exactly like Java's `n / width`, and is never zero-padded.
+///
+/// Returns `0` for every loop outcome (including a short read), `-1` for an
+/// invalid handle, `-2` for a bad width/endianness/capacity/pointer, `-101` for a
+/// panic.
+#[no_mangle]
+pub extern "C" fn gn_mem_get_multibyte(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    width: u32,
+    big_endian: u32,
+    count: u32,
+    out: *mut u8,
+    out_cap: i64,
+    res: *mut GnMemMultibyteRes,
+) -> i32 {
+    ffi_body!({
+        multibyte_checked(
+            bm,
+            space_id,
+            start_offset,
+            width,
+            big_endian,
+            count,
+            out,
+            out_cap,
+            res,
+        )
     })
 }
