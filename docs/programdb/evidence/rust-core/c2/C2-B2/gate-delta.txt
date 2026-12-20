@@ -1,0 +1,52 @@
+C2-B2 gate delta (docs/programdb/tools/check-thin-shell.ps1, -Mode Full)
+baseline: master fe9199b9 (before B2)   after: c2/b2 (077b4ab4 + status-severity fix)
+
+SUMMARY
+  total               941 ->    922   (-19)
+  exempted              1 ->      1   (+0)
+  roleMarked           48 ->     48   (+0)
+  unexempted          892 ->    873   (-19)
+  staleRoleMarkers      0 ->      0   (+0)
+  budget: unexempted <= 892 (B2 acceptance) -> PASS
+
+PER-OWNER DELTA (unexempted hits)
+  file                      owner                          before  after  delta
+  MemoryBlockDBBase.java    canRouteToNative                    7      0     -7
+  MemoryBlockDBBase.java    getByteBody                         3      0     -3
+  MemoryBlockDBBase.java    getBytesBody                        6      2     -4
+  MemoryBlockDBBase.java    imageFailure                        0      2     +2
+  MemoryBlockDBBase.java    isNativeReadAvailable               6      0     -6
+  MemoryBlockDBBase.java    probeRoute                          0      8     +8
+  MemoryBlockDBBase.java    pushNativeProjectionKeys            5      1     -4
+  MemoryBlockDBBase.java    readFault                           0      2     +2
+  MemoryBlockDBBase.java    readNative                         11      1    -10
+  MemoryBlockDBBase.java    routeFailure                        0      2     +2
+  MemoryBlockDBBase.java    walkInto                            0      1     +1
+                            NET                               892    873    -19
+
+NEW HITS (every one is a line this batch added to the shell)
+    734 MemoryBlockDBBase.java   walkInto                   R2 :: while (totalCopied < len) {
+    770 MemoryBlockDBBase.java   probeRoute                 R1 :: if (!isInitializedBody() && !isMappedBody()) {
+    775 MemoryBlockDBBase.java   probeRoute                 R1 :: if (isMappedBody() && MemoryMapDB.isMappedOracleForTests()) {
+    779 MemoryBlockDBBase.java   probeRoute                 R3 :: NativeMemoryView view = getNativeView();
+    781 MemoryBlockDBBase.java   probeRoute                 R1 :: if (view == null || mgr == 0) {
+    786 MemoryBlockDBBase.java   probeRoute                 R1 :: if (!pushed) {
+    793 MemoryBlockDBBase.java   probeRoute                 R1 :: if (hasMappedSubBlocks()) {
+    796 MemoryBlockDBBase.java   probeRoute                 R1 :: if (!mappedReady) {
+    800 MemoryBlockDBBase.java   probeRoute                 R1 :: if (routeFails(route)) {
+    817 MemoryBlockDBBase.java   imageFailure               R1 :: if (isMappedBody()) {
+    822 MemoryBlockDBBase.java   imageFailure               R3 :: NativeMemoryView.describe(code) +    );
+    853 MemoryBlockDBBase.java   routeFailure               R3 :: return mappedFailure(      , NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+    853 MemoryBlockDBBase.java   routeFailure               R7 :: return mappedFailure(      , NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+    929 MemoryBlockDBBase.java   readFault                  R1 :: if (isMappedBody()) {
+    934 MemoryBlockDBBase.java   readFault                  R3 :: NativeMemoryView.describe(code) +    );
+   1150 MemoryBlockDBBase.java   pushNativeProjectionKeys   R3 :: private void pushNativeProjectionKeys(NativeMemoryView view, long mgr, int blockId) {
+  total new: 16
+
+REMOVED OWNERS (the routing decision itself)
+  canRouteToNative               7 ->   0
+  isNativeReadAvailable          6 ->   0
+  readNative                    11 ->   1
+  getByteBody                    3 ->   0
+  getBytesBody                  18 ->  14
+  pushNativeProjectionKeys       5 ->   1

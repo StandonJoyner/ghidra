@@ -1,0 +1,3 @@
+RATCHET new=9 grown=0 stale=13 unexempted=873 baseline=560
+RATCHET SCOPE: generated artifacts excluded from the baseline (docs/programdb/proxy/generated)
+RESULT RATCHET: new=9 grown=0 stale=13 unexempted=873 roleMarked=48 (baseline 560) scopeA=0
