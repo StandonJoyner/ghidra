@@ -3175,6 +3175,51 @@ GN_API int32_t gn_mem_set_span_projection(gn_handle bm, int32_t block_id, uint32
                                           uint32_t can_write, uint32_t can_execute,
                                           gn_mem_span_res *out);
 
+/* C2-B3 (K07 leftover): single-element multi-byte write.
+ *
+ * The write mirror of gn_mem_get_multibyte above, narrowed to what the shell
+ * actually does with it: MemoryMapDB.setShort/setInt/setLong(addr, value,
+ * isBigEndian) writes one element. The element is assembled here (`width`
+ * bytes of `big_endian` order, taken from the low `width` bytes of `value`)
+ * and then written by the *same* loop gn_mem_put_bytes_at runs — so a seam, a
+ * hole, an Uninitialized span, a mapped span with no registration, a FileBytes
+ * layer without its chain record and a partially written prefix all behave
+ * exactly as they do for a byte-array write, with the same GN_CROSS_WRITE_*
+ * status and the same written prefix in `result->count`.
+ *
+ * `width` is 2, 4 or 8 (`1` is gn_mem_put_bytes_at); `big_endian` is 0 or 1;
+ * `value` is the element sign-extended to 64 bits by the caller and read here
+ * as an unsigned integer, so a short -1 and a long -1 both become `width`
+ * bytes of 0xff, which is what Java's DataConverter produced.
+ *
+ * `result` must be non-NULL and 8-byte aligned. Returns 0 for every loop
+ * outcome (read `result->status`), -1 bad handle, -2 bad argument, -101 panic.
+ */
+GN_API int32_t gn_mem_put_multibyte(gn_handle bm, uint32_t space_id, int64_t start_offset,
+                                    uint32_t width, uint32_t big_endian, uint64_t value,
+                                    GnCrossReadResult *result);
+
+/* C2-B3 (K02): why a block-relative window cannot be written, without writing.
+ *
+ * gn_mem_put_into answers every refusal with -12, which merges the reasons the
+ * shell's three product messages distinguish. This probe publishes the split
+ * with the priority those messages had (uninitialized, then a mapped block
+ * head, then everything else), and reads nothing: no byte, no counter, no
+ * chain.
+ *
+ * The image must already be attached (-2 otherwise). offset/len are >= 0 and
+ * resolve with the clamp every write uses, so offset >= block_len is OK over an
+ * empty span set.
+ *
+ * Returns 0 for every verdict (a verdict is a result, not an error), -1 bad
+ * handle, -2 bad argument / block not attached, -101 panic. */
+#define GN_MEM_WRITE_PROBE_OK            0u /* nothing in the window refuses it */
+#define GN_MEM_WRITE_PROBE_UNINITIALIZED 1u /* the window touches an Uninitialized span */
+#define GN_MEM_WRITE_PROBE_MAPPED         2u /* the block's first sub-block is mapped */
+#define GN_MEM_WRITE_PROBE_NOT_SERVED    3u /* any other refusal the write path has */
+GN_API int32_t gn_mem_write_probe(gn_handle bm, int32_t block_id, int64_t offset, int64_t len,
+                                  uint32_t *out_status);
+
 #if defined(__cplusplus)
 static_assert(sizeof(gn_mem_search_range) == 24,
               "gn_mem_search_range must be 24 bytes");

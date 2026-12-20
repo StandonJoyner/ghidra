@@ -703,6 +703,9 @@ public final class NativeMemoryView {
 	private final MethodHandle memGetMultibyte;
 	private final MethodHandle memRouteProbe;
 	private final MethodHandle memSetSpanProjection;
+	// C2 B3 (K02/K07): append-only single-element write and write-refusal probe.
+	private final MethodHandle memPutMultibyte;
+	private final MethodHandle memWriteProbe;
 	private final MethodHandle memStructPlan;
 	private final MethodHandle memStructCommit;
 	private final MethodHandle memStructAbort;
@@ -852,6 +855,19 @@ public final class NativeMemoryView {
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS));
+		// C2 B3 (K07/K02): append-only. Seven parameters for the element write —
+		// (handle, space, offset, width, big-endian flag, value, out result) — and five
+		// for the probe — (handle, block id, offset, len, out status). The C prototypes
+		// (header C2-B3), the Rust exports and the invokeExact call sites all take
+		// exactly these counts; keeping them in one place is what broke in B2.
+		this.memPutMultibyte = NativeDll.bind(symbols, "gn_mem_put_multibyte",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		this.memWriteProbe = NativeDll.bind(symbols, "gn_mem_write_probe",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
 				ValueLayout.ADDRESS));
 		this.memStructPlan = NativeDll.bind(symbols, "gn_mem_struct_plan",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
@@ -2383,6 +2399,91 @@ public final class NativeMemoryView {
 			// Best-effort push: a call that broke leaves the block out of the projection,
 			// which is exactly what the shell's catch does with a -1.
 			Msg.debug(NativeMemoryView.class, "gn_mem_set_span_projection failed: " + t);
+			return -1;
+		}
+	}
+
+	/**
+	 * Write one multi-byte element across blocks in one downcall (C2 B3/K07,
+	 * {@code gn_mem_put_multibyte}).
+	 * <p>
+	 * The write mirror of {@link #getInts} and friends, narrowed to what the shell
+	 * actually does with it: {@code MemoryMapDB.setShort/setInt/setLong(addr, value,
+	 * isBigEndian)} writes one element. The element is assembled by the kernel in
+	 * {@code width} bytes of the requested order and then written by the same loop
+	 * {@link #putBytesAt} runs, so the {@code status} vocabulary, the written prefix
+	 * in {@code count} and the per-block change events are identical to a byte-array
+	 * write.
+	 * 
+	 * @param manager native manager handle
+	 * @param spaceId address-space id
+	 * @param startOffset first address offset
+	 * @param width element width in bytes (2, 4 or 8)
+	 * @param bigEndian value byte order (Java's {@code isBigEndian})
+	 * @param value the element, sign-extended by the caller
+	 * @return the loop result, or null on an ABI failure (see {@link #lastError()})
+	 */
+	public CrossReadResult putMultibyte(long manager, int spaceId, long startOffset, int width,
+			boolean bigEndian, long value) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment result =
+				arena.allocate(CROSS_READ_RESULT_BYTES, CROSS_READ_RESULT_ALIGN);
+			int status = (int) memPutMultibyte.invokeExact(manager, spaceId, startOffset, width,
+				bigEndian ? 1 : 0, value, result);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			long count = result.get(ValueLayout.JAVA_LONG, CROSS_READ_RESULT_COUNT_OFFSET);
+			int loopStatus = result.get(ValueLayout.JAVA_INT, CROSS_READ_RESULT_STATUS_OFFSET);
+			long endAddr = result.get(ValueLayout.JAVA_LONG, CROSS_READ_RESULT_END_ADDR_OFFSET);
+			if (count < 0 || count > width) {
+				Msg.debug(NativeMemoryView.class,
+					"gn_mem_put_multibyte returned count " + count + " for a width of " + width);
+				failLocally(GN_MEM_INTERNAL);
+				return null;
+			}
+			succeed();
+			return new CrossReadResult(count, loopStatus, endAddr);
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_put_multibyte failed: " + t);
+			failLocally(GN_MEM_INTERNAL);
+			return null;
+		}
+	}
+
+	/**
+	 * Ask the kernel why a block-relative window cannot be written, without writing
+	 * a byte (C2 B3/K02, {@code gn_mem_write_probe}).
+	 * <p>
+	 * The block's image must already be attached: the shell pushes before it writes.
+	 * The verdict is one of the header's {@code GN_MEM_WRITE_PROBE_*} values (0 ok, 1
+	 * uninitialized, 2 mapped block head, 3 not served), which the shell mirrors as
+	 * its own constants; the shell owns the product messages, this method owns the
+	 * wire.
+	 * 
+	 * @param manager native buffer manager handle
+	 * @param blockId native block id
+	 * @param offset offset within the block
+	 * @param len requested length (&gt;= 0)
+	 * @return the verdict, or {@code -1} when the call itself failed (see
+	 *         {@link #lastError()}); the caller treats any unknown value as "not
+	 *         served", which is the message it used before the probe existed
+	 */
+	public int writeProbe(long manager, int blockId, long offset, long len) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment status = arena.allocate(ValueLayout.JAVA_INT);
+			int rc = (int) memWriteProbe.invokeExact(manager, blockId, offset, len, status);
+			if (rc != GN_OK) {
+				failFromKernel(rc);
+				return -1;
+			}
+			succeed();
+			return status.get(ValueLayout.JAVA_INT, 0);
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_write_probe failed: " + t);
 			return -1;
 		}
 	}

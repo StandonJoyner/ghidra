@@ -1,0 +1,82 @@
+C2 B3 门禁增量（thin-shell static scan）
+
+基线：master e38b7799（B2 合并提交）
+本批：c2/b3 工作树（未提交时测得；提交后同值）
+
+== 汇总（-Mode Full） ==
+基线  RESULT: scopeA=0 unexempted=873 roleMarked=48 r8=0 unclassified=0 staleRoleMarkers=0
+本批  RESULT: scopeA=0 unexempted=859 roleMarked=48 r8=0 unclassified=0 staleRoleMarkers=0
+净减 14（873 -> 859），角色标记未动（48 -> 48），staleRoleMarkers 仍 0
+
+== owner 级增量（file|owner|rule：基线 -> 本批） ==
+K02 写拒绝文案（storeSingleBlockNative / touchesUninitialized）
+  MemoryBlockDBBase.java|storeSingleBlockNative|R1 : 8 -> 6   (-2)
+  MemoryBlockDBBase.java|storeSingleBlockNative|R3 : 7 -> 4   (-3)
+  MemoryBlockDBBase.java|storeSingleBlockNative|R7 : 3 -> 0   (-3)
+  MemoryBlockDBBase.java|touchesUninitialized|R1   : 1 -> 0   (-1)
+  MemoryBlockDBBase.java|touchesUninitialized|R2   : 1 -> 0   (-1)
+  小计 -10
+
+K03 跨块写（setBytesBody 及其抽出的两个 helper）
+  MemoryMapDBBase.java|setBytesBody|R1       : 4 -> 1   (-3)
+  MemoryMapDBBase.java|setBytesBody|R3       : 7 -> 1   (-6)
+  MemoryMapDBBase.java|beginNativeWrite|R1   : 0 -> 3   (+3)   ← 原 setBytesBody 前置闸搬家
+  MemoryMapDBBase.java|beginNativeWrite|R3   : 0 -> 1   (+1)   ← 同上（dbHandle）
+  MemoryMapDBBase.java|finishWrite|R3        : 0 -> 1   (+1)   ← 状态分发的参数类型
+  MemoryMapDBBase.java|setElementBody|R3     : 0 -> 1   (+1)   ← 元素写入口的参数/结果类型
+  小计 -3
+
+K07 遗留（setShortBody / setIntBody / setLongBody）
+  MemoryMapDBBase.java|setShortBody|R1 : 1 -> 0   (-1)
+  MemoryMapDBBase.java|setIntBody|R1   : 1 -> 0   (-1)
+  MemoryMapDBBase.java|setLongBody|R1  : 1 -> 0   (-1)
+  小计 -3
+
+新增绑定的固有命中（无法删除）
+  NativeMemoryView.java|putMultibyte|R7 : 0 -> 2   (+2)   ← bind 的符号名 "gn_mem_put_multibyte"
+  小计 +2
+
+合计：-10 -3 -3 +2 = -14 -> 859
+
+== 说明 ==
+1. `+2` 的 R7 是 `NativeDll.bind(symbols, "gn_mem_put_multibyte", ...)` 的符号字符串本身，属
+   append-only 导出的固有代价（B2 的 `gn_mem_route_probe`/`gn_mem_set_span_projection` 同理）。
+2. `beginNativeWrite` 的 +4 是 setBytesBody 原前置闸三行（R1）与 `dbHandle`（R3）搬家后的
+   重新归属，不是新逻辑；文件总数只减不增。
+3. 未豁免任何新命中：本批没有新增 exemption register 行。
+
+== Ratchet（基线未刷新，合并时由审批人刷新） ==
+RATCHET new=5 grown=0 stale=6 unexempted=859 baseline=556
+  [new] MemoryMapDBBase.java|beginNativeWrite|R1 x3      （搬家）
+  [new] MemoryMapDBBase.java|beginNativeWrite|R3 x1      （搬家）
+  [new] MemoryMapDBBase.java|setElementBody|R3 x1        （新入口）
+  [new] MemoryMapDBBase.java|finishWrite|R3 x1           （新 helper）
+  [new] NativeMemoryView.java|putMultibyte|R7 x2         （bind 符号名，固有）
+  [stale] MemoryBlockDBBase.java|touchesUninitialized|R1  （方法已删）
+  [stale] MemoryBlockDBBase.java|touchesUninitialized|R2  （方法已删）
+  [stale] MemoryBlockDBBase.java|storeSingleBlockNative|R7（3 条常量命中已改壳常量）
+  [stale] MemoryMapDBBase.java|setShortBody|R1            （端序分支已删）
+  [stale] MemoryMapDBBase.java|setIntBody|R1              （端序分支已删）
+  [stale] MemoryMapDBBase.java|setLongBody|R1             （端序分支已删）
+
+## NEW HITS 逐条清单（new=5）
+
+1. `MemoryMapDBBase.java|beginNativeWrite|R1 x3`
+   - `if (manager == 0 || getNativeView() == null || pushed < 0)`
+   - `if (getNativeView().addrIndexGeneration(manager) != pushed)`
+   - `if (!prepareNativeWrite(address, size))`
+   三条都是 B2 之前就存在于 `setBytesBody` 的闸，本批原样搬到 `beginNativeWrite`；
+   对应 6 条 stale 中的 `setBytesBody` 侧键（见 stale 清单之外的 R1 差额）。
+2. `MemoryMapDBBase.java|beginNativeWrite|R3 x1`
+   - `long manager = dbHandle.getNativeBufferMgrHandle();`
+   同一搬迁（R3 命中 `dbHandle` 与 `import db.DBHandle` 的大小写不敏感匹配）。
+3. `MemoryMapDBBase.java|setElementBody|R3 x1`
+   - `NativeMemoryView.CrossReadResult result = getNativeView().putMultibyte(...)`
+   新入口的返回类型；本批新增行，语义为"状态分发复用同一 finishWrite"。
+4. `MemoryMapDBBase.java|finishWrite|R3 x1`
+   - `private void finishWrite(Address address, int size, NativeMemoryView.CrossReadResult result)`
+   新 helper 的形参类型；旧 switch 的 4 条 `case NativeMemoryView.GN_CROSS_WRITE_*`（R3）已消失。
+5. `NativeMemoryView.java|putMultibyte|R7 x2`
+   - `this.memPutMultibyte = NativeDll.bind(symbols, "gn_mem_put_multibyte", ...)`
+     （字段名 1 条 + 符号字符串 1 条）
+   marshalling 角色的绑定行，append-only 导出不可省。

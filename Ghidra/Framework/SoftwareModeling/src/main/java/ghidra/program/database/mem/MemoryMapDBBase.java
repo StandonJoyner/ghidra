@@ -143,6 +143,16 @@ class MemoryMapDBBase {
 	private static final int SEARCH_STEP_BUDGET = 4096;
 
 
+	// C2 B3 (K03): the kernel's cross-write statuses, mirroring the header's GN_CROSS_WRITE_*
+	// (native/ghidra-native/include/ghidra_native_db.h). The shell keeps its own copies for
+	// the same reason the read side keeps ROUTE_*: these are wire contract, while the text
+	// each one produces is policy and stays below.
+	private static final int WRITE_OK = 0;
+	private static final int WRITE_NO_BYTES = 1;
+	private static final int WRITE_NOT_SERVED = 2;
+	private static final int WRITE_UNINITIALIZED = 4;
+
+
 	private DataConverter defaultEndian;
 
 	private List<MemoryBlockDB> blocks;// sorted list of blocks
@@ -2392,74 +2402,132 @@ class MemoryMapDBBase {
 				// Java walk — the same IndexOutOfBoundsException type the block copy raised.
 				throw new IndexOutOfBoundsException();
 			}
-			long manager = dbHandle.getNativeBufferMgrHandle();
-			long pushed = nativeAddrIndexGeneration;
-			NativeMemoryView view = getNativeView();
-			if (manager == 0 || view == null || pushed < 0) {
-				// C7: no setup-only Java walk. A map without a pushed index fails explicitly.
-				throw new IllegalStateException(
-					"T1: native cross-block write runtime is unavailable (no index, manager or kernel)");
-			}
-			if (view.addrIndexGeneration(manager) != pushed) {
-				throw new IllegalStateException(
-					"native address index generation mismatch (torn or foreign index)");
-			}
-			if (!prepareNativeWrite(address, size)) {
-				throw new IllegalStateException(
-					"native cross-block write image unavailable at " + address.toString(true));
-			}
-			NativeMemoryView.CrossReadResult result = view.putBytesAt(manager,
+			long manager = beginNativeWrite(address, size);
+			NativeMemoryView.CrossReadResult result = getNativeView().putBytesAt(manager,
 				address.getAddressSpace().getSpaceID(), address.getOffset(), source, sIndex,
 				size);
-			if (result == null) {
-				dispatchNativeEvents();
-				throw new IllegalStateException(
-					"native cross-block write returned no result at " + address.toString(true));
-			}
-			// C2e: the kernel may have stored bytes (full success or a written prefix);
-			// a FileBytes-sourced block's Java shadow chain must be rebuilt before the
-			// caller can read it back through the FileBytes API.
-			Address last;
-			try {
-				last = address.addNoWrap(size - 1);
-			}
-			catch (AddressOverflowException e) {
-				last = address.getAddressSpace().getMaxAddress();
-			}
-			refreshFileBytesAfterNativeWrite(address, last);
-			switch (result.status()) {
-				case NativeMemoryView.GN_CROSS_WRITE_OK:
-					// A short OK is a defined kernel outcome (a gap after a written
-					// prefix); the bytes before it really landed, so no exception and
-					// no second walk of the remainder.
-					nativeCrossWrites.incrementAndGet();
-					dispatchNativeEvents();
-					return;
-				case NativeMemoryView.GN_CROSS_WRITE_NO_BYTES:
-					nativeCrossWrites.incrementAndGet();
-					dispatchNativeEvents();
-					throw new MemoryAccessException("Address " +
-						address.getAddressSpace().getAddress(result.endAddr()).toString(true) +
-						" does not exist in memory");
-				case NativeMemoryView.GN_CROSS_WRITE_UNINITIALIZED:
-					nativeCrossWrites.incrementAndGet();
-					dispatchNativeEvents();
-					throw new MemoryAccessException(
-						"Attempted to write to an uninitialized block");
-				case NativeMemoryView.GN_CROSS_WRITE_NOT_SERVED:
-					// C5d: a registered mapped span is served by the kernel, so -12 here
-					// means a span with no registration or no owner; explicit failure,
-					// never a second Java walk.
-					nativeCrossWrites.incrementAndGet();
-					dispatchNativeEvents();
-					throw new MemoryAccessException(
-						"native cross-block write is not served at " + address.toString(true)
-							+ " (the span has no registered mapped state or no owner)");
-				default:
-					dispatchNativeEvents();
-					throw new IllegalStateException(
-						"native cross-block write failed with status " + result.status());
-			}
+			finishWrite(address, size, result);
+		}
+	}
+
+
+	/**
+	 * C2 B3 (K03): the setup every kernel write entrance shares — the runtime and index
+	 * generation gates, then the per-block image pre-mount. A map without a pushed index
+	 * fails explicitly instead of running a setup-only Java walk (C7), and a torn or
+	 * foreign index is never silently accepted.
+	 *
+	 * @param address first address of the write
+	 * @param size requested byte count (positive)
+	 * @return the native buffer manager handle the write is issued to
+	 */
+	private long beginNativeWrite(Address address, int size) throws MemoryAccessException {
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		long pushed = nativeAddrIndexGeneration;
+		if (manager == 0 || getNativeView() == null || pushed < 0) {
+			// C7: no setup-only Java walk. A map without a pushed index fails explicitly.
+			throw new IllegalStateException(
+				"T1: native cross-block write runtime is unavailable (no index, manager or kernel)");
+		}
+		if (getNativeView().addrIndexGeneration(manager) != pushed) {
+			throw new IllegalStateException(
+				"native address index generation mismatch (torn or foreign index)");
+		}
+		if (!prepareNativeWrite(address, size)) {
+			throw new IllegalStateException(
+				"native cross-block write image unavailable at " + address.toString(true));
+		}
+		return manager;
+	}
+
+
+	/**
+	 * C2 B3 (K03): finishes one kernel write — rebuild the FileBytes shadow of what the
+	 * bytes touched, dispatch the events the kernel queued, and map the loop's
+	 * {@code GN_CROSS_WRITE_*} status onto this API's exceptions.
+	 *
+	 * @param address first address of the write
+	 * @param size requested byte count (positive)
+	 * @param result the kernel's loop result; null means the call itself failed
+	 */
+	private void finishWrite(Address address, int size, NativeMemoryView.CrossReadResult result)
+			throws MemoryAccessException {
+		if (result == null) {
+			dispatchNativeEvents();
+			throw new IllegalStateException(
+				"native cross-block write returned no result at " + address.toString(true));
+		}
+		// C2e: the kernel may have stored bytes (full success or a written prefix);
+		// a FileBytes-sourced block's Java shadow chain must be rebuilt before the
+		// caller can read it back through the FileBytes API.
+		Address last;
+		try {
+			last = address.addNoWrap(size - 1);
+		}
+		catch (AddressOverflowException e) {
+			last = address.getAddressSpace().getMaxAddress();
+		}
+		refreshFileBytesAfterNativeWrite(address, last);
+		int verdict = result.status();
+		if (verdict == WRITE_OK) {
+			// A short OK is a defined kernel outcome (a gap after a written
+			// prefix); the bytes before it really landed, so no exception and
+			// no second walk of the remainder.
+			nativeCrossWrites.incrementAndGet();
+			dispatchNativeEvents();
+			return;
+		}
+		if (verdict == WRITE_NO_BYTES) {
+			nativeCrossWrites.incrementAndGet();
+			dispatchNativeEvents();
+			throw new MemoryAccessException("Address " +
+				address.getAddressSpace().getAddress(result.endAddr()).toString(true) +
+				" does not exist in memory");
+		}
+		if (verdict == WRITE_UNINITIALIZED) {
+			nativeCrossWrites.incrementAndGet();
+			dispatchNativeEvents();
+			throw new MemoryAccessException(
+				"Attempted to write to an uninitialized block");
+		}
+		if (verdict == WRITE_NOT_SERVED) {
+			// C5d: a registered mapped span is served by the kernel, so -12 here
+			// means a span with no registration or no owner; explicit failure,
+			// never a second Java walk.
+			nativeCrossWrites.incrementAndGet();
+			dispatchNativeEvents();
+			throw new MemoryAccessException(
+				"native cross-block write is not served at " + address.toString(true)
+					+ " (the span has no registered mapped state or no owner)");
+		}
+		// WRITE_INTERNAL (3, a chain the manager cannot reach right now) and any status this
+		// shell does not know: the bytes before the failure are really on disk, so it is a
+		// real failure with a written prefix, not a no-write refusal.
+		dispatchNativeEvents();
+		throw new IllegalStateException("native cross-block write failed with status " + verdict);
+	}
+
+
+	/**
+	 * C2 B3 (K07 leftover): writes one short/int/long element through the kernel, which
+	 * assembles the {@code width} bytes in the caller's byte order and runs the same
+	 * cross-block loop a byte-array write does. The element value is passed as-is: the
+	 * kernel reads its low {@code width} bytes, which is exactly what the
+	 * {@code DataConverter} this replaces produced.
+	 *
+	 * @param address first address of the element
+	 * @param value the element, sign-extended
+	 * @param width element width in bytes (2, 4 or 8)
+	 * @param isBigEndian value byte order
+	 */
+	private void setElementBody(Address address, long value, int width, boolean isBigEndian)
+			throws MemoryAccessException {
+		try (Closeable c = lock.write()) {
+			long manager = beginNativeWrite(address, width);
+			NativeMemoryView.CrossReadResult result = getNativeView().putMultibyte(manager,
+				address.getAddressSpace().getSpaceID(), address.getOffset(), width,
+				isBigEndian, value);
+			finishWrite(address, width, result);
 		}
 	}
 
@@ -2515,61 +2583,34 @@ class MemoryMapDBBase {
 
 
 	void setShortBody(Address addr, short value) throws MemoryAccessException {
-		byte[] byteBuf = new byte[2];
-		defaultEndian.getBytes(value, byteBuf);
-		setBytesBody(addr, byteBuf, 0, 2);
+		setElementBody(addr, value, 2, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	void setShortBody(Address addr, short value, boolean isBigEndian)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[2];
-		if (isBigEndian) {
-			BIG_ENDIAN.getBytes(value, byteBuf);
-		}
-		else {
-			LITTLE_ENDIAN.getBytes(value, byteBuf);
-		}
-		setBytesBody(addr, byteBuf, 0, 2);
+		setElementBody(addr, value, 2, isBigEndian);
 	}
 
 
 	void setIntBody(Address addr, int value) throws MemoryAccessException {
-		byte[] byteBuf = new byte[4];
-		defaultEndian.getBytes(value, byteBuf);
-		setBytesBody(addr, byteBuf, 0, 4);
+		setElementBody(addr, value, 4, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	void setIntBody(Address addr, int value, boolean isBigEndian) throws MemoryAccessException {
-		byte[] byteBuf = new byte[4];
-		if (isBigEndian) {
-			BIG_ENDIAN.getBytes(value, byteBuf);
-		}
-		else {
-			LITTLE_ENDIAN.getBytes(value, byteBuf);
-		}
-		setBytesBody(addr, byteBuf, 0, 4);
+		setElementBody(addr, value, 4, isBigEndian);
 	}
 
 
 	void setLongBody(Address addr, long value) throws MemoryAccessException {
-		byte[] byteBuf = new byte[8];
-		defaultEndian.getBytes(value, byteBuf);
-		setBytesBody(addr, byteBuf, 0, 8);
+		setElementBody(addr, value, 8, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	void setLongBody(Address addr, long value, boolean isBigEndian)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[8];
-		if (isBigEndian) {
-			BIG_ENDIAN.getBytes(value, byteBuf);
-		}
-		else {
-			LITTLE_ENDIAN.getBytes(value, byteBuf);
-		}
-		setBytesBody(addr, byteBuf, 0, 8);
+		setElementBody(addr, value, 8, isBigEndian);
 	}
 
 
