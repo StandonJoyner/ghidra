@@ -204,6 +204,7 @@
 | DA219 | LS-6 Function 域 M0 准入补齐：片设计 + 契约 §10.7 草案 + 盘点；六条中 ①⑤ 未闭、M1 不开工（2026-12-20） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs-only，基线 `d125fc99`（首次 `f66379a6`，已 rebase）；新增 `design/l2-slice-function-design.md` 与 `evidence/ls6-m0/20261220-inventory/report.md`；四表全 `0x03`、两索引兄弟 `0x33`；键语义两分（函数两表=symbolID，标签两表=`Table.getKey()`）；标签两表裁定为「惰性建表、建后落盘」留片内；删除级联不迁（归 LS-3/Java）；开关 `nativeFunctionRowCodec` 默认 false、骨架已随 PR #22 落地（`0e1ad113`，产品零调用点）；不钉最终基线（本次 `d125fc99` 实测 DB 638/6/0/30、SM 1196/0/0/4，以 M1 动工前复跑为准） |
 | DA220 | DB46 native 残项归零与基线钉正：`:DB:test` 46→0、native 口径 641/0/0/30（2026-12-20） | [decision-log-da153-slices](decision-log-da153-slices.md) | 六批 46→30→23→6→4→2→0（PR #14–#20：`0x35`/`0x7x` 门控 + DA206 开关、主键流折返 repeat-current、`0x37` 门控、interior root 左孩子写错、`modCount`/RC-3/`recordCount`、delete 分隔键）；run `50551039309`/head `861bbfcc`：DB **641/0/0/30**、SM **1196/0/0/3**，`new=0`/`gone=46`；DB 30 skip 既有、SM 3 skip 全 `@Ignore`；批次 4/6 为真实内核缺陷而非口径收敛；基线由 `d125fc99` 的 638/6/0/30、1196/0/0/4 重钉为 `d0665be6` 口径，旧值作历史保留；**不放行 LS-6 M1**（①⑤ 未闭）、LS-8/A12 无关 |
 | DA221 | 台账落账：`LS-7` 所有权与 `FromBigRefList_*`、`LS-5d`、双账本、余片去留、A13 签收、技术债顺序与文档债一次清（2026-12-20） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs-only，基线 `fd1732ea`；owner 已批决策 2–9；`LS-7` 动态表所有权选 A（不扩 ABI）、4 类跨域事件统一登记 §9.2.4 一条 T1 例外；Settings 单列 `LS-5d`；`LS-1` 双账本只记片收口（DA202）；A13 签收部分收口默认不翻、W3b 另立单；技术债 DBK-1 → C2 577 → DA184；不改代码/ABI/`.gbf`/开关默认 |
+| DA222 | `LS-6` ① npp 腿落账：四表差分对 1 MATCH / 2 EMPTY / 3 absent，① 只剩 shell32 腿（2026-12-20） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs-only，基线 `0326d493`；CI run `50604385648` PASS、pair 退出码 0、artifact `ls6-npp-pair` 10,752,001 B；`Function Data` 两腿各 8,351 行、`keyfnv=34bf8c80711cc210`/`bodyfnv=c4853941df22c443` 相同、`compared=8351`/`diffs=0`，`dbdump --verify` PASS；`Thunk Functions`(+`#0`) 两腿 0 行 EMPTY、标签三表 absent；SUMMARY `tables=6 match=1 empty=2 absent=3 diff=0 presence_diff=0 no_leg=0`；语料 npp v8.9.8.1（exe 8,546,288 B / `c52c9ed2…b3cf`，同 DA218）；**`LS-6` 仍不立项、`M1` 不开工**（① 只剩 shell32 腿）；登记两条环境级事实（发行需自带 `.dll` + `launch.properties` 三属性；交付脚本两处必撞） |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
@@ -213,7 +214,7 @@
 - **DA75/DA76/DA77**：`DA74` 内的 `###` 子节；**DA83**：`DA82` 内的 `###` 子节；**DA99**：`DA100` 内的 `###` 子节。均未升为独立条目，引用时直接用该 DA 号。
 - **DA98**：无正文条目，仅编号占用登记。
 - **DA153**：已兑现（2026-12-13）——`L1` G6 门禁口径漂移订正条，落于末分片 `decision-log-da120-152-slices.md` 尾部。原预留登记见 `tools/run-l1-btree-g6.ps1:192` 注释（迁移前单文件为 `decision-log.md` 旧版，本索引存根 2026-12-13 记录）。
-- **未发号条目（4 条）**：`DA-待定（LS-4 M1 收口验收）`、`DA-待定（计数器快路径）`、`DA-待定-ls2b`、`DA-待定-ls7`（`LS-7` `M0`，2026-12-20，正文在 `decision-log-da153-slices.md`；收号自检：最大正式号 `DA221`（2026-12-20 裁决单），首个可用 `DA222`）。因 DA153 已被预留，本次迁移不发号，原文保留在 DA92–DA119 分片的原位置；`DA-待定-ls7` 追加在 `decision-log-da153-slices.md` 尾部；发号由 master 按既有规则另行处理。
+- **未发号条目（4 条）**：`DA-待定（LS-4 M1 收口验收）`、`DA-待定（计数器快路径）`、`DA-待定-ls2b`、`DA-待定-ls7`（`LS-7` `M0`，2026-12-20，正文在 `decision-log-da153-slices.md`；收号自检：最大正式号 `DA222`（2026-12-20 `LS-6` ① npp 腿单），首个可用 `DA223`）。因 DA153 已被预留，本次迁移不发号，原文保留在 DA92–DA119 分片的原位置；`DA-待定-ls7` 追加在 `decision-log-da153-slices.md` 尾部；发号由 master 按既有规则另行处理。
 
 ## 新增条目规则
 
