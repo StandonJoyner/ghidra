@@ -1289,11 +1289,13 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - **native 基线（口径同 DA213/DA214）**：`:DB:test` **630/46/30**；`:SoftwareModeling:test` **1189/0/3**（失败 0，R3 解除后的重钉值）。
 - **回归测试**：`DataTypeSignatureNativeRowSwitchTest`、`SignatureClusterRecordDiffTest`、`SignatureClusterNativeRowWiringTest`、`SignatureClusterProductWiringDiffTest`、`UnionDBIndexHandleUndoRedoTest` 全部保留在 master，默认关时按 native 门跳过或走 Java 腿。
 
-### 三、重开条件（翻默认单的前置）
+### 三、重开条件（翻默认单的前置；DA221 改写为可勾选解冻清单，三项内容不变）
 
-1. **R4/R5 边界实测**：R3 已解除（DA214），但 R4/R5 未启动；翻默认前须补齐两者的边界实测与失败形态登记。
-2. **五维矩阵**：全局三开关 × 域开关（a/b/c）的 on/off 组合必须逐格实测并留读数，不允许「只翻一档」当验收（DA214 的开关二分已证明单开 `nativeTable` 在结构上不生效）。
-3. **on/off 交替演练**：同一份库反复切换开关、跨 undo/redo、跨引擎互读，回退计数必须为 0；任何静默回退或行数差异须归因到具体 pass 后才能翻。
+- [ ] **R4/R5 边界实测**：R3 已解除（DA214），但 R4/R5 未启动；翻默认前须补齐两者的边界实测与失败形态登记。
+- [ ] **五维矩阵**：全局三开关 × 域开关（a/b/c）的 on/off 组合必须逐格实测并留读数，不允许「只翻一档」当验收（DA214 的开关二分已证明单开 `nativeTable` 在结构上不生效）。
+- [ ] **on/off 交替演练**：同一份库反复切换开关、跨 undo/redo、跨引擎互读，回退计数必须为 0；任何静默回退或行数差异须归因到具体 pass 后才能翻。
+
+> **验收口径（DA221，owner 已批）**：**只翻域开关不算验收**；上述三项全部勾选后，翻默认单方可重开。
 
 ### 四、影响
 
@@ -1693,3 +1695,59 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 4. shell32 语料 pin 与 `A12` 排期（决定 ① 何时闭、`M1` 能否关账）。
 5. `LS-6` 关账时点（DA148 的排序依赖）。
 6. 开关骨架与单测的落地时点。
+
+> **编号追记（2026-12-20，DA221）**：`DA221` 已由同批裁决单占用；本 `M0` 条目合入 master 时**首个可用正式号改为 `DA222`**。原「首个可用 `DA221`」作历史保留。
+
+---
+
+## DA221 台账落账：`LS-7` 所有权与 `FromBigRefList_*`、`LS-5d`、双账本、余片去留、A13 签收、技术债顺序与文档债一次清（2026-12-20）
+
+**日期**：2026-12-20　**基线**：`fd1732ea98e56182080848e7cab440f9a7ebbf54`（`master`）
+**状态**：docs-only；owner 已批 8 项（决策 2–9）全部落账。不改产品代码、不建分支、不推送、不改 ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、不改 `.gbf` 布局、不改任何开关默认。历史条目正文不改；本单明确要求改写的 DA215 §三与 `LS-8` 片设计 §4.2 按裁定改写并留注。
+**编号**：`DA221`。收号自检（2026-12-20，`fd1732ea`）：`decision-log*.md` 内最大正式号为 `DA220`，`DA221` 未被占用。
+
+### 一、owner 已批（决策 2–9）
+
+| # | 结论 | 落点 |
+|---|---|---|
+| 2 | `LS-7`：`FromBigRefList_*` 入片；动态表所有权选 **A**（行下沉、建毁表留 Java，不扩 ABI）；4 类跨域事件沿用「行写下沉、事件留壳」，在 `t1-target-spec.md` §9.2 统一登记一条 T1 例外（不逐片登记） | `design/l2-slice-references-design.md` §1.1/§1.6/§2.1/§2.3/§2.4；`t1-target-spec.md` §9.2.4；`STAGE-INDEX.md` §4/§4.1 |
+| 3 | `LS-5`：Settings 单列 **`LS-5d`**（新增编号与最小片设计桩，声明归属 `LS-5` 本片）；翻默认维持不翻；DA215 §三 三项前置改写为可勾选解冻清单，并写明「只翻域开关不算验收」 | 新增 `design/l2-slice-datatype-settings-design.md`；`STAGE-INDEX.md` §2/§4/§4.1；DA215 §三；`l2-slice-datatype-design.md` / `l2-slice-datatype-signature-design.md` 的 Settings 指向 |
+| 4 | **双账本**：片收口与 T1 §5.2 域完成分开记；`LS-1` 记「片收口（DA202）」，内存域完成单列挂 C2i–C2m；`STAGE-INDEX.md` 写明规则适用于后续各片 | `t1-target-spec.md` §5.2；`STAGE-INDEX.md` §4.1 双账本规则与 `LS-1` 行 |
+| 5 | `LS-9`/`LS-10`/`LS-11`：`LS-10` 并入 `LS-2` 后续扩展；`LS-9` 保留候选、排 `LS-8` 之后；`LS-11` 登记「补 DWARF/PDB 语料后再定」 | `t1-target-spec.md` §5.2；`STAGE-INDEX.md` §2/§4/§4.1 |
+| 6 | `A13`：签收「部分收口（写侧带登记例外）」，**默认不翻**；W3b 删除不释放另立单登记 | `STAGE-INDEX.md` §4.1 `LS-4` 行；本条 §二 |
+| 7 | `LS-6`：不立项，先做 ① 的 npp 腿（已在另一单执行），台账写明「只欠 shell32 腿」 | `t1-target-spec.md` §5.2；`STAGE-INDEX.md` §4/§4.1 |
+| 8 | 技术债顺序：**DBK-1 → C2 577 → DA184**；`LS-5c` 边界四项只登记、不排期 | 本条 §三/§四 |
+| 9 | 文档债一次清：`LS-8` 片设计 §4.2 旧读数（630/46/30、1189/0/3 → 641/0/0/30、1196/0/0/3）；`STAGE-INDEX` 引 `t1-target-spec §9.2.4` 的断链修正；T1 §5.1 六项缺口表加「已闭」列；`STAGE-INDEX` §2 补 `LS-6`/`LS-7` 的 `M0` 完成 | 各文件对应段 |
+
+### 二、A13 签收口径
+
+- 签收状态：**部分收口（写侧带登记例外）**；**默认不翻**（`ghidra.db.nativeA13Write.enabled` 保持 `false`）。
+- W3b「删除不释放」**另立单登记**；本单不改其归属，不宣称 A13 完成。
+
+### 三、技术债顺序（只排序，不排期）
+
+1. **DBK-1**（DA201：`0x35` Binary indexed key；解除＝24/24 绿）。
+2. **C2 577**（DA202：C2 剩余登记债务）。
+3. **DA184**（`LS-2` 残余 8 条后续依赖）。
+
+### 四、`LS-5c` 边界四项（只登记，不排期）
+
+按 DA213 §四：① 落盘形态偏差（`DBHandle.saveAs` 代 analyzeHeadless 工程壳）；② 夹具钉死 `Source Data Type ID` / `Source Sync Time` / `Last Change Time`；③ 产品路径写不出 `0xff` 键；④ `M1` 边界未覆盖（type-6 满叶分裂、变长记录超过约 1014 字节）。`maxKey` 不记属 §7.2 C1 既有登记，不计入本四项。
+
+### 五、落点清单
+
+| 文件 | 改动 |
+|---|---|
+| `docs/programdb/decision-log-da153-slices.md` | 本条；DA215 §三 改可勾选解冻清单；`DA-待定-ls7` 末尾编号追记 |
+| `docs/programdb/decision-log.md` | 全局索引增 `DA221` 行；未发号条目说明首个可用号改 `DA222` |
+| `docs/programdb/design/t1-target-spec.md` | §5.1 六项缺口表加「已闭」列；§5.2 内存/函数/引用/模块/书签等行；新增 §9.2.4 T1 例外统一登记 |
+| `docs/programdb/STAGE-INDEX.md` | §2 `LS-6`/`LS-7` 的 `M0` 完成与 `LS-5d`/`LS-9`/`LS-10`/`LS-11`；§4 第 5/6/8/9/10 行；§4.1 `LS-1`/`LS-4`/`LS-5`/`LS-5d`/`LS-6`/`LS-7`/`LS-9`/`LS-10`/`LS-11` 行；新增双账本规则；断链修正 |
+| `docs/programdb/design/l2-slice-references-design.md` | `FromBigRefList_*` 入片、动态表所有权选 A、事件例外落字 |
+| `docs/programdb/design/l2-slice-datatype-settings-design.md` | 新增 `LS-5d` 最小片设计桩 |
+| `docs/programdb/design/l2-slice-datatype-design.md` / `l2-slice-datatype-signature-design.md` | Settings 归属指向 `LS-5d` |
+| `docs/programdb/design/l2-slice-relocation-design.md` | §4.2 非退化读数更新为 641/0/0/30、1196/0/0/3 |
+
+### 六、不动与未决
+
+- **不动**：产品代码、ABI/`GN_ABI_VERSION`、`.gbf` 布局、任何开关默认、历史条目正文（本单明确要求改写处除外）。
+- **未决**：① `LS-7` 立项与 `M1`（①⑤ 未闭、shell32 语料未 pin）；② `LS-6` shell32 腿；③ `LS-5d` `M0` 与翻默认单；④ A13 W3b 另立单时点；⑤ DBK-1 / C2 577 / DA184 排期。

@@ -6,7 +6,7 @@
 > 用户 2026-12-14 裁定（「发号 LS-5c 签名簇，但先只做内核前置（非长键表打开）」）。
 > 前置实测见摸底底稿 `docs/programdb/design/l2-slice-datatype.md` §1/§4/§5。
 > **状态：已立项（DA170，2026-12-14）；M0 内核前置已完成（本单，证据见 §2.4）；M1/M2/M3 已关账（DA213，2026-12-19）。**
-> Settings 四表（含两个 `* Names` 伴随表）归属未定，本片不预占。
+> Settings 四表（含两个 `* Names` 伴随表）单列 `LS-5d`（DA221），本片不预占。
 
 ## 0 一句话
 
@@ -31,7 +31,7 @@
 - 三表各带少量索引 backing table（`key=0x33`，`Function Definitions#2`/`#7`、`Function Parameters#0`），
   LS-4 `M1` 后逐字节可读，本片不重复取证，沿用 LS-4 证据。
 - **本片不含**：`DataTypeManager`（StringField 键的版本表，归 a 子片「版本表」只读对拍口径）；
-  `merge`/`Transformer`/`IDConverter`/`Utilities`（出片）；Settings 四表（归属未定）。
+  `merge`/`Transformer`/`IDConverter`/`Utilities`（出片）；Settings 四表（单列 `LS-5d`，DA221）。
 - 三表两语料均 0 行 ⇒ **判据⑤对它们只能验「空表形状等价（ver/root=-1/rows=0）」**，行编解码往返
   须以构造负载兜底（同 Typedefs 的既有裁定，片设计 §8）。
 
