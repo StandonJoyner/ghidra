@@ -951,6 +951,9 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 - 该用例**转绿**；或明确**降级**并给出理由且**经用户确认**。
 - 在上述任一条件达成前，该条目排入 `LS-2b` / 后续 lane 处理，不计入已交付。
 
+> **条件回填（2026-12-20）**：条件已满足（DA220）——本条「带条件」的前提是 DB native 归零，
+> `d0665be6` 口径下 `:DB:test` 为 `641/0/0/30`、失败集 `gone=46`/`new=0`；本条正文不改。
+
 ---
 
 ## DA207 LS-4 A13 写侧收口：W1/W2 合入 master，W3b 未下沉（2026-12-18）
@@ -1514,6 +1517,16 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 2. worktree/分支名是否按 §6.1 登记 `l2/function`（本单不建分支，故未登记）。
 3. shell32 语料 pin 与 `A12` 排期（决定 ① 何时闭、`M1` 能否关账）。
 4. 开关骨架与单测的落地时点（须在批次 2 合并之后）。
+
+### 八、`M0` 完成回填（2026-12-20，PR #22）
+
+- `M0` **已完成**：文档面（片设计、契约 §10.7 草案、盘点，见 §三）与开关骨架均已落地。
+- 开关骨架：`FunctionNativeRowSwitch`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionNativeRowSwitch.java`）
+  随 PR #22 合入 master（合并提交 `0e1ad113`），属性 `ghidra.db.nativeFunctionRowCodec.enabled`，默认 `false`；
+  产品代码零调用点，仅 `FunctionNativeRowSwitchTest`（4 个用例）引用。
+- 同批台账回填：§六 记的「契约 §5 `LS-5c` 旧状态」文档债已订正（契约 §5 该行改为已关账，DA213/PR #6–#9）；
+  片设计 §5 旧读数仍按 §六 另议。
+- 本节只回填 `M0` 状态：`LS-6` 仍为候选、`M1` 仍不放行（①④⑤ 未闭），§四/§六/§七的其余表述不变。
 
 ---
 
