@@ -439,11 +439,11 @@ public final class NativeMemoryView {
 	static final int SEARCH_STEP_OFFSET_OFFSET = 16;
 
 	/** {@code gn_mem_search_step_res.status} (C2 B1, header). */
-	public static final int GN_MEM_SEARCH_FOUND = 0;
+	public static final int GN_MEM_SEARCH_FOUND = 0; // c2-role: cursor-driver
 	/** No candidate is left. */
-	public static final int GN_MEM_SEARCH_EXHAUSTED = 1;
+	public static final int GN_MEM_SEARCH_EXHAUSTED = 1; // c2-role: cursor-driver
 	/** The budget ran out; step again. */
-	public static final int GN_MEM_SEARCH_BUDGET = 2;
+	public static final int GN_MEM_SEARCH_BUDGET = 2; // c2-role: cursor-driver
 
 	/** {@code gn_mem_multibyte_res} (C2 B1, header): 24 bytes, 8-byte aligned. */
 	static final int MULTIBYTE_RES_BYTES = 24;
@@ -2063,7 +2063,7 @@ public final class NativeMemoryView {
 			(hi != null && hi.length != count) ||
 			(pattern == null && mask != null) ||
 			(pattern != null && mask != null && mask.length != pattern.length)) {
-			failLocally(GN_MEM_ILLEGAL_ARG);
+			failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
 			return 0;
 		}
 		try (Arena arena = Arena.ofConfined()) {
@@ -2097,7 +2097,7 @@ public final class NativeMemoryView {
 			}
 			long cursor = cursorPtr.get(ValueLayout.JAVA_LONG, 0);
 			if (cursor == 0) {
-				failLocally(GN_MEM_INTERNAL);
+				failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 				return 0;
 			}
 			succeed();
@@ -2105,7 +2105,7 @@ public final class NativeMemoryView {
 		}
 		catch (Throwable t) {
 			Msg.debug(NativeMemoryView.class, "gn_mem_search_open failed: " + t);
-			failLocally(GN_MEM_INTERNAL);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 			return 0;
 		}
 	}
@@ -2119,7 +2119,7 @@ public final class NativeMemoryView {
 	 */
 	public SearchStep searchStep(long manager, long cursor, int budget) {
 		if (cursor == 0 || budget <= 0) {
-			failLocally(GN_MEM_ILLEGAL_ARG);
+			failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
 			return null;
 		}
 		try (Arena arena = Arena.ofConfined()) {
@@ -2131,7 +2131,7 @@ public final class NativeMemoryView {
 				return null;
 			}
 			if (result.get(ValueLayout.JAVA_INT, 0) < SEARCH_STEP_BYTES) {
-				failLocally(GN_MEM_INTERNAL);
+				failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 				return null;
 			}
 			succeed();
@@ -2142,7 +2142,7 @@ public final class NativeMemoryView {
 		}
 		catch (Throwable t) {
 			Msg.debug(NativeMemoryView.class, "gn_mem_search_step failed: " + t);
-			failLocally(GN_MEM_INTERNAL);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 			return null;
 		}
 	}
@@ -2166,7 +2166,7 @@ public final class NativeMemoryView {
 		}
 		catch (Throwable t) {
 			Msg.debug(NativeMemoryView.class, "gn_mem_search_close failed: " + t);
-			failLocally(GN_MEM_INTERNAL);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 			return false;
 		}
 	}
@@ -2248,7 +2248,7 @@ public final class NativeMemoryView {
 		long capacity = (long) nElem * width;
 		if (target == null || nElem < 0 || dIndex < 0 || capacity > Integer.MAX_VALUE ||
 			capacity > target.byteSize() - (long) dIndex * width) {
-			failLocally(GN_MEM_ILLEGAL_ARG);
+			failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
 			return null;
 		}
 		try (Arena arena = Arena.ofConfined()) {
@@ -2269,7 +2269,7 @@ public final class NativeMemoryView {
 			if (count < 0 || count > nElem) {
 				Msg.debug(NativeMemoryView.class,
 					"gn_mem_get_multibyte returned count " + count + " for a request of " + nElem);
-				failLocally(GN_MEM_INTERNAL);
+				failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 				return null;
 			}
 			if (count > 0) {
@@ -2281,7 +2281,7 @@ public final class NativeMemoryView {
 		}
 		catch (Throwable t) {
 			Msg.debug(NativeMemoryView.class, "gn_mem_get_multibyte failed: " + t);
-			failLocally(GN_MEM_INTERNAL);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 			return null;
 		}
 	}

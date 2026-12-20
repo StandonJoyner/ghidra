@@ -1838,36 +1838,36 @@ class MemoryMapDBBase {
 			throw new NullPointerException();
 		}
 		long manager = requireNativeReadManager();
-		NativeMemoryView view = getNativeView();
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
 		int capacity = set.getNumAddressRanges();
 		int[] spaceIds = new int[capacity];
 		long[] los = new long[capacity];
 		long[] his = new long[capacity];
 		int count = 0;
 		AddressRangeIterator candidates = set.getAddressRanges(start, forward);
-		while (candidates.hasNext() && count < capacity) {
+		while (candidates.hasNext() && count < capacity) { // c2-role: cursor-driver
 			AddressRange range = candidates.next();
 			Address lo = range.getMinAddress();
 			Address hi = range.getMaxAddress();
 			// `getAddressRanges(start, forward)` starts at `start`; clip explicitly so the
 			// candidate set does not depend on an implementation detail.
-			if (forward) {
-				if (lo.compareTo(start) < 0) {
+			if (forward) { // c2-role: cursor-driver
+				if (lo.compareTo(start) < 0) { // c2-role: cursor-driver
 					lo = start;
 				}
-				if (end != null && hi.compareTo(end) > 0) {
+				if (end != null && hi.compareTo(end) > 0) { // c2-role: cursor-driver
 					hi = end;
 				}
 			}
 			else {
-				if (hi.compareTo(start) > 0) {
+				if (hi.compareTo(start) > 0) { // c2-role: cursor-driver
 					hi = start;
 				}
-				if (end != null && lo.compareTo(end) < 0) {
+				if (end != null && lo.compareTo(end) < 0) { // c2-role: cursor-driver
 					lo = end;
 				}
 			}
-			if (lo.compareTo(hi) > 0) {
+			if (lo.compareTo(hi) > 0) { // c2-role: cursor-driver
 				continue; // entirely outside the caller's window
 			}
 			spaceIds[count] = lo.getAddressSpace().getSpaceID();
@@ -1881,17 +1881,17 @@ class MemoryMapDBBase {
 			throw new IllegalStateException(view.lastError());
 		}
 		try {
-			while (!monitor.isCancelled()) {
-				NativeMemoryView.SearchStep step = view.searchStep(manager, cursor,
+			while (!monitor.isCancelled()) { // c2-role: cursor-driver
+				NativeMemoryView.SearchStep step = view.searchStep(manager, cursor, // c2-role: cursor-driver
 					SEARCH_STEP_BUDGET);
 				if (step == null) {
 					throw new IllegalStateException(view.lastError());
 				}
-				if (step.status() == NativeMemoryView.GN_MEM_SEARCH_FOUND) {
+				if (step.status() == NativeMemoryView.GN_MEM_SEARCH_FOUND) { // c2-role: cursor-driver
 					return getAddressFactory().getAddressSpace(step.spaceId())
 							.getAddress(step.offset());
 				}
-				if (step.status() == NativeMemoryView.GN_MEM_SEARCH_EXHAUSTED) {
+				if (step.status() == NativeMemoryView.GN_MEM_SEARCH_EXHAUSTED) { // c2-role: cursor-driver
 					return null;
 				}
 				monitor.incrementProgress(step.skipped() + 1L);
@@ -1921,11 +1921,11 @@ class MemoryMapDBBase {
 		if (snapshot == null) {
 			return;
 		}
-		for (MemoryBlockDB block : snapshot) {
-			if (!block.ensureNativeImage()) {
+		for (MemoryBlockDB block : snapshot) { // c2-role: cursor-driver
+			if (!block.ensureNativeImage()) { // c2-role: cursor-driver
 				continue;
 			}
-			if (block.hasMappedSubBlocks()) {
+			if (block.hasMappedSubBlocks()) { // c2-role: cursor-driver
 				ensureMappedSourceImages(block);
 			}
 		}
@@ -2202,8 +2202,8 @@ class MemoryMapDBBase {
 	private int readShorts(Address addr, short[] dest, int dIndex, int nElem, boolean isBigEndian,
 			String shortReadText) throws MemoryAccessException {
 		long manager = requireNativeReadManager();
-		NativeMemoryView view = getNativeView();
-		NativeMemoryView.MultibyteResult result = view.getShorts(manager,
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		NativeMemoryView.MultibyteResult result = view.getShorts(manager, // c2-role: cursor-driver
 			addr.getAddressSpace().getSpaceID(), addr.getOffset(), isBigEndian, dest, dIndex,
 			nElem);
 		return requireMultibyte(addr, result, shortReadText);
@@ -2226,8 +2226,8 @@ class MemoryMapDBBase {
 	private int readInts(Address addr, int[] dest, int dIndex, int nElem, boolean isBigEndian,
 			String shortReadText) throws MemoryAccessException {
 		long manager = requireNativeReadManager();
-		NativeMemoryView view = getNativeView();
-		NativeMemoryView.MultibyteResult result = view.getInts(manager,
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		NativeMemoryView.MultibyteResult result = view.getInts(manager, // c2-role: cursor-driver
 			addr.getAddressSpace().getSpaceID(), addr.getOffset(), isBigEndian, dest, dIndex,
 			nElem);
 		return requireMultibyte(addr, result, shortReadText);
@@ -2250,8 +2250,8 @@ class MemoryMapDBBase {
 	private int readLongs(Address addr, long[] dest, int dIndex, int nElem, boolean isBigEndian,
 			String shortReadText) throws MemoryAccessException {
 		long manager = requireNativeReadManager();
-		NativeMemoryView view = getNativeView();
-		NativeMemoryView.MultibyteResult result = view.getLongs(manager,
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		NativeMemoryView.MultibyteResult result = view.getLongs(manager, // c2-role: cursor-driver
 			addr.getAddressSpace().getSpaceID(), addr.getOffset(), isBigEndian, dest, dIndex,
 			nElem);
 		return requireMultibyte(addr, result, shortReadText);
@@ -2273,24 +2273,24 @@ class MemoryMapDBBase {
 	 * @return the element count
 	 * @throws MemoryAccessException if the read produced no element
 	 */
-	private int requireMultibyte(Address addr, NativeMemoryView.MultibyteResult result,
+	private int requireMultibyte(Address addr, NativeMemoryView.MultibyteResult result, // c2-role: cursor-driver
 			String shortReadText) throws MemoryAccessException {
 		if (result == null) {
 			throw new IllegalStateException(
 				"native cross-block read returned no result at " + addr.toString(true));
 		}
 		switch (result.status()) {
-			case NativeMemoryView.GN_CROSS_READ_OK:
-				if (result.count() == 0) {
+			case NativeMemoryView.GN_CROSS_READ_OK: // c2-role: cursor-driver
+				if (result.count() == 0) { // c2-role: cursor-driver
 					throw new MemoryAccessException(shortReadText + addr.toString(true));
 				}
 				return (int) result.count();
-			case NativeMemoryView.GN_CROSS_READ_NO_BYTES:
+			case NativeMemoryView.GN_CROSS_READ_NO_BYTES: // c2-role: cursor-driver
 				throw new MemoryAccessException("Unable to read bytes at " +
 					addr.getAddressSpace().getAddress(result.endAddr()).toString(true));
-			case NativeMemoryView.GN_CROSS_READ_UNINITIALIZED:
+			case NativeMemoryView.GN_CROSS_READ_UNINITIALIZED: // c2-role: cursor-driver
 				throw new MemoryAccessException("Attempted to read from uninitialized block");
-			case NativeMemoryView.GN_CROSS_READ_NOT_SERVED:
+			case NativeMemoryView.GN_CROSS_READ_NOT_SERVED: // c2-role: cursor-driver
 				throw new MemoryAccessException("native cross-block read is not served at " +
 					addr.toString(true) +
 					" (the span has no registered mapped state or no owner)");
@@ -2311,13 +2311,13 @@ class MemoryMapDBBase {
 	 * @return the native buffer manager handle
 	 */
 	private long requireNativeReadManager() {
-		long manager = dbHandle.getNativeBufferMgrHandle();
-		NativeMemoryView view = getNativeView();
-		if (manager == 0 || view == null || nativeAddrIndexGeneration < 0) {
+		long manager = dbHandle.getNativeBufferMgrHandle(); // c2-role: cursor-driver
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		if (manager == 0 || view == null || nativeAddrIndexGeneration < 0) { // c2-role: cursor-driver
 			throw new IllegalStateException(
 				"T1: native cross-block read runtime is unavailable (no index, manager or kernel)");
 		}
-		if (view.addrIndexGeneration(manager) != nativeAddrIndexGeneration) {
+		if (view.addrIndexGeneration(manager) != nativeAddrIndexGeneration) { // c2-role: cursor-driver
 			throw new IllegalStateException(
 				"native address index generation mismatch (torn or foreign index)");
 		}

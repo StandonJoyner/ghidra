@@ -1,0 +1,56 @@
+# C2 B1 cursor-driver role markers - the complete list (44 lines / 47 hits)
+#
+# Role definition (docs/programdb/tools/check-thin-shell.ps1, $RoleMarkers):
+#   cursor-driver: covers R1/R2/R3/R7; only in files whose C9 role is marshalling or l0-guard;
+#   requires the literal trailing comment '// c2-role: cursor-driver' (or a comment-only line
+#   directly above); every marker is listed here and in the gate log; a marker with no hit is
+#   STALE and fails, a marker in an ineligible file is IGNORED and fails, and R4/R5/R6/R8 are
+#   never covered, so the role cannot hide table/field/shared-state debt.
+#
+# Provenance: all 44 marker lines are '+' lines of this commit's diff against 87ba47e7
+# (verified: 0 markers on pre-existing lines), i.e. only B1's new wiring is marked.
+#
+NativeMemoryView.java:442   public static final int GN_MEM_SEARCH_FOUND = 0; // c2-role: cursor-driver
+NativeMemoryView.java:444   public static final int GN_MEM_SEARCH_EXHAUSTED = 1; // c2-role: cursor-driver
+NativeMemoryView.java:446   public static final int GN_MEM_SEARCH_BUDGET = 2; // c2-role: cursor-driver
+NativeMemoryView.java:2066  failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
+NativeMemoryView.java:2100  failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+NativeMemoryView.java:2108  failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+NativeMemoryView.java:2122  failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
+NativeMemoryView.java:2134  failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+NativeMemoryView.java:2145  failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+NativeMemoryView.java:2169  failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+NativeMemoryView.java:2251  failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
+NativeMemoryView.java:2272  failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+NativeMemoryView.java:2284  failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+MemoryMapDBBase.java:1841  NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+MemoryMapDBBase.java:1848  while (candidates.hasNext() && count < capacity) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1854  if (forward) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1855  if (lo.compareTo(start) < 0) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1858  if (end != null && hi.compareTo(end) > 0) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1863  if (hi.compareTo(start) > 0) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1866  if (end != null && lo.compareTo(end) < 0) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1870  if (lo.compareTo(hi) > 0) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1884  while (!monitor.isCancelled()) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1885  NativeMemoryView.SearchStep step = view.searchStep(manager, cursor, // c2-role: cursor-driver
+MemoryMapDBBase.java:1890  if (step.status() == NativeMemoryView.GN_MEM_SEARCH_FOUND) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1894  if (step.status() == NativeMemoryView.GN_MEM_SEARCH_EXHAUSTED) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1924  for (MemoryBlockDB block : snapshot) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1925  if (!block.ensureNativeImage()) { // c2-role: cursor-driver
+MemoryMapDBBase.java:1928  if (block.hasMappedSubBlocks()) { // c2-role: cursor-driver
+MemoryMapDBBase.java:2205  NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+MemoryMapDBBase.java:2206  NativeMemoryView.MultibyteResult result = view.getShorts(manager, // c2-role: cursor-driver
+MemoryMapDBBase.java:2229  NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+MemoryMapDBBase.java:2230  NativeMemoryView.MultibyteResult result = view.getInts(manager, // c2-role: cursor-driver
+MemoryMapDBBase.java:2253  NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+MemoryMapDBBase.java:2254  NativeMemoryView.MultibyteResult result = view.getLongs(manager, // c2-role: cursor-driver
+MemoryMapDBBase.java:2276  private int requireMultibyte(Address addr, NativeMemoryView.MultibyteResult result, // c2-role: cursor-driver
+MemoryMapDBBase.java:2283  case NativeMemoryView.GN_CROSS_READ_OK: // c2-role: cursor-driver
+MemoryMapDBBase.java:2284  if (result.count() == 0) { // c2-role: cursor-driver
+MemoryMapDBBase.java:2288  case NativeMemoryView.GN_CROSS_READ_NO_BYTES: // c2-role: cursor-driver
+MemoryMapDBBase.java:2291  case NativeMemoryView.GN_CROSS_READ_UNINITIALIZED: // c2-role: cursor-driver
+MemoryMapDBBase.java:2293  case NativeMemoryView.GN_CROSS_READ_NOT_SERVED: // c2-role: cursor-driver
+MemoryMapDBBase.java:2314  long manager = dbHandle.getNativeBufferMgrHandle(); // c2-role: cursor-driver
+MemoryMapDBBase.java:2315  NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+MemoryMapDBBase.java:2316  if (manager == 0 || view == null || nativeAddrIndexGeneration < 0) { // c2-role: cursor-driver
+MemoryMapDBBase.java:2320  if (view.addrIndexGeneration(manager) != nativeAddrIndexGeneration) { // c2-role: cursor-driver

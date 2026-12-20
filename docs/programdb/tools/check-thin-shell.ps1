@@ -149,8 +149,32 @@ $Rules = @(
     @{ Id = 'R8'; Text = '测试旁路公开：public static void set*Oracle / public void setStructureOracle（包内可见才合格；命中即 FAIL，不可豁免）' }
 )
 
+# DA199 (C2 B1): the `cursor-driver` line role. It is NOT an exemption and it is never inferred
+# from call shapes: a hit only leaves the debt column when the source line carries the literal
+# trailing comment below (or a comment-only line directly above it, so a formatter wrap cannot
+# silently invalidate it). The role is deliberately narrow:
+#   * only the rules in RoleMarker.Rules are covered, so a marker can never hide R4/R5/R6/R8;
+#   * only files whose C9 role is in RoleMarker.FileRoles may carry it;
+#   * a marker with no hit (or only hits outside the covered rules) is a STALE marker and fails;
+#   * a marker in an ineligible file or with an unknown role name is IGNORED and fails.
+# Every marked hit is listed line by line in the report, and the SUMMARY keeps the totals so the
+# audit trail reads: total = exempted + roleMarked + unexempted.
+$RoleMarkers = @{
+    'cursor-driver' = @{
+        Rules     = @('R1', 'R2', 'R3', 'R7')
+        FileRoles = @('marshalling', 'l0-guard')
+        Text      = '驱动 native 游标/句柄的循环与绑定：open/step/close 的驱动循环、它调用的绑定、' +
+                    '该调用的失败返回与状态分支（DA199，C2 B1）'
+    }
+}
+$RoleMarkerPattern = '//\s*c2-role:\s*([A-Za-z0-9_-]+)\s*$'
+
 if ($ListRules) {
     foreach ($r in $Rules) { Write-Output ("{0}  {1}" -f $r.Id, $r.Text) }
+    foreach ($k in @($RoleMarkers.Keys | Sort-Object)) {
+        Write-Output ("ROLE  {0}: {1}（文件角色={2}；覆盖规则={3}；仅显式标记行）" -f `
+            $k, $RoleMarkers[$k].Text, ($RoleMarkers[$k].FileRoles -join ','), ($RoleMarkers[$k].Rules -join ','))
+    }
     exit 0
 }
 
@@ -504,6 +528,11 @@ try {
     $allHits = @()
     $fileStats = @()
     $scopeAHits = @()
+    # DA199 role markers: kept apart from the exemption register on purpose (a marker is not an
+    # exemption, it is a counted role bucket the report lists line by line).
+    $markedHits = @()
+    $staleMarkers = @()
+    $ignoredMarkers = @()
     $sources = @()
 
     $memFull = Resolve-RepoPath $MemSourceDir
@@ -529,10 +558,30 @@ try {
         $noCommentLines = @($mask.NoComment -split "`r?`n")
         $fileName = [System.IO.Path]::GetFileName($full)
         $role = if ($RoleByFile.ContainsKey($fileName)) { $RoleByFile[$fileName] } else { 'unclassified' }
+        # DA199: markers are read from the RAW text (comments are masked out of $mask.Code), so a
+        # marker can never enter a rule and code can never be mistaken for a marker.
+        $rawLines = @($raw -split "`r?`n")
+        $fileMarkers = @()
+        for ($ri = 0; $ri -lt $rawLines.Count; $ri++) {
+            $mm = [regex]::Match($rawLines[$ri], $RoleMarkerPattern)
+            if ($mm.Success) { $fileMarkers += [pscustomobject]@{ Line = $ri + 1; Name = $mm.Groups[1].Value } }
+        }
+        $fileMarkerUsed = New-Object 'System.Collections.Generic.HashSet[int]'
+        foreach ($mk in $fileMarkers) {
+            if (-not $RoleMarkers.ContainsKey($mk.Name)) {
+                $ignoredMarkers += [pscustomobject]@{ File = $rel; FileName = $fileName; Line = $mk.Line
+                    Name = $mk.Name; Why = 'unknown role name' }
+            }
+            elseif ($RoleMarkers[$mk.Name].FileRoles -notcontains $role) {
+                $ignoredMarkers += [pscustomobject]@{ File = $rel; FileName = $fileName; Line = $mk.Line
+                    Name = $mk.Name; Why = "file role '$role' cannot carry this marker" }
+            }
+        }
         if ($role -eq 'unclassified') {
             $allHits += [pscustomobject]@{
                 File = $rel; FileName = $fileName; Line = 0; Rule = 'ROLE'; Owner = '<file>'
-                Role = $role; Evidence = 'unclassified file'; ExemptId = ''; Text = ''
+                Role = $role; Evidence = 'unclassified file'; ExemptId = ''
+                Marked = $false; MarkerRole = ''; Text = ''
             }
         }
 
@@ -707,18 +756,48 @@ try {
             }
 
             $lineRules = @($lineRules | Select-Object -Unique)
-            foreach ($rule in $lineRules) {
-                $allHits += [pscustomobject]@{
-                    File     = $rel
-                    FileName = $fileName
-                    Line     = $lineNo
-                    Rule     = $rule
-                    Owner    = $owner
-                    Role     = $role
-                    Evidence = ($evidence | Where-Object { $_ -like "$rule*" } | Select-Object -First 1)
-                    ExemptId = ''
-                    Text     = $code.Trim()
+
+            # DA199 role marker for this line: on the line itself, or on a comment-only line
+            # directly above it (a formatter wrap must not silently invalidate a marker).
+            # Same line wins over "one line above", so two adjacent marked lines each own their
+            # own hit instead of the upper marker claiming both.
+            $markerName = ''
+            $markerLine = 0
+            foreach ($mk in $fileMarkers) {
+                if ($mk.Line -eq $lineNo) { $markerName = $mk.Name; $markerLine = $mk.Line; break }
+            }
+            if (-not $markerName) {
+                foreach ($mk in $fileMarkers) {
+                    if ($mk.Line -eq ($lineNo - 1)) { $markerName = $mk.Name; $markerLine = $mk.Line; break }
                 }
+            }
+            $markerRules = if ($markerName -and $RoleMarkers.ContainsKey($markerName) -and
+                $RoleMarkers[$markerName].FileRoles -contains $role) { $RoleMarkers[$markerName].Rules } else { @() }
+
+            foreach ($rule in $lineRules) {
+                $marked = ($markerRules -contains $rule)
+                if ($marked) { [void]$fileMarkerUsed.Add($markerLine) }
+                $hit = [pscustomobject]@{
+                    File      = $rel
+                    FileName  = $fileName
+                    Line      = $lineNo
+                    Rule      = $rule
+                    Owner     = $owner
+                    Role      = $role
+                    Evidence  = ($evidence | Where-Object { $_ -like "$rule*" } | Select-Object -First 1)
+                    ExemptId  = ''
+                    Marked    = $marked
+                    MarkerRole = if ($marked) { $markerName } else { '' }
+                    Text      = $code.Trim()
+                }
+                $allHits += $hit
+                if ($marked) { $markedHits += $hit } else { }
+            }
+        }
+        foreach ($mk in $fileMarkers) {
+            if (-not $fileMarkerUsed.Contains($mk.Line)) {
+                $staleMarkers += [pscustomobject]@{ File = $rel; FileName = $fileName; Line = $mk.Line
+                    Name = $mk.Name; Why = 'no hit on this line (or the next) inside the covered rules' }
             }
         }
         $fileStats += [pscustomobject]@{ File = $rel; Role = $role; Lines = $codeLines.Count }
@@ -736,7 +815,8 @@ try {
             if ($code -match 'public\s+static\s+void\s+set\w*Oracle|public\s+void\s+setStructureOracle') {
                 $allHits += [pscustomobject]@{
                     File = $rel; FileName = $fileName; Line = $i + 1; Rule = 'R8'; Owner = '<r8-only>'
-                    Role = 'db-bridge'; Evidence = 'R8 public oracle hook'; ExemptId = ''; Text = $code.Trim()
+                    Role = 'db-bridge'; Evidence = 'R8 public oracle hook'; ExemptId = ''
+                    Marked = $false; MarkerRole = ''; Text = $code.Trim()
                 }
             }
             foreach ($sym in $ScopeASymbols) {
@@ -774,7 +854,9 @@ try {
     }
 
     $exempted = @($allHits | Where-Object { $_.ExemptId })
-    $unexempted = @($allHits | Where-Object { -not $_.ExemptId })
+    # DA199: a marked hit is counted in its own bucket, so total = exempted + marked + unexempted.
+    $markedHits = @($allHits | Where-Object { $_.Marked })
+    $unexempted = @($allHits | Where-Object { -not $_.ExemptId -and -not $_.Marked })
     $r8Hits = @($allHits | Where-Object { $_.Rule -eq 'R8' })
     $roleHits = @($allHits | Where-Object { $_.Rule -eq 'ROLE' })
     $stale = @($exEntries | Where-Object { $_.Used -eq 0 })
@@ -886,6 +968,9 @@ try {
         $exitCode = 1
     }
     if ($r8Hits.Count -gt 0 -or $roleHits.Count -gt 0) { $exitCode = 1 }
+    # DA199: a marker that covers nothing (stale) or that sits where the role cannot apply
+    # (ignored) is register drift, not a green.
+    if ($staleMarkers.Count -gt 0 -or $ignoredMarkers.Count -gt 0) { $exitCode = 1 }
 
     Add-Report 'THIN-SHELL STATIC SCAN (C2 / LS-1 closeout)'
     Add-Report ("Mode: {0}" -f $Mode)
@@ -894,14 +979,15 @@ try {
     foreach ($f in $fileStats) { Add-Report ("  [{0}] {1} ({2} lines)" -f $f.Role, $f.File, $f.Lines) }
     Add-Report ("Register: {0} ({1} entries)" -f $Exemptions, $exEntries.Count)
     Add-Report 'Rules: R1 semantic-branch  R2 loop  R3 db.*  R4 schema-constant  R5 mutable-state  R6 cache-policy-class  R7 java-fallback  R8 public-oracle-hook'
+    Add-Report ('Role markers: {0} (explicit line markers; counted, never exempted)' -f (($RoleMarkers.Keys | Sort-Object | ForEach-Object { "{0}[{1}]" -f $_, ($RoleMarkers[$_].Rules -join '') }) -join ' '))
     Add-Report ''
     Add-Report ("SCOPE-A symbols={0} unexempted_A={1}" -f $ScopeASymbols.Count, $scopeACount)
     foreach ($h in @($scopeAHits | Select-Object -First 50)) {
         Add-Report ("  [A] {0}:{1} owner={2} symbol={3} :: {4}" -f $h.FileName, $h.Line, $h.Owner, $h.Symbol, $h.Text)
     }
     Add-Report ''
-    Add-Report ("SUMMARY total={0} exempted={1} unexempted={2} r8PublicOracle={3} unclassified={4} files={5} registerEntries={6} staleEntries={7}" -f `
-        $allHits.Count, $exempted.Count, $unexempted.Count, $r8Hits.Count, $roleHits.Count, $fileStats.Count, $exEntries.Count, $stale.Count)
+    Add-Report ("SUMMARY total={0} exempted={1} roleMarked={2} unexempted={3} r8PublicOracle={4} unclassified={5} files={6} registerEntries={7} staleEntries={8} staleRoleMarkers={9}" -f `
+        $allHits.Count, $exempted.Count, $markedHits.Count, $unexempted.Count, $r8Hits.Count, $roleHits.Count, $fileStats.Count, $exEntries.Count, $stale.Count, $staleMarkers.Count)
     if ($Mode -eq 'Ratchet') {
         Add-Report ("RATCHET new={0} grown={1} stale={2} unexempted={3} baseline={4}" -f `
             $ratchetNew.Count, $ratchetGrown.Count, $ratchetStale.Count, $unexempted.Count, $baselineCount)
@@ -928,7 +1014,11 @@ try {
             files = $fileStats.Count
             scopeA = @($scopeAHits | ForEach-Object { [pscustomobject]@{ file = $_.FileName; line = $_.Line; symbol = $_.Symbol } })
             unexempted = $jsonHits
-            summary = [pscustomobject]@{ total = $allHits.Count; exempted = $exempted.Count; unexempted = $unexempted.Count; r8 = $r8Hits.Count; unclassified = $roleHits.Count; stale = $stale.Count }
+            roleMarked = @($markedHits | ForEach-Object {
+                [pscustomobject]@{ file = $_.FileName; owner = $_.Owner; rule = $_.Rule; line = $_.Line; role = $_.MarkerRole; text = $_.Text }
+            })
+            staleRoleMarkers = @($staleMarkers | ForEach-Object { [pscustomobject]@{ file = $_.FileName; line = $_.Line; role = $_.Name; why = $_.Why } })
+            summary = [pscustomobject]@{ total = $allHits.Count; exempted = $exempted.Count; roleMarked = $markedHits.Count; unexempted = $unexempted.Count; r8 = $r8Hits.Count; unclassified = $roleHits.Count; stale = $stale.Count; staleRoleMarkers = $staleMarkers.Count }
         }
         $enc = New-Object System.Text.UTF8Encoding -ArgumentList $false
         [System.IO.File]::WriteAllText($jsonPath, ($payload | ConvertTo-Json -Depth 8), $enc)
@@ -943,6 +1033,18 @@ try {
     if ($stale.Count -gt 0) {
         Add-Report 'STALE EXEMPTIONS (no matching hit; review register drift):'
         foreach ($e in $stale) { Add-Report ("  {0}  {1}  {2}" -f $e.Id, ($e.Symbols -join ','), ($e.RegisteredAt)) }
+    }
+
+    Add-Report ''
+    Add-Report ("ROLE-MARKED HITS ({0}) - counted, not exempted; every line is listed so the role can be audited:" -f $markedHits.Count)
+    foreach ($h in $markedHits) {
+        Add-Report ("  [{0}] {1}:{2} owner={3} role={4} :: {5}" -f $h.Rule, $h.FileName, $h.Line, $h.Owner, $h.MarkerRole, $h.Text)
+    }
+    if ($staleMarkers.Count -gt 0 -or $ignoredMarkers.Count -gt 0) {
+        Add-Report ''
+        Add-Report ("ROLE MARKER DRIFT stale={0} ignored={1} - hard fail:" -f $staleMarkers.Count, $ignoredMarkers.Count)
+        foreach ($x in $staleMarkers) { Add-Report ("  [stale] {0}:{1} role={2} :: {3}" -f $x.FileName, $x.Line, $x.Name, $x.Why) }
+        foreach ($x in $ignoredMarkers) { Add-Report ("  [ignored] {0}:{1} role={2} :: {3}" -f $x.FileName, $x.Line, $x.Name, $x.Why) }
     }
 
     Add-Report ''
@@ -971,15 +1073,15 @@ try {
 
     Add-Report ''
     if ($Mode -eq 'Ratchet') {
-        Add-Report ("RESULT RATCHET: new={0} grown={1} stale={2} unexempted={3} (baseline {4}) scopeA={5}" -f `
-            $ratchetNew.Count, $ratchetGrown.Count, $ratchetStale.Count, $unexempted.Count, $baselineCount, $scopeACount)
+        Add-Report ("RESULT RATCHET: new={0} grown={1} stale={2} unexempted={3} roleMarked={4} (baseline {5}) scopeA={6}" -f `
+            $ratchetNew.Count, $ratchetGrown.Count, $ratchetStale.Count, $unexempted.Count, $markedHits.Count, $baselineCount, $scopeACount)
     }
     if ($exitCode -eq 0) {
         Add-Report 'RESULT PASS: scope-A symbol whitelist empty, every role classified, no public oracle hook; no unexempted hit beyond the ratchet baseline.'
     }
     else {
-        Add-Report ("RESULT FAIL: scopeA={0} unexempted={1} r8={2} unclassified={3}; no silent exemption." -f `
-            $scopeACount, $unexempted.Count, $r8Hits.Count, $roleHits.Count)
+        Add-Report ("RESULT FAIL: scopeA={0} unexempted={1} roleMarked={2} r8={3} unclassified={4} staleRoleMarkers={5}; no silent exemption." -f `
+            $scopeACount, $unexempted.Count, $markedHits.Count, $r8Hits.Count, $roleHits.Count, $staleMarkers.Count)
     }
 }
 catch {
