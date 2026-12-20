@@ -2150,3 +2150,65 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - **不落开关骨架**：`ghidra.db.nativeSettingsRowCodec.enabled` 只有建议与命名理由，无代码。
 - 不钉最终基线：DA220 口径 641/0/0/30 与 1196/0/0/3 是本次引用值，**以 `M1` 动工前复跑为准**（片设计 §7.2）。
 - 不碰 `LS-8`/`LS-6`/`LS-7` 的台账条目与历史 DA 正文；不改 `STAGE-INDEX` §4 第 4 行的 19 张表计数口径。
+
+> **编号追记（2026-12-21，DA226）**：`DA226` 已由「A12 换第二语料 + ① 证据落账」单占用；本 `M0` 条目合入 master 时**首个可用正式号改为 `DA227`**。原「首个可用 `DA226`」作历史保留。
+
+---
+
+## DA226 A12 换第二语料（Node.js v22.24.0 win-x64 `node.exe`）与 ① 证据落账：19 表全 MATCH、索引表只到 digest 级（2026-12-21）
+
+**日期**：2026-12-21　**基线**：`9ed693688f434399c029f21f86a9b33f5a7631bb`（`master`）
+**状态**：`A12` 由「暂不排期」改为「已以 `node.exe` 替代完成」；`LS-8` 前置 ① 记「已闭（`node.exe`）」。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，不改历史 DA 正文，不删 shell32 证据。
+**编号**：`DA226`。收号自检（2026-12-21，`9ed69368`）：`decision-log*.md` 内最大正式号为 `DA225`（2026-12-20 C2 内核 B1–B4 落账单），`DA226` 未被占用；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、事实
+
+#### 1. 语料（第二语料由 `shell32.dll` 换为 `node.exe`）
+
+| 项 | 值 |
+|---|---|
+| 发行版 | Node.js **v22.24.0 win-x64**（下载源 `nodejs.org`） |
+| 分发包 | zip **35,732,120 B** / sha256 `4263b6f7…e3366` |
+| 解出二进制 | `node.exe` **87,428,936 B** / sha256 `f691be79…ca825` |
+| 校验 | zip 与 exe 均与官方 `SHASUMS256.txt` 一致 |
+
+- shell32 那条线按 **STOP** 处理（版本 pin 不住、无来源包）。本单以 `node.exe` 替代第二语料，理由是**公开可下载 + 哈希可固定 + 结构更厚**；shell32 的 STOP 记录保留不改（DA210 §一/§二、`design/l2-slice-relocation-design.md` §2.2 原样）。
+
+#### 2. ① 证据（run `50663181408`，success）
+
+- artifact `a12-digest-pair` **3,429,490 B**，id `17380793743`。
+- **形态是「读路径对」，不是「导入对」**：C7 已删 Java 内存实现，`nativeMem=false` 直接抛 `T1: compatibility mode removed`，故本轮不存在「Java 腿导入」。此前口径中「Java 腿导入」的写法**作废**。
+- 19 表全 MATCH：`SUMMARY tables=19 match=19 empty=0 absent=0 diff=0 presence_diff=0 no_leg=0 rows_compared=173323 row_diffs=0`，`RESULT: PASS`；`dbdump --verify` **25 条 PASS / 0 FAIL**。
+- **覆盖口径（必须照写）**：行腿覆盖 **9 张长键表**；**10 张索引表 `mode=off`，只有 digest 级证据**。因此**不得**表述为「19 表全部逐行等价」。
+- 关键计数：`Relocations` **83,064**、`Symbols#0` **79,543**、`Comment History#0` **8,886**、`Function Data` **64,891**；7 张 `BigRefList` = 7,281 / 4,302 / 3,714 / 3,335 / 2,855 / 1,962 / 1,919（合计 **25,368**）。
+- 库与内核：`.gbf` **170,672,128 B**，sha256 `f0003351108d4852628461428f13860f77146da4d39b86a2b4c1e2119f13b260`；内核 ABI `0x10006` **ACTIVE**。
+
+#### 3. 缺口（如实记）
+
+1. 10 张索引表无逐行腿，只到 digest 级。
+2. 未跑 blender 备选。
+3. 语料是 `-noanalysis` 口径，未做 analysis 口径对拍。
+
+### 二、裁定
+
+1. **第二语料＝`node.exe`**（Node.js v22.24.0 win-x64）。`A12` 状态：由「暂不排期」改为「**已以 `node.exe` 替代完成**」。
+2. **`LS-8` 前置 ① 记已闭（`node.exe`）**；`LS-6`/`LS-7` 的 ⑤/① 引用同一语料。
+3. **判据切换**：`M1` 现行判据用 `node.exe` 一组（**83,064 / 79,543 / 8,886 / 64,891**）；历史一组（13,234 / 11,484 / 4,399，DA218）**保留为历史**，不作现行判据。
+4. **口径纠正**：本轮是读路径对；「Java 腿导入」不再是有效描述。
+5. **不得外推**：「19 表全 MATCH」≠「19 表逐行等价」；索引表只到 digest 级。
+6. 不改代码、ABI、`.gbf` 布局、开关默认；不改历史 DA 正文；不删 shell32 证据。
+
+### 三、落点
+
+1. 本条（`DA226`）。
+2. `STAGE-INDEX.md`：`LS-8` 行 ① 记已闭（`node.exe`）；`LS-6`/`LS-7` 的 ⑤/① 引用同一语料；`A12` 状态行由「暂不排期」改为「已以 `node.exe` 替代完成」。
+3. `design/l2-slice-relocation-design.md` §4.2：历史组保留为历史判据，新增 `node.exe` 组为 `M1` 现行判据。
+4. `design/l2-slice-function-design.md`、`design/l2-slice-references-design.md`：语料 pin 与 ① 引用改指 `node.exe`。
+5. `decision-log.md` 全局索引加行；「首个可用号」顺延 `DA227`。
+
+### 四、残余
+
+- 10 张索引表的逐行腿未做；若后续要求「索引行逐行等价」，须另跑逐行腿。
+- blender 备选未跑。
+- `-noanalysis` 之外的 analysis 口径未对拍。
+- shell32 线 STOP 不变；其历史计数（13,234 / 11,484 / 4,399 与 `36,700` 行）保留，不再作为第二语料判据。
