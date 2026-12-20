@@ -452,6 +452,10 @@ public final class NativeMemoryView {
 	static final int MULTIBYTE_RES_COUNT_OFFSET = 8;
 	static final int MULTIBYTE_RES_END_ADDR_OFFSET = 16;
 
+	/** {@code gn_mem_span_res} (C2 B2, header): 24 bytes, 8-byte aligned. */
+	static final int SPAN_RES_BYTES = 24;
+	static final int SPAN_RES_ALIGN = 8;
+
 	/** {@code GnMemStructOp} (header :2272-2281): 32 bytes, 8-byte aligned. */
 	static final int STRUCT_OP_BYTES = 32;
 	static final int STRUCT_OP_ALIGN = 8;
@@ -697,6 +701,8 @@ public final class NativeMemoryView {
 	private final MethodHandle memSearchStep;
 	private final MethodHandle memSearchClose;
 	private final MethodHandle memGetMultibyte;
+	private final MethodHandle memRouteProbe;
+	private final MethodHandle memSetSpanProjection;
 	private final MethodHandle memStructPlan;
 	private final MethodHandle memStructCommit;
 	private final MethodHandle memStructAbort;
@@ -834,6 +840,16 @@ public final class NativeMemoryView {
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
 				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+		// C2 B2 (K01/K05): append-only read-routing probe and span projection.
+		this.memRouteProbe = NativeDll.bind(symbols, "gn_mem_route_probe",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+		this.memSetSpanProjection = NativeDll.bind(symbols, "gn_mem_set_span_projection",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS));
 		this.memStructPlan = NativeDll.bind(symbols, "gn_mem_struct_plan",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
@@ -2283,6 +2299,88 @@ public final class NativeMemoryView {
 			Msg.debug(NativeMemoryView.class, "gn_mem_get_multibyte failed: " + t);
 			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
 			return null;
+		}
+	}
+
+	/**
+	 * Ask the kernel how a block-relative range must be read, without reading a byte
+	 * (C2 B2/K01, {@code gn_mem_route_probe}).
+	 * <p>
+	 * The block's image must already be attached: the shell pushes before it probes.
+	 * The verdict is one of the {@code GN_MEM_ROUTE_*} values of the header, which the
+	 * shell mirrors as its own {@code ROUTE_*} constants; the shell owns the product
+	 * messages, this method owns the wire.
+	 * 
+	 * @param manager native buffer manager handle
+	 * @param blockId native block id
+	 * @param offset offset within the block
+	 * @param len requested length (>= 0)
+	 * @return the {@code GN_MEM_ROUTE_*} verdict
+	 * @throws IllegalStateException if the kernel refuses the call or the ABI breaks: a
+	 *         probe that cannot answer must not turn into a silent Java read
+	 */
+	public int routeProbe(long manager, int blockId, long offset, long len) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment status = arena.allocate(ValueLayout.JAVA_INT);
+			MemorySegment spanEnd = arena.allocate(ValueLayout.JAVA_LONG);
+			int rc = (int) memRouteProbe.invokeExact(manager, blockId, offset, len, status, spanEnd);
+			if (rc != GN_OK) {
+				failFromKernel(rc);
+				throw new IllegalStateException(
+					"gn_mem_route_probe failed for block " + blockId + " (gn_mem code " + rc +
+						": " + describe(rc) + ")");
+			}
+			succeed();
+			return status.get(ValueLayout.JAVA_INT, 0);
+		}
+		catch (Throwable t) {
+			if (t instanceof IllegalStateException ise) {
+				throw ise;
+			}
+			// The exception carries the detail; the verdict has no lastError to read.
+			Msg.debug(NativeMemoryView.class, "gn_mem_route_probe failed: " + t);
+			throw new IllegalStateException(
+				"gn_mem_route_probe failed for block " + blockId + ": " + t);
+		}
+	}
+
+	/**
+	 * Derive and push one block's initialized projection (C2 B2/K05,
+	 * {@code gn_mem_set_span_projection}).
+	 * <p>
+	 * Best-effort by contract: the status ({@code GN_MEM_SPAN_*}) is returned rather than
+	 * thrown, because the projection feeds a future consumer and never the read this push
+	 * rides on. {@code GN_MEM_SPAN_NEEDS_BASE} means the kernel answered that a boundary's
+	 * key window has no base; the shell persists it and pushes again.
+	 * 
+	 * @param manager native buffer manager handle
+	 * @param blockId native block id
+	 * @param spaceId Java space id of the block
+	 * @param baseOffset space offset of the block's first byte
+	 * @param read {@code MemoryBlock.READ} bit present
+	 * @param write {@code MemoryBlock.WRITE} bit present
+	 * @param execute {@code MemoryBlock.EXECUTE} bit present
+	 * @return the {@code GN_MEM_SPAN_*} status, or -1 when the call itself failed
+	 */
+	public int setSpanProjection(long manager, int blockId, int spaceId, long baseOffset,
+			boolean read, boolean write, boolean execute) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment result = arena.allocate(SPAN_RES_BYTES, SPAN_RES_ALIGN);
+			result.set(ValueLayout.JAVA_INT, 0, SPAN_RES_BYTES);
+			int rc = (int) memSetSpanProjection.invokeExact(manager, blockId, spaceId, baseOffset,
+				read ? 1 : 0, write ? 1 : 0, execute ? 1 : 0, result);
+			if (rc != GN_OK) {
+				failFromKernel(rc);
+				return -1;
+			}
+			succeed();
+			return result.get(ValueLayout.JAVA_INT, 4);
+		}
+		catch (Throwable t) {
+			// Best-effort push: a call that broke leaves the block out of the projection,
+			// which is exactly what the shell's catch does with a -1.
+			Msg.debug(NativeMemoryView.class, "gn_mem_set_span_projection failed: " + t);
+			return -1;
 		}
 	}
 

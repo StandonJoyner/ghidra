@@ -1406,24 +1406,7 @@ fn plan_spans(
         // predicate is the same one: a byte-mapped record covers
         // `sub_length` view bytes, a bit-mapped record covers
         // `bit_length` view bits, and the span must lie inside one record.
-        let covered = store
-            .mapped
-            .get(&block_id)
-            .map(|records| {
-                records.iter().any(|record| {
-                    let width = if record.kind == 0 {
-                        crate::db::mem_mapped::mapped_record_width(record)
-                    } else {
-                        record.sub_length
-                    };
-                    span.block_offset >= record.sub_offset
-                        && span
-                            .block_offset
-                            .checked_add(span.len)
-                            .is_some_and(|end| end <= record.sub_offset + width)
-                })
-            })
-            .unwrap_or(false);
+        let covered = mapped_span_covered(store, block_id, span);
         if !covered {
             return Err(not_in_block(&format!(
                 "block {} offset {} is a {:?} sub-block with no mapped registration; \
@@ -1445,19 +1428,7 @@ fn plan_spans(
     // fall back to the original chain it names — that would resurrect the
     // pre-write bytes instead of reporting "not served" (DA187 D-5).
     if spans.iter().any(|span| {
-        span.kind == SubKind::FileBytesLive
-            && !store
-                .file_bytes_chains
-                .get(&block_id)
-                .is_some_and(|records| {
-                    records.iter().any(|record| {
-                        record.original_chain_id == span.chain_id
-                            && span
-                                .chain_offset
-                                .checked_add(span.len)
-                                .is_some_and(|end| end <= record.layer_size)
-                    })
-                })
+        span.kind == SubKind::FileBytesLive && !file_bytes_layer_covered(store, block_id, span)
     }) {
         return Err(not_in_block(&format!(
             "block {} offset {} needs a layered chain record for its file-bytes layer; \
@@ -1495,6 +1466,50 @@ fn plan_spans(
         }
     }
     Ok(spans)
+}
+
+/// Whether a mapped span lies inside one of the block's registered mapped
+/// records (T1 LS-1 C5c). Takes `&MemStore` because the registry lock is
+/// already held: the caller must never re-lock here.
+///
+/// A byte-mapped record (`kind == 0`) covers `mapped_record_width(record)` view
+/// bytes, a bit-mapped record covers `sub_length` view bits.
+pub(crate) fn mapped_span_covered(store: &MemStore, block_id: i32, span: &Span) -> bool {
+    store
+        .mapped
+        .get(&block_id)
+        .map(|records| {
+            records.iter().any(|record| {
+                let width = if record.kind == 0 {
+                    crate::db::mem_mapped::mapped_record_width(record)
+                } else {
+                    record.sub_length
+                };
+                span.block_offset >= record.sub_offset
+                    && span
+                        .block_offset
+                        .checked_add(span.len)
+                        .is_some_and(|end| end <= record.sub_offset + width)
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Whether a `FileBytesLive` span (a written layer) is covered by the layered
+/// chain record the shell pushed for that layer (U5, DA187 D-5).
+pub(crate) fn file_bytes_layer_covered(store: &MemStore, block_id: i32, span: &Span) -> bool {
+    store
+        .file_bytes_chains
+        .get(&block_id)
+        .is_some_and(|records| {
+            records.iter().any(|record| {
+                record.original_chain_id == span.chain_id
+                    && span
+                        .chain_offset
+                        .checked_add(span.len)
+                        .is_some_and(|end| end <= record.layer_size)
+            })
+        })
 }
 
 /// Plan a read: the resolver's spans, with the mapped kinds and the chains
@@ -5894,6 +5909,393 @@ pub extern "C" fn gn_mem_get_multibyte(
             out,
             out_cap,
             res,
+        )
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * C2-B2: read routing probe (K01) and span projection (K05)
+ * ------------------------------------------------------------------ *
+ *
+ * K01. `gn_mem_get_into` answers every "this path cannot serve it" as
+ * `-12`, which merges four different reasons: an uninitialized span, a
+ * FileBytes span the shell could name no chain window for (the image
+ * tiles it as `Unrouted`), a mapped span with no registered side state,
+ * and the two `plan_spans` refusals that only surface after a read
+ * started (an unopenable chain, a chain offset that does not fit 32
+ * bits). The Java shell had to re-derive that split from its own
+ * sub-block list before every read (`isNativeReadAvailable` /
+ * `canRouteToNative`) — the same decision, computed twice, in the layer
+ * that must not hold semantics. `gn_mem_route_probe` publishes the
+ * decision the kernel already makes, and reads nothing: no byte, no
+ * counter, no generation moves.
+ *
+ * K05. `gn_mem_set_span_keys` takes bare longs because a key used to be
+ * Java-only arithmetic (DA123). The mirror already holds the same address
+ * map snapshot the shell bound (`gn_mem_bind_sources`), and the same
+ * `address_map::Store::encode_relative` the shell's own `getKey` goes
+ * through (`gn_addr_map_encode`), so the per-span key ranges can be
+ * derived here from the image the shell just attached. `create` stays
+ * Java's: a boundary whose 4 GiB key window has no base comes back as
+ * `NEEDS_BASE`, and the shell persists it and re-pushes the snapshot.
+ */
+
+/// Route verdicts. `SERVED` is the only one the kernel answers with bytes;
+/// every other value names the layer that must answer instead.
+pub const GN_MEM_ROUTE_SERVED: u32 = 0;
+pub const GN_MEM_ROUTE_UNINITIALIZED: u32 = 1;
+pub const GN_MEM_ROUTE_MAPPED_UNSUPPORTED: u32 = 2;
+pub const GN_MEM_ROUTE_NO_WINDOW: u32 = 3;
+pub const GN_MEM_ROUTE_NOT_SERVED: u32 = 4;
+
+/// Body of [`gn_mem_route_probe`], inside the panic guard.
+fn route_probe_checked(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    len: i64,
+    out_status: *mut u32,
+    out_span_end: *mut i64,
+) -> i32 {
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    if offset < 0 {
+        return illegal_arg(&format!("negative probe offset {}", offset));
+    }
+    if len < 0 {
+        return illegal_arg(&format!("negative probe length {}", len));
+    }
+    if out_status.is_null() || out_span_end.is_null() {
+        return illegal_arg("null route-probe result");
+    }
+    let registry = stores();
+    let store = match registry.get(&bm) {
+        Some(store) => store,
+        None => return illegal_arg(&format!("block {} is not attached", block_id)),
+    };
+    let image = match store.images.get(&block_id) {
+        Some(image) => image,
+        None => return illegal_arg(&format!("block {} is not attached", block_id)),
+    };
+    // Same clamp as every other read: bytes past the block end are dropped, so
+    // `offset >= block_len` resolves to no spans and answers SERVED (Java never
+    // asks that, it clamps first).
+    let spans = match image.resolve(offset, len) {
+        Ok(spans) => spans,
+        Err(message) => return illegal_arg(&message),
+    };
+    let mut status = GN_MEM_ROUTE_SERVED;
+    let mut span_end = offset.saturating_add(len);
+    // The first decisive span in block-offset order decides, which is exactly
+    // the order the shell's old `canRouteToNative` walk visited them in.
+    for span in &spans {
+        let verdict = match span.kind {
+            SubKind::Uninitialized => Some(GN_MEM_ROUTE_UNINITIALIZED),
+            SubKind::Unrouted => Some(GN_MEM_ROUTE_NO_WINDOW),
+            SubKind::BitMapped | SubKind::ByteMapped => {
+                if mapped_span_covered(store, block_id, span) {
+                    None
+                } else {
+                    Some(GN_MEM_ROUTE_MAPPED_UNSUPPORTED)
+                }
+            }
+            SubKind::FileBytesLive => {
+                if file_bytes_layer_covered(store, block_id, span) {
+                    None
+                } else {
+                    Some(GN_MEM_ROUTE_NOT_SERVED)
+                }
+            }
+            SubKind::Buffer | SubKind::FileBytes => None,
+        };
+        if let Some(code) = verdict {
+            status = code;
+            span_end = span.block_offset;
+            break;
+        }
+    }
+    if status == GN_MEM_ROUTE_SERVED {
+        // The two refusals `plan_spans` only makes after the routing question is
+        // answered: an unopenable chain (`-13`) and a chain offset past 32 bits
+        // (`-12`). Both used to reach the shell as a failed read that fell back
+        // across, so they are NOT_SERVED here, not SERVED.
+        let unavailable = store.unavailable.get(&block_id);
+        let dead_chain = spans.iter().find(|span| {
+            matches!(
+                span.kind,
+                SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive
+            ) && unavailable.is_some_and(|ids| ids.contains(&span.chain_id))
+        });
+        let wide_offset = spans
+            .iter()
+            .filter(|span| !matches!(span.kind, SubKind::BitMapped | SubKind::ByteMapped))
+            .find(|span| i32::try_from(span.chain_offset).is_err());
+        if let Some(span) = dead_chain.or(wide_offset) {
+            status = GN_MEM_ROUTE_NOT_SERVED;
+            span_end = span.block_offset;
+        }
+    }
+    // Safety: both out pointers were checked non-NULL above.
+    unsafe {
+        *out_status = status;
+        *out_span_end = span_end;
+    }
+    GN_OK
+}
+
+/// Decide how a block-relative read must be served, without reading a byte.
+///
+/// The image must already be attached: a block the manager never pushed is `-2`
+/// (the shell pushes before it probes, so this is a shell bug, not a hole).
+/// `offset`/`len` are read positive or zero; the pair resolves with the same
+/// clamp every read uses, so `offset >= block_len` is a `SERVED` decision over an
+/// empty span set.
+///
+/// `out_status` receives `GN_MEM_ROUTE_*` and `out_span_end` the end of the
+/// servable prefix (block-relative; `offset + len` when `SERVED`).
+///
+/// Returns `0` for every verdict (a verdict is a result, not an error), `-1` for
+/// an invalid handle, `-2` for an argument or attachment refusal, `-101` for a
+/// panic.
+#[no_mangle]
+pub extern "C" fn gn_mem_route_probe(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    len: i64,
+    out_status: *mut u32,
+    out_span_end: *mut i64,
+) -> i32 {
+    ffi_body!({ route_probe_checked(bm, block_id, offset, len, out_status, out_span_end) })
+}
+
+/// One span-projection push's outcome. 24 bytes, 8-byte aligned; `size` >= 24.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GnMemSpanRes {
+    /// `sizeof(gn_mem_span_res)`; the kernel checks `>= 24`.
+    pub size: u32,
+    /// `GN_MEM_SPAN_*`.
+    pub status: u32,
+    /// `NEEDS_BASE` only: the block offset whose key window has no base.
+    pub need_offset: i64,
+    /// Reserved, always 0.
+    pub reserved: i64,
+}
+
+pub const GN_MEM_SPAN_STORED: u32 = 0;
+pub const GN_MEM_SPAN_NEEDS_BASE: u32 = 1;
+pub const GN_MEM_SPAN_NO_KEY: u32 = 2;
+/// `sizeof(gn_mem_span_res)`.
+pub const GN_MEM_SPAN_SIZE: usize = 24;
+
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<GnMemSpanRes>() == GN_MEM_SPAN_SIZE);
+    assert!(align_of::<GnMemSpanRes>() == 8);
+    assert!(offset_of!(GnMemSpanRes, size) == 0);
+    assert!(offset_of!(GnMemSpanRes, status) == 4);
+    assert!(offset_of!(GnMemSpanRes, need_offset) == 8);
+    assert!(offset_of!(GnMemSpanRes, reserved) == 16);
+};
+
+/// One boundary's key, from the snapshot the shell bound with
+/// `gn_mem_bind_sources`.
+enum BoundaryKey {
+    Key(i64),
+    NeedBase,
+    NoKey,
+}
+
+/// Body of [`gn_mem_set_span_projection`], inside the panic guard.
+fn set_span_projection_checked(
+    bm: u64,
+    block_id: i32,
+    space_id: u32,
+    base_offset: i64,
+    can_read: u32,
+    can_write: u32,
+    can_execute: u32,
+    out: *mut GnMemSpanRes,
+) -> i32 {
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    if out.is_null() || out as usize % std::mem::align_of::<GnMemSpanRes>() != 0 {
+        return illegal_arg("null or misaligned span-projection result");
+    }
+    // Safety: `out` was checked non-NULL and aligned; `size` is the caller's
+    // claim about its own struct, read before anything is written.
+    let claimed = unsafe { (*out).size } as usize;
+    if claimed < GN_MEM_SPAN_SIZE {
+        return illegal_arg(&format!(
+            "span-projection result size {} is smaller than {}",
+            claimed, GN_MEM_SPAN_SIZE
+        ));
+    }
+    if base_offset < 0 {
+        return illegal_arg("negative block base offset");
+    }
+    // Java hands over the record's three permission bits; the wire `perm` is
+    // composed here so the shell keeps no bit encoding of its own.
+    let perm = (can_read.min(1)) | (can_write.min(1) << 1) | (can_execute.min(1) << 2);
+    let mut registry = stores();
+    let store = match registry.get_mut(&bm) {
+        Some(store) => store,
+        None => return illegal_arg(&format!("block {} is not attached", block_id)),
+    };
+    let subs: Vec<(i64, i64)> = match store.images.get(&block_id) {
+        Some(image) => image
+            .sub_blocks()
+            .iter()
+            .map(|sub| (sub.block_offset, sub.byte_len))
+            .collect(),
+        None => return illegal_arg(&format!("block {} is not attached", block_id)),
+    };
+    let mut keys: Vec<(i64, i64)> = Vec::with_capacity(subs.len());
+    {
+        let sources = match store.sources.as_ref() {
+            Some(sources) => sources,
+            None => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+        };
+        let addr_map = match sources.address_map.as_ref() {
+            Some(addr_map) => addr_map,
+            None => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+        };
+        // `space_ids[rank]` is the Java space id of that rank (the same array
+        // `bound_space_id` reads), so the reverse lookup is a position search.
+        let rank = match sources
+            .space_ids
+            .iter()
+            .position(|id| *id == space_id as i32)
+        {
+            Some(rank) => rank as i32,
+            None => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+        };
+        let space_type = addr_map.space_type(rank).unwrap_or(address_map::TYPE_RAM);
+        let encode = |offset: i64| -> BoundaryKey {
+            let desc = address_map::AddrDesc {
+                rank,
+                type_: space_type,
+                offset,
+                flags: 0,
+                namespace: 0,
+            };
+            // `OP_CREATE` is the probing form of Java's `getKey(addr, true)`: it
+            // answers `NeedCreate` where `OP_MATCH` would answer "invalid", and it
+            // answers the very same key as `OP_MATCH` wherever the base exists.
+            // Nothing is created here — the shell persists, this only reports.
+            match addr_map.encode_relative(&desc, false, address_map::OP_CREATE) {
+                address_map::EncodeOutcome::Key(key) => BoundaryKey::Key(key),
+                address_map::EncodeOutcome::NeedCreate => BoundaryKey::NeedBase,
+                address_map::EncodeOutcome::Invalid | address_map::EncodeOutcome::IllegalClass => {
+                    BoundaryKey::NoKey
+                }
+            }
+        };
+        for (block_offset, byte_len) in &subs {
+            let lo_off = match base_offset.checked_add(*block_offset) {
+                Some(offset) => offset,
+                None => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+            };
+            let hi_off = match lo_off.checked_add(byte_len - 1) {
+                Some(offset) => offset,
+                None => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+            };
+            let key_lo = match encode(lo_off) {
+                BoundaryKey::Key(key) => key,
+                BoundaryKey::NeedBase => {
+                    return store_span_res(out, GN_MEM_SPAN_NEEDS_BASE, *block_offset)
+                }
+                BoundaryKey::NoKey => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+            };
+            let key_hi = match encode(hi_off) {
+                BoundaryKey::Key(key) => match key.checked_add(1) {
+                    Some(hi) => hi,
+                    None => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+                },
+                BoundaryKey::NeedBase => {
+                    return store_span_res(out, GN_MEM_SPAN_NEEDS_BASE, *block_offset)
+                }
+                BoundaryKey::NoKey => return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0),
+            };
+            // `gn_mem_set_span_keys` refuses empty or reversed ranges and the
+            // projection reader assumes `key_hi > key_lo`; keep that invariant.
+            if key_hi <= key_lo {
+                return store_span_res(out, GN_MEM_SPAN_NO_KEY, 0);
+            }
+            keys.push((key_lo, key_hi));
+        }
+    }
+    store.block_addr.insert(
+        block_id,
+        BlockAddrInfo {
+            space_id,
+            base_offset,
+            perm: perm as u8,
+        },
+    );
+    store.span_keys.insert(block_id, keys);
+    // One generation bump for the pair, where the old two-call push bumped once
+    // per call: the number only signals "the projection moved".
+    store.generation = store.generation.wrapping_add(1);
+    store_span_res(out, GN_MEM_SPAN_STORED, 0)
+}
+
+/// Write one span-projection outcome. Split out so every refusal below leaves
+/// the result record in the same shape.
+fn store_span_res(out: *mut GnMemSpanRes, status: u32, need_offset: i64) -> i32 {
+    let result = GnMemSpanRes {
+        size: GN_MEM_SPAN_SIZE as u32,
+        status,
+        need_offset,
+        reserved: 0,
+    };
+    // Safety: every caller checked `out` non-NULL and aligned (or is the one
+    // place that did, `set_span_projection_checked`).
+    unsafe { std::ptr::write_unaligned(out, result) };
+    GN_OK
+}
+
+/// Derive and push one block's initialized projection from the address map
+/// snapshot and the span lengths of the image the shell just attached (K05).
+///
+/// For every image entry `i` with block offset `bo` and length `n`:
+/// `key_lo = key(base + bo)`, `key_hi = key(base + bo + n - 1) + 1`, where `key`
+/// is `address_map::Store::encode_relative(OP_MATCH)` — the same encoding Java's
+/// `AddressMapDB.getKey(addr, false)` reaches through `gn_addr_map_encode`.
+///
+/// All-or-nothing: `out->status` is `GN_MEM_SPAN_STORED` with `block_addr` and
+/// `span_keys` written and the generation bumped, or one of
+/// `GN_MEM_SPAN_NEEDS_BASE` (`need_offset` names the boundary whose 4 GiB key
+/// window has no base — the shell persists it and pushes again) /
+/// `GN_MEM_SPAN_NO_KEY` (the address cannot be encoded, or no snapshot is bound),
+/// and nothing is stored.
+///
+/// Returns `0` for both outcomes, `-1` for an invalid handle, `-2` for an
+/// argument or attachment refusal, `-101` for a panic.
+#[no_mangle]
+pub extern "C" fn gn_mem_set_span_projection(
+    bm: u64,
+    block_id: i32,
+    space_id: u32,
+    base_offset: i64,
+    can_read: u32,
+    can_write: u32,
+    can_execute: u32,
+    out: *mut GnMemSpanRes,
+) -> i32 {
+    ffi_body!({
+        set_span_projection_checked(
+            bm,
+            block_id,
+            space_id,
+            base_offset,
+            can_read,
+            can_write,
+            can_execute,
+            out,
         )
     })
 }

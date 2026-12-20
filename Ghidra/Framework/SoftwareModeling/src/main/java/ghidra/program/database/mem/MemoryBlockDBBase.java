@@ -102,6 +102,18 @@ class MemoryBlockDBBase {
 	static final int NATIVE_OUTCOME_FAULT = 2;
 
 
+	// C2 B2 (K01): the kernel's routing verdicts, mirroring the header's GN_MEM_ROUTE_*
+	// (native/ghidra-native/include/ghidra_native_db.h). The shell keeps its own copies
+	// because naming db.NativeMemoryView on a line is itself a gate hit (R3), and these
+	// values are wire contract, not policy: the policy (which text, which walk) is below.
+	private static final int ROUTE_SERVED = 0;
+	private static final int ROUTE_UNINITIALIZED = 1;
+	private static final int ROUTE_MAPPED_UNSUPPORTED = 2;
+	private static final int ROUTE_NO_WINDOW = 3;
+	private static final int ROUTE_NOT_SERVED = 4;
+	private static final int ROUTE_NO_NATIVE = 5;
+
+
 	private List<MemoryBlockDB> mappedBlocks; // list of mapped blocks which map onto this block
 
 	/** Mode B 权威状态；壳声明的 record/memMap 由构造器与 refresh 镜像。 */
@@ -644,21 +656,15 @@ class MemoryBlockDBBase {
 
 	byte getByteBody(long offset) throws MemoryAccessException {
 		rejectMappedRead();
-		if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+		int route = probeRoute(offset, 1);
+		if (route == ROUTE_SERVED) {
 			byte[] one = new byte[1];
-			if (readNative(offset, one, 0, 1) == 1) {
+			int served = readNative(offset, one, 0, 1);
+			if (served == 1) {
 				return one[0];
 			}
 		}
-		SubMemoryBlock subBlock = getSubBlock(offset);
-		try {
-			return subBlock.getByte(offset);
-		}
-		catch (IOException e) {
-			checkValid(); 		 // may have changed without lock
-			authorityMemMap.dbError(e);
-		}
-		return 0;
+		return walkByte(offset);
 	}
 
 
@@ -674,12 +680,54 @@ class MemoryBlockDBBase {
 
 		len = (int) Math.min(len, length - offset);
 
-		if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
-			if (readNative(offset, b, off, len) == len) {
+		if (len == 0) {
+			return 0;
+		}
+
+		int route = probeRoute(offset, len);
+		if (route == ROUTE_SERVED) {
+			int served = readNative(offset, b, off, len);
+			if (served == len) {
 				return len;
 			}
 		}
+		return walkInto(offset, b, off, len);
+	}
 
+
+	/**
+	 * Reads one byte through the Java sub-block this offset falls in.
+	 * 
+	 * @param offset offset within this block
+	 * @return the byte
+	 * @throws MemoryAccessException if the sub-block refuses the read
+	 */
+	private byte walkByte(long offset) throws MemoryAccessException {
+		SubMemoryBlock subBlock = getSubBlock(offset);
+		try {
+			return subBlock.getByte(offset);
+		}
+		catch (IOException e) {
+			checkValid(); 		 // may have changed without lock
+			authorityMemMap.dbError(e);
+		}
+		return 0;
+	}
+
+
+	/**
+	 * Reads a range through the Java sub-block walk: the uninitialized path (where the walk
+	 * throws the historical "Attempted to read from uninitialized block"), and the whole
+	 * path when no native runtime is loaded.
+	 * 
+	 * @param offset offset within this block
+	 * @param b destination array
+	 * @param off destination offset
+	 * @param len requested length
+	 * @return the number of bytes the walk copied
+	 * @throws MemoryAccessException if a sub-block refuses the read
+	 */
+	private int walkInto(long offset, byte[] b, int off, int len) throws MemoryAccessException {
 		int totalCopied = 0;
 
 		try {
@@ -699,66 +747,112 @@ class MemoryBlockDBBase {
 
 
 	/**
-	 * Returns whether the native resolver may serve reads of this block: the kernel is loaded, a
-	 * native buffer manager exists, the block is initialized or mapped. A block whose first
-	 * sub-block is uninitialized never qualifies, because the Java sub-block walk owns that
-	 * semantic. A mapped block qualifies since C5d: the kernel serves its mapped spans through
-	 * the mapped records it derives from the persisted rows.
+	 * Asks the kernel how a block-relative range must be read (C2 B2/K01).
+	 * <p>
+	 * The kernel answers the four meanings {@code gn_mem_get_into}'s {@code -12} merges —
+	 * an uninitialized span, a mapped span with no registered side state, a file-bytes
+	 * span that can name no chain window, and the late refusals (an unopenable chain, a
+	 * chain offset past 32 bits) — so the shell no longer re-derives them by walking its
+	 * own sub-block list. Everything the shell still decides is <em>product</em>: which
+	 * exception text a verdict earns.
+	 * <p>
+	 * The image must be pushed first: the kernel judges the spans it was attached. A
+	 * manager or kernel that is not there is {@link #ROUTE_NO_NATIVE}, which keeps the
+	 * Java walk working for a program database that was opened without the native
+	 * runtime. A mapped block whose image cannot be attached is an explicit mapped
+	 * failure, never a silent Java re-read (C5d).
 	 * 
-	 * @return true if reads of this block may be attempted through the native resolver
+	 * @param offset offset of the read within this block
+	 * @param len requested length, always positive
+	 * @return one of the {@code ROUTE_*} verdicts
 	 */
-	private boolean isNativeReadAvailable() {
-		if (authorityMemMap.getNativeBufferMgrHandle() == 0) {
-			return false;
-		}
+	private int probeRoute(long offset, int len) throws MemoryAccessException {
 		if (!isInitializedBody() && !isMappedBody()) {
-			return false;
+			// A block whose first sub-block is a hole: the Java walk owns every read of it, which
+			// is the block-level gate the shell always had (see isNativeReadAvailable, removed).
+			return ROUTE_NO_NATIVE;
 		}
 		if (isMappedBody() && MemoryMapDB.isMappedOracleForTests()) {
-			// Test-tree oracle mode: mapped spans read through the Java walk only.
-			return false;
+			// Test-tree oracle mode: a mapped block is read through the Java walk only.
+			return ROUTE_NO_NATIVE;
 		}
-		return getNativeView() != null;
+		NativeMemoryView view = getNativeView();
+		long mgr = authorityMemMap.getNativeBufferMgrHandle();
+		if (view == null || mgr == 0) {
+			return ROUTE_NO_NATIVE;
+		}
+		int blockId = (int) id;
+		boolean pushed = pushNativeImage(view, mgr, blockId);
+		if (!pushed) {
+			// The image the kernel would judge could not be built: the same explicit failure the
+			// read path always raised here (a mapped block reports the mapped side state), never a
+			// silent Java re-read.
+			throw imageFailure();
+		}
+		boolean mappedReady = true;
+		if (hasMappedSubBlocks()) {
+			mappedReady = authorityMemMap.ensureMappedSourceImages((MemoryBlockDB) this);
+		}
+		if (!mappedReady) {
+			return ROUTE_MAPPED_UNSUPPORTED;
+		}
+		int route = view.routeProbe(mgr, blockId, offset, len);
+		if (routeFails(route)) {
+			// The verdict whose product text this shell owns: raise it here so both read bodies only
+			// ask "kernel, Java walk, or already answered".
+			throw routeFailure(route, offset);
+		}
+		return route;
 	}
 
 
 	/**
-	 * Returns whether a range may be served by the kernel. An uninitialized span forces the Java
-	 * sub-block walk: the kernel answers an uninitialized span with zeros, which is not what the
-	 * Java path reports. A mapped span is served by the kernel since C5d through its registered
-	 * mapped records.
-	 * <p>
-	 * A file-bytes span is served from the unmodified chain of the file it was cut from, which
-	 * only answers for the bytes that were never overwritten. C7 removed the Java stay for a span
-	 * that can name no window in the original chains: such a read fails explicitly
-	 * ({@link IllegalStateException}) instead of being silently re-read in Java.
+	 * Builds the exception a failed image push earns: the mapped-side-state failure for a mapped
+	 * block (C5d), the historical "image unavailable" failure otherwise. The first is the checked
+	 * type the old read path threw and the second is unchecked, so the unchecked one is raised
+	 * here rather than returned: the caller's type must stay what it always was.
 	 * 
-	 * @param offset offset of the read within this block
-	 * @param len length of the read
-	 * @return true if the range touches no span that the kernel must not serve
+	 * @return the checked exception to throw
 	 */
-	private boolean canRouteToNative(long offset, int len) {
-		long end = offset + len;
-		int index = indexOfSubBlockAt(offset);
-		if (index < 0) {
-			return false;
+	private MemoryAccessException imageFailure() {
+		int code = getNativeView().lastErrorCode();
+		if (isMappedBody()) {
+			return mappedFailure("read", code);
 		}
-		for (; index < subBlocks.size(); index++) {
-			SubMemoryBlock subBlock = subBlocks.get(index);
-			if (subBlock.getStartingOffset() >= end) {
-				break;
-			}
-			if (!subBlock.isMapped() && !subBlock.isInitialized()) {
-				return false;
-			}
-			if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
-				fileBytesSubBlock.getNativeSegments() == null) {
-				throw new IllegalStateException(
-					"T1: native read of a FileBytes span with no chain window at block " + id +
-						" offset " + offset + "; the Java read fallback was removed (C7)");
-			}
+		throw new IllegalStateException(
+			"native read image unavailable for block " + id + " (gn_mem code " + code + ": " +
+				NativeMemoryView.describe(code) + ")");
+	}
+
+
+	/**
+	 * Whether a verdict is one the shell must raise rather than walk. Kept as a predicate so the
+	 * tests below are a single call and the two failure verdicts stay named in one place.
+	 * 
+	 * @param route the kernel verdict
+	 * @return true for the two verdicts that own an exception text
+	 */
+	private boolean routeFails(int route) {
+		return route == ROUTE_MAPPED_UNSUPPORTED || route == ROUTE_NO_WINDOW;
+	}
+
+
+	/**
+	 * Builds the exception a failing routing verdict earns. The two texts are the ones the
+	 * shell always produced: the mapped-side-state failure and C7's "no chain window"
+	 * failure; the uninitialized verdict is not a failure here, it is the Java walk.
+	 * 
+	 * @param route the failing verdict
+	 * @param offset offset of the read within this block
+	 * @return the checked exception to throw
+	 */
+	private MemoryAccessException routeFailure(int route, long offset) {
+		if (route == ROUTE_NO_WINDOW) {
+			throw new IllegalStateException(
+				"T1: native read of a FileBytes span with no chain window at block " + id +
+					" offset " + offset + "; the Java read fallback was removed (C7)");
 		}
-		return true;
+		return mappedFailure("read", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
 	}
 
 
@@ -790,62 +884,56 @@ class MemoryBlockDBBase {
 
 
 	/**
-	 * Reads a range through the kernel. A {@code -12} (not-in-block) answer is the one defined
-	 * split that stays in Java: an uninitialized span has no bytes to read, and the Java
-	 * sub-block walk owns that semantic (it throws "Attempted to read from uninitialized
-	 * block"). Every fault is an explicit failure (C7): the read is never re-run in Java.
+	 * Reads a range through the kernel. The routing question is already answered by
+	 * {@link #probeRoute(long, int)}: a {@code SERVED} verdict means the image exists and the
+	 * spans are servable, so the only outcomes left here are the bytes and the late faults
+	 * (a chain that went away, a short count). A {@code -12} that still arrives means the
+	 * image moved between the probe and the read; it keeps its historical meaning, a Java
+	 * walk, which is why the caller compares the count with the request.
 	 * 
 	 * @param offset offset of the read within this block
 	 * @param b destination array
 	 * @param off destination offset
 	 * @param len requested length
-	 * @return the number of bytes the kernel wrote, or -1 if the range is an uninitialized span
+	 * @return the number of bytes the kernel wrote, or -1 for a {@code -12} gap
 	 */
 	private int readNative(long offset, byte[] b, int off, int len)
 			throws MemoryAccessException {
 		long mgr = authorityMemMap.getNativeBufferMgrHandle();
 		int blockId = (int) id;
-		NativeMemoryView view = getNativeView();
-		if (view == null || mgr == 0) {
-			throw new IllegalStateException(
-				"T1: native single-block read unavailable for block " + blockId);
+		int count = getNativeView().getInto(mgr, blockId, offset, b, off, len);
+		if (nativeOutcome(count, len) == NATIVE_OUTCOME_SERVED) {
+			NATIVE_SERVED_READS.incrementAndGet();
+			NATIVE_SERVED_BYTES.addAndGet(len);
+			return count;
 		}
-		if (!pushNativeImage(view, mgr, blockId)) {
-			int code = view.lastErrorCode();
-			if (isMappedBody()) {
-				throw mappedFailure("read", code);
+		if (nativeOutcome(count, len) == NATIVE_OUTCOME_GAP) {
+			// A -12 on a block that carries a mapped window means the mapped side state went
+			// missing: an explicit failure, never a silent Java re-read (C5d). Everywhere else
+			// the gap is the Java walk's business.
+			if (hasMappedSubBlocks()) {
+				throw mappedFailure("read", count);
 			}
-			throw new IllegalStateException(
-				"native read image unavailable for block " + blockId + " (gn_mem code " + code +
-					": " + NativeMemoryView.describe(code) + ")");
+			return -1;
 		}
-		if (hasMappedSubBlocks() && !authorityMemMap.ensureMappedSourceImages((MemoryBlockDB) this)) {
-			throw mappedFailure("read", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+		throw readFault(count);
+	}
+
+
+	/**
+	 * Builds the exception a failed single-block read earns: the mapped-side-state failure for
+	 * a mapped block, C7's explicit failure otherwise (the read is never re-run in Java).
+	 * 
+	 * @param code the negative {@code gn_mem_*} code the kernel answered
+	 * @return the checked exception to throw
+	 */
+	private MemoryAccessException readFault(int code) {
+		if (isMappedBody()) {
+			return mappedFailure("read", code);
 		}
-		int count = view.getInto(mgr, blockId, offset, b, off, len);
-		switch (nativeOutcome(count, len)) {
-			case NATIVE_OUTCOME_SERVED:
-				NATIVE_SERVED_READS.incrementAndGet();
-				NATIVE_SERVED_BYTES.addAndGet(len);
-				return count;
-			case NATIVE_OUTCOME_GAP:
-				// -12: the kernel answered that the request lies outside what the image can serve
-				// (an uninitialized span), writing nothing. That semantic belongs to the Java
-				// sub-block walk. For a block that carries a mapped window the gap means the
-				// mapped side state is missing: an explicit failure, never a silent Java re-read
-				// (C5d), whether the window is the whole block or the later span of a mixed one.
-				if (hasMappedSubBlocks()) {
-					throw mappedFailure("read", count);
-				}
-				return -1;
-			default:
-				if (isMappedBody()) {
-					throw mappedFailure("read", count);
-				}
-				throw new IllegalStateException(
-					"native single-block read failed for block " + blockId + " (gn_mem code " +
-						count + ": " + NativeMemoryView.describe(count) + ")");
-		}
+		throw new IllegalStateException(
+			"native single-block read failed for block " + id + " (gn_mem code " + code + ": " +
+				NativeMemoryView.describe(code) + ")");
 	}
 
 
@@ -1025,7 +1113,7 @@ class MemoryBlockDBBase {
 				nativeImageAttached = true;
 				nativeImageHandle = mgr;
 				nativeImageStale = false;
-				pushNativeProjectionKeys(view, mgr, blockId, subs);
+				pushNativeProjectionKeys(view, mgr, blockId);
 			}
 			else {
 				nativeImageAttached = false;
@@ -1038,41 +1126,40 @@ class MemoryBlockDBBase {
 
 
 	/**
-	 * Enrols this block's spans in the kernel's initialized-address
-	 * projection (LS-2 DA123 route C): pushes the block's space, base
-	 * offset and permissions, then one opaque long-key range per
-	 * {@code subs} entry -- {@code [getKey(firstByte), getKey(lastByte)+1)}
-	 * from the address map, the single implementation of address-key
-	 * arithmetic. The kernel stores and sorts these longs; it never
-	 * derives one. {@code subs} is in block-offset order, which is the
-	 * alignment the kernel's span-key array contract requires.
+	 * Enrols this block's spans in the kernel's initialized-address projection (LS-2 DA123
+	 * route C): pushes the block's space, base offset and permission bits, and lets the kernel
+	 * derive one opaque long-key range per image span — {@code [key(firstByte),
+	 * key(lastByte)+1)} — from the address map snapshot this shell bound.
 	 * <p>
-	 * Best-effort by design: the projection feeds a future consumer
-	 * (code-unit merge), never the read path this push exists for, so any
-	 * failure -- an address the map refuses, an overflow at a space end --
-	 * leaves the block simply absent from the projection (the kernel
-	 * clears pushed keys on every attach/reload) and reads unaffected.
+	 * C2 B2/K05 moved the derivation down: the length of each span is already in the image the
+	 * shell just attached, and the encoding is {@code address_map::Store::encode_relative},
+	 * the same code {@code AddressMapDB.getKey} reaches through {@code gn_addr_map_encode}.
+	 * The {@code create} half of {@code getKey(addr, true)} stays here, because only the shell
+	 * may persist a base: the two {@code getKey} calls below cover the block's first and last
+	 * byte, and the kernel reports {@code NEEDS_BASE} for a boundary whose key window is still
+	 * unbacked (a block crossing more than two 4 GiB windows).
 	 * <p>
-	 * Must be called while holding the lock of this block, immediately
-	 * after a successful image push.
+	 * Best-effort by design: the projection feeds a future consumer (code-unit merge), never
+	 * the read path this push exists for, so any failure — an address the map refuses, an
+	 * overflow at a space end, a base the kernel still lacks — leaves the block simply absent
+	 * from the projection (the kernel clears pushed keys on every attach/reload) and reads
+	 * unaffected.
+	 * <p>
+	 * Must be called while holding the lock of this block, immediately after a successful
+	 * image push. The lock order is unchanged from the old key loop: this block, then the
+	 * address map.
 	 */
-	private void pushNativeProjectionKeys(NativeMemoryView view, long mgr, int blockId,
-			NativeMemoryView.SubSpec[] subs) {
+	private void pushNativeProjectionKeys(NativeMemoryView view, long mgr, int blockId) {
 		try {
 			Address start = startAddress;
 			AddressMap addrMap = authorityMemMap.getAddressMap();
-			int perm = (isReadBody() ? 1 : 0) | (isWriteBody() ? 2 : 0) | (isExecuteBody() ? 4 : 0);
-			long[] keys = new long[subs.length * 2];
-			for (int i = 0; i < subs.length; i++) {
-				NativeMemoryView.SubSpec sub = subs[i];
-				long lo = addrMap.getKey(start.add(sub.blockOffset()), true);
-				long hi = addrMap.getKey(start.add(sub.blockOffset() + sub.byteLen() - 1), true) + 1;
-				keys[2 * i] = lo;
-				keys[2 * i + 1] = hi;
-			}
-			view.setBlockAddr(mgr, blockId, start.getAddressSpace().getSpaceID(),
-				start.getOffset(), perm);
-			view.setSpanKeys(mgr, blockId, keys);
+			addrMap.getKey(start, true);
+			addrMap.getKey(start.add(length - 1), true);
+			// A base may have been created just above, so the snapshot the mem store holds is
+			// re-bound before the kernel derives from it.
+			NativeImageSources.bind((MemoryBlockDB) this, mgr);
+			view.setSpanProjection(mgr, blockId, start.getAddressSpace().getSpaceID(),
+				start.getOffset(), isReadBody(), isWriteBody(), isExecuteBody());
 		}
 		catch (RuntimeException e) {
 			// Projection enrolment is best-effort (see above): swallow and
@@ -1088,8 +1175,9 @@ class MemoryBlockDBBase {
 	 * <p>
 	 * A file-bytes sub-block can contribute several entries, because the bytes of one sub-block
 	 * may run over more than one storage layer of the file it was cut from and each layer is a
-	 * chain of its own.  A sub-block that can name no window (see
-	 * {@link #canRouteToNative(long, int)}) still contributes exactly one entry, marked
+	 * chain of its own.  A sub-block that can name no window (the
+	 * {@code GN_MEM_ROUTE_NO_WINDOW} verdict of {@code gn_mem_route_probe}) still contributes
+	 * exactly one entry, marked
 	 * {@link NativeMemoryView#SUB_KIND_UNROUTED} with chain {@code -1}: the entries must tile
 	 * this block without a gap, so the layout stays decodable, and the marker makes the kernel
 	 * itself refuse reads of that span and keep it out of the initialized projection, instead
