@@ -248,6 +248,12 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 		NativeMemoryView.AddBlock added = view.addBlockNative(manager, blocksTable, subsTable,
 			addrMapTable, snapshot, name, null, null, flags, addrMap.getKey(startAddress, true),
 			length, getSegment(startAddress), subs);
+		// The kernel moved both row trees; the master records must follow them or a
+		// reopen reads the stale root and loses the rows written after it. Adopted
+		// before the status check: a rolled-back call still leaves the tables
+		// somewhere, and a refusal that wrote nothing reports the entry root, which
+		// is a no-op here.
+		adoptRowRootsFromNative(added.blocksRoot(), added.subsRoot());
 		if (!added.ok()) {
 			Msg.debug(this, "C11: gn_mem_struct_add_block refused, writing rows in Java: " +
 				view.lastError());
@@ -748,6 +754,29 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 	@Override
 	long nativeBlocksTableHandle() throws IOException {
 		return NativeMemoryView.nativeTableHandle(memBlockTable);
+	}
+
+	/**
+	 * Adopt the roots the kernel published for the two row tables a native write
+	 * touched (append-only root return).
+	 * <p>
+	 * The kernel owns the trees behind {@code Memory Blocks} and
+	 * {@code Sub Memory Blocks}; a write can split a node and mint a new root
+	 * without this table object noticing. The persisted {@code TableRecord} must
+	 * agree or a reopen reads the stale tree: that is the LS-1 reopen failure
+	 * where the block rows are visible and their sub rows are not.
+	 * <p>
+	 * Only the two tables the write belongs to are touched, each with the root the
+	 * kernel reported for it; a negative root means "not reported" and is skipped,
+	 * and adoption of an unchanged root is a no-op, so calling this after a
+	 * refusal changes nothing.
+	 * @param blocksRoot root of {@code Memory Blocks} after the write, -1 unknown
+	 * @param subsRoot root of {@code Sub Memory Blocks} after the write, -1 unknown
+	 */
+	@Override
+	void adoptRowRootsFromNative(int blocksRoot, int subsRoot) {
+		NativeMemoryView.adoptRootFromNative(memBlockTable, blocksRoot);
+		NativeMemoryView.adoptRootFromNative(subBlockTable, subsRoot);
 	}
 
 	@Override

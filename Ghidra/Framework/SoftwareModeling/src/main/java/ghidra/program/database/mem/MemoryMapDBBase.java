@@ -790,6 +790,11 @@ class MemoryMapDBBase {
 		long planHandle = plan.plan();
 		try {
 			NativeMemoryView.StructCommit commit = view.structCommit(manager, planHandle);
+			// The commit writes both row tables, so both trees may have moved to a
+			// new root. Adopt them before the status check: the master records must
+			// name the tree the tables are on even when the commit stopped half way,
+			// or a reopen reads the stale root (LS-1 M1b reopen failure).
+			adapter.adoptRowRootsFromNative(commit.blocksRoot(), commit.subsRoot());
 			if (!commit.ok()) {
 				throw new IOException(view.lastError());
 			}
