@@ -1,0 +1,18 @@
+C2 B4 角色标记清单
+
+结论：本批新增行 **0 条** `c2-role` 标记。
+
+核对方式：
+  git diff f3d7789e -- Ghidra/ | grep -c "^+.*c2-role"   =>  0
+  -Mode Full 的 roleMarked：基线 48 -> 本批 48（未变）
+  staleRoleMarkers：0 -> 0
+
+为什么没有：
+1. 本批新增的壳行（`MemoryMapDBBase` 两个 `int fit = ...` 与两个状态测试）既不是
+   「驱动 native 游标/句柄的循环」，也不是「保留一条 Java 兜底」：没有索引时它们
+   **显式失败**（IllegalStateException），不落回 Java 的 AddressSet 判定。
+2. `NativeMemoryView.structFit` 属 marshalling 角色的纯绑定方法（同 B2 的 `routeProbe`、
+   B3 的 `writeProbe`），按既有约定不加逐行标记。
+3. `mem_addr_index::fit_range` 是只读查询，没有游标、没有句柄状态推进。
+
+逐条清单：（空）

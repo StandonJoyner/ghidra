@@ -153,6 +153,15 @@ class MemoryMapDBBase {
 	private static final int WRITE_UNINITIALIZED = 4;
 
 
+	// C2 B4 (K08): the kernel's structure-admission verdicts, mirroring the header's
+	// GN_MEM_FIT_* (native/ghidra-native/include/ghidra_native_db.h). The shell keeps its
+	// own copies for the same reason the write side keeps WRITE_*: these are wire
+	// contract, while the text each one produces is policy and stays below.
+	private static final int FIT_OK = 0;
+	private static final int FIT_OVERLAP = 1;
+	private static final int FIT_NO_INDEX = 2;
+
+
 	private DataConverter defaultEndian;
 
 	private List<MemoryBlockDB> blocks;// sorted list of blocks
@@ -233,7 +242,11 @@ class MemoryMapDBBase {
 		this.fileBytesAdapter = bytesAdapter;
 		bytesAdapter.memMap = (MemoryMapDB) this;
 		requireNativeMemRuntime();
-		pushNativeAddrIndex();
+		// C2 B4 (K08): a harness must leave the shell in the state the product constructor
+		// leaves it in — block list loaded from the rows, address index pushed — because
+		// structure admission is answered by the kernel's index and has no Java fallback.
+		// Calling only the push here could never push: it needs the block list.
+		initializeBlocks();
 	}
 
 
@@ -1647,11 +1660,18 @@ class MemoryMapDBBase {
 			// the code manager will be locked until the remove is done
 			try {
 				Address newEndAddr = newStartAddr.addNoWrap(block.getSize() - 1);
-				AddressSet set = new AddressSet(allAddrSet); // could be slow
-				set.delete(block.getStart(), block.getEnd());
-				if (set.intersects(newStartAddr, newEndAddr)) {
+				// C2 B4 (K08): the moved block is excluded by id, which is exactly the
+				// range the shell used to delete from its own set before intersecting.
+				int fit = getNativeView().structFit(getNativeBufferMgrHandleBody(),
+					newStartAddr.getAddressSpace().getSpaceID(), newStartAddr.getOffset(),
+					newEndAddr.getOffset(), (int) block.getID());
+				if (fit == FIT_OVERLAP) {
 					throw new MemoryConflictException(
 						"Block move conflicts with another existing memory block");
+				}
+				if (fit != FIT_OK) {
+					throw new IllegalStateException(
+						"T1: structure admission has no native address index (fit " + fit + ")");
 				}
 				try {
 					memBlock.setStartAddress(newStartAddr);
@@ -2793,9 +2813,17 @@ class MemoryMapDBBase {
 					"Block may not span image base address (" + imageBase + ")");
 			}
 		}
-		if (allAddrSet.intersects(start, end)) {
+		// C2 B4 (K08): whether the range is free is the kernel's answer over the address
+		// index it mirrors; the shell no longer intersects its own AddressSet here.
+		int fit = getNativeView().structFit(getNativeBufferMgrHandleBody(), space.getSpaceID(),
+			start.getOffset(), end.getOffset(), -1);
+		if (fit == FIT_OVERLAP) {
 			throw new MemoryConflictException(
 				"Part of range (" + start + ", " + end + ") already exists in memory.");
+		}
+		if (fit != FIT_OK) {
+			throw new IllegalStateException(
+				"T1: structure admission has no native address index (fit " + fit + ")");
 		}
 	}
 
