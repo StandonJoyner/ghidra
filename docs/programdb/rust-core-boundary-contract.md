@@ -596,7 +596,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 ### 10.5 `LS-5c`：DataType 签名簇（`program.database.data` c 子拆分）
 
-片设计：`design/l2-slice-datatype-signature-design.md`。状态：**已立项（2026-12-14，DA170）；`M0` 内核前置已完成（`Calling Conventions` 非长键读对取证，双语料 PASS）；`M1`/`M2`/`M3` 未开工**；
+片设计：`design/l2-slice-datatype-signature-design.md`。状态：**已立项（2026-12-14，DA170）；`M0` 内核前置已完成（`Calling Conventions` 非长键读对取证，双语料 PASS）；`M1`/`M2`/`M3` 已关账（DA213，2026-12-19；PR #6 `b071a782` / #7 `405eeb23` / #8 `ae92e19d` / #9 `bf5db8a8`，五条出口全绿；签名开关 `nativeDataTypeSignatureRowCodec` 仍默认关，翻默认另立单）**（2026-12-20 订正：原句「`M1`/`M2`/`M3` 未开工」为立项期状态，已作废）；
 用户裁定三子片分开立项（a 脊梁 DA165 已关账、b 叶类型 DA169 已关账、c 签名簇本节）。`LS-5` 登记于 DA148；
 本节只覆盖 c 子拆分三张主表，Settings 四表（含两个 `* Names` 伴随表）归属未定，不在本节义务内。
 
