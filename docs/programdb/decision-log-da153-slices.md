@@ -1751,3 +1751,75 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 
 - **不动**：产品代码、ABI/`GN_ABI_VERSION`、`.gbf` 布局、任何开关默认、历史条目正文（本单明确要求改写处除外）。
 - **未决**：① `LS-7` 立项与 `M1`（①⑤ 未闭、shell32 语料未 pin）；② `LS-6` shell32 腿；③ `LS-5d` `M0` 与翻默认单；④ A13 W3b 另立单时点；⑤ DBK-1 / C2 577 / DA184 排期。
+
+---
+
+## DA222 `LS-6` ① npp 腿落账：四表差分对 1 MATCH / 2 EMPTY / 3 absent，① 只剩 shell32 腿（2026-12-20）
+
+**日期**：2026-12-20　**基线**：`0326d493d65d6b0ffad29cff1277259146314e25`（`master`）
+**状态**：docs-only；只落 `LS-6` 判据 ① 的 npp 腿结果。不改产品代码、不建分支、不推送、不改 ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、不改 `.gbf` 布局、不改任何开关默认（DA215）。历史条目正文不改。
+**编号**：`DA222`。收号自检（2026-12-20，`0326d493`）：`decision-log*.md` 内最大正式号为 `DA221`，`DA222` 未被占用；`DA-待定-ls7` 的编号追记已写明「首个可用正式号改为 `DA222`」，与本号一致。
+
+### 一、结论
+
+1. **① 在 npp 侧已闭**：CI run `50604385648` **PASS**，pair 退出码 **0**，artifact `ls6-npp-pair` **10,752,001 B**。
+2. 四表 + 两索引兄弟的逐表差分汇总（SUMMARY）：`tables=6` / **`match=1`** / `empty=2` / `absent=3` / `diff=0` / `presence_diff=0` / `no_leg=0`。
+3. `Function Data` 两腿（Java / native）均 **8,351 行**，`keyfnv` **`34bf8c80711cc210`**、`bodyfnv` **`c4853941df22c443`** 两侧相同，
+   逐行 `compared=8351` / **`diffs=0`**；`dbdump --verify` **PASS**。
+4. `Thunk Functions` / `Thunk Functions#0` 两腿各 **0 行**（**EMPTY**，按片设计对此零行表只验空表形状、不作行等价证据）；
+   `Function Tags`、`Function Tag Map`、`Function Tag Map#0` 两腿均 **absent**。
+5. `.gbf` **20,250,624 B** / `c0b9e2ed4c74289f364980c301301a14b74032fca44052a9d8fd91b33e10495f`；
+   `dbdump` sha256 `5b9904732178b8d679b63e109d857a11373cd3f987cf8d990cf39c8cc24f928f`。
+6. **`LS-6` 仍不立项、`M1` 不开工**：① 只剩下 shell32 腿；⑤ 的 shell32 侧与标签两表构造负载兜底同样未做。
+   DA219 §四/§五的判据口径、DA220 的基线锚点均不变。
+
+### 二、逐表结果（npp v8.9.8.1，`-noanalysis`）
+
+| 表 | 两腿 | 判定 | 读数 |
+|---|---|---|---|
+| `Function Data` | Java / native | **MATCH** | 8,351 / 8,351 行；`keyfnv=34bf8c80711cc210`、`bodyfnv=c4853941df22c443` 两侧相同；`compared=8351`、`diffs=0`；`dbdump --verify` PASS |
+| `Thunk Functions` | Java / native | **EMPTY** | 0 / 0 行（按片设计不作行等价证据） |
+| `Thunk Functions#0` | Java / native | **EMPTY** | 0 / 0 行（索引兄弟，同上） |
+| `Function Tags` | Java / native | **absent** | 两腿均无该表（惰性建表未触发） |
+| `Function Tag Map` | Java / native | **absent** | 同上 |
+| `Function Tag Map#0` | Java / native | **absent** | 同上（随主表惰性建） |
+
+- 汇总：`tables=6 match=1 empty=2 absent=3 diff=0 presence_diff=0 no_leg=0`。
+
+### 三、语料 pin
+
+- npp **v8.9.8.1**：zip `beddf554…f225f414`；`notepad++.exe` **8,546,288 B** /
+  `c52c9ed2ec6d0b5b3f243b29f2124f98db56b6ba92bb42a9af2665709464b3cf`，与 DA218 pin **一致**。
+- shell32 仍未 pin（版本与 sha256），本单不处理；① 的另一腿因此无证据。
+
+### 四、环境级事实两条（**不是**产品缺陷，本单不改代码）
+
+1. **发行版必须自带内核 `.dll`，并在 `support/launch.properties` 追加 `nativeBufferMgr` / `nativeManaged` / `nativeMem`**，
+   否则 headless 一建程序就报 native memory unavailable——C7（DA196）已删 Java 回退，缺失时不再静默降级。
+   本单只登记，不改 `launch.properties`、不改发行脚本（属产品发行形态，另单处理）。
+2. **本轮交付脚本有两处会在真实环境必撞**（脚本侧问题，非内核/产品缺陷）：
+   - 建项目目录前未 `rm -rf` 后重建——`DefaultProjectManager` 要求目录已存在；
+   - Java 腿日志前缀 `INFO  TableDigest.java> DIGEST … (GhidraScript)` 未被归一化。
+   两处只登记为交付工具债，本单不修脚本。
+
+### 五、不动的东西
+
+- 不改产品代码、不建分支、不推送；文档以 patch 交付，基线 `0326d493`，`git apply --check` 通过。
+- 不改 ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、不改 `.gbf` 布局、不改任何开关默认（DA215）。
+- 不改 DA219/DA220 历史条目正文；DA220 的 `641/0/0/30` / `1196/0/0/3` 锚点不变（本单未跑测试套件）。
+- **不宣称 `LS-6` 立项、不宣称 `M1` 可开工**；① 只闭 npp 腿，②–⑥ 的状态不变。
+
+### 六、落点
+
+| 文件 | 改动 |
+|---|---|
+| `docs/programdb/decision-log-da153-slices.md` | 本条 |
+| `docs/programdb/STAGE-INDEX.md` | §4 第 5 行「状态/前置」列；§4.1 `LS-6` 行状态 |
+| `docs/programdb/design/l2-slice-function-design.md` | §2.2 欠项回填；§6.3 复检记录 |
+| `docs/programdb/decision-log.md` | 全局索引增 `DA222` 行；未发号条目「首个可用号」顺延 |
+
+### 七、未决
+
+1. shell32 腿的语料 pin（版本/sha256）与 `A12` 排期——决定 ① 何时整条闭。
+2. `Thunk Functions` shell32 169 行的行等价、标签两表构造负载兜底（⑤ 的剩余面）。
+3. `LS-6` 立项时点与 `M1` 开工（须 ① 双语料闭）。
