@@ -422,6 +422,36 @@ public final class NativeMemoryView {
 	 */
 	public static final int GN_CROSS_WRITE_UNINITIALIZED = 4;
 
+	/**
+	 * {@code gn_mem_search_range} (C2 B1, header): 24 bytes, 8-byte aligned. One
+	 * candidate range of a search: {@code space_id}, a zero reserved word, and the
+	 * inclusive {@code lo}/{@code hi} space offsets.
+	 */
+	static final int SEARCH_RANGE_BYTES = 24;
+	static final int SEARCH_RANGE_ALIGN = 8;
+
+	/** {@code gn_mem_search_step_res} (C2 B1, header): 24 bytes, 8-byte aligned. */
+	static final int SEARCH_STEP_BYTES = 24;
+	static final int SEARCH_STEP_ALIGN = 8;
+	static final int SEARCH_STEP_STATUS_OFFSET = 4;
+	static final int SEARCH_STEP_SPACE_OFFSET = 8;
+	static final int SEARCH_STEP_SKIPPED_OFFSET = 12;
+	static final int SEARCH_STEP_OFFSET_OFFSET = 16;
+
+	/** {@code gn_mem_search_step_res.status} (C2 B1, header). */
+	public static final int GN_MEM_SEARCH_FOUND = 0; // c2-role: cursor-driver
+	/** No candidate is left. */
+	public static final int GN_MEM_SEARCH_EXHAUSTED = 1; // c2-role: cursor-driver
+	/** The budget ran out; step again. */
+	public static final int GN_MEM_SEARCH_BUDGET = 2; // c2-role: cursor-driver
+
+	/** {@code gn_mem_multibyte_res} (C2 B1, header): 24 bytes, 8-byte aligned. */
+	static final int MULTIBYTE_RES_BYTES = 24;
+	static final int MULTIBYTE_RES_ALIGN = 8;
+	static final int MULTIBYTE_RES_STATUS_OFFSET = 4;
+	static final int MULTIBYTE_RES_COUNT_OFFSET = 8;
+	static final int MULTIBYTE_RES_END_ADDR_OFFSET = 16;
+
 	/** {@code GnMemStructOp} (header :2272-2281): 32 bytes, 8-byte aligned. */
 	static final int STRUCT_OP_BYTES = 32;
 	static final int STRUCT_OP_ALIGN = 8;
@@ -663,6 +693,10 @@ public final class NativeMemoryView {
 	private final MethodHandle memInvalidateCache;
 	private final MethodHandle memGetBytesAt;
 	private final MethodHandle memPutBytesAt;
+	private final MethodHandle memSearchOpen;
+	private final MethodHandle memSearchStep;
+	private final MethodHandle memSearchClose;
+	private final MethodHandle memGetMultibyte;
 	private final MethodHandle memStructPlan;
 	private final MethodHandle memStructCommit;
 	private final MethodHandle memStructAbort;
@@ -783,6 +817,23 @@ public final class NativeMemoryView {
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
 				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		// C2 B1 (DA199): append-only search cursor and multi-byte read.
+		this.memSearchOpen = NativeDll.bind(symbols, "gn_mem_search_open",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS));
+		this.memSearchStep = NativeDll.bind(symbols, "gn_mem_search_step",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.memSearchClose = NativeDll.bind(symbols, "gn_mem_search_close",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG));
+		this.memGetMultibyte = NativeDll.bind(symbols, "gn_mem_get_multibyte",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
 		this.memStructPlan = NativeDll.bind(symbols, "gn_mem_struct_plan",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
@@ -1021,6 +1072,26 @@ public final class NativeMemoryView {
 
 	/** {@code GnCrossReadResult} (header :2149-2164): count, loop outcome, end address. */
 	public record CrossReadResult(long count, int status, long endAddr) {
+	}
+
+	/**
+	 * One {@code gn_mem_search_step} outcome (C2 B1).
+	 * @param status {@link #GN_MEM_SEARCH_FOUND}, {@link #GN_MEM_SEARCH_EXHAUSTED}
+	 *            or {@link #GN_MEM_SEARCH_BUDGET}
+	 * @param spaceId space of the found address (FOUND only)
+	 * @param offset space offset of the found address (FOUND only)
+	 * @param skipped candidate addresses the skip rule passed over in this step
+	 */
+	public record SearchStep(int status, int spaceId, long offset, int skipped) {
+	}
+
+	/**
+	 * One {@code gn_mem_get_multibyte} outcome (C2 B1).
+	 * @param count elements decoded (a short read rounds down, never padded)
+	 * @param status the cross-read loop's status ({@code GN_CROSS_READ_*})
+	 * @param endAddr address the read loop stopped at
+	 */
+	public record MultibyteResult(long count, int status, long endAddr) {
 	}
 
 	/** {@code gn_mem_file_bytes_chain} (header :2380-2385): 24 bytes, 8-byte aligned. */
@@ -1963,6 +2034,277 @@ public final class NativeMemoryView {
 			failLocally(GN_MEM_INTERNAL);
 			return null;
 		}
+	}
+
+	/* ==================== C2 B1: byte search cursor ==================== */
+
+	/**
+	 * Open one kernel byte-search cursor (C2 B1, DA199).
+	 * <p>
+	 * The candidate set is the shell's: {@code spaceIds}/{@code lo}/{@code hi} are the
+	 * {@code AddressSetView} ranges in scan order (ascending for a forward search,
+	 * descending for a backward one), already clipped to the caller's start/end. The
+	 * kernel never derives or sorts them — the set's mapped-block intersection and
+	 * {@code isLoaded} bit stay in {@code MemoryMapDBBase}, and a set may span overlay
+	 * spaces.
+	 * @param manager native manager handle
+	 * @param spaceIds space id per range
+	 * @param lo inclusive low offset per range
+	 * @param hi inclusive high offset per range
+	 * @param pattern pattern bytes; null only when the array is empty
+	 * @param mask mask bytes, or null for "no mask" (Java {@code masks == null})
+	 * @param forward scan direction
+	 * @return the cursor id (never 0), or 0 on failure (see {@link #lastError()})
+	 */
+	public long searchOpen(long manager, int[] spaceIds, long[] lo, long[] hi,
+			byte[] pattern, byte[] mask, boolean forward) {
+		int count = spaceIds == null ? 0 : spaceIds.length;
+		if ((lo == null && count > 0) || (hi == null && count > 0) || (lo != null && lo.length != count) ||
+			(hi != null && hi.length != count) ||
+			(pattern == null && mask != null) ||
+			(pattern != null && mask != null && mask.length != pattern.length)) {
+			failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
+			return 0;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment ranges = MemorySegment.NULL;
+			if (count > 0) {
+				ranges = arena.allocate((long) count * SEARCH_RANGE_BYTES, SEARCH_RANGE_ALIGN);
+				for (int i = 0; i < count; i++) {
+					long base = (long) i * SEARCH_RANGE_BYTES;
+					ranges.set(ValueLayout.JAVA_INT, base, spaceIds[i]);
+					ranges.set(ValueLayout.JAVA_LONG, base + 8, lo[i]);
+					ranges.set(ValueLayout.JAVA_LONG, base + 16, hi[i]);
+				}
+			}
+			int len = pattern == null ? 0 : pattern.length;
+			MemorySegment patternSeg = MemorySegment.NULL;
+			if (len > 0) {
+				patternSeg = arena.allocate(len, 8);
+				MemorySegment.copy(MemorySegment.ofArray(pattern), 0, patternSeg, 0, len);
+			}
+			MemorySegment maskSeg = MemorySegment.NULL;
+			if (len > 0 && mask != null) {
+				maskSeg = arena.allocate(len, 8);
+				MemorySegment.copy(MemorySegment.ofArray(mask), 0, maskSeg, 0, len);
+			}
+			MemorySegment cursorPtr = arena.allocate(ValueLayout.JAVA_LONG);
+			int status = (int) memSearchOpen.invokeExact(manager, ranges, count, patternSeg,
+				maskSeg, len, forward ? 1 : 0, cursorPtr);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return 0;
+			}
+			long cursor = cursorPtr.get(ValueLayout.JAVA_LONG, 0);
+			if (cursor == 0) {
+				failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+				return 0;
+			}
+			succeed();
+			return cursor;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_search_open failed: " + t);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+			return 0;
+		}
+	}
+
+	/**
+	 * Examine up to {@code budget} candidates of one cursor (C2 B1).
+	 * @param manager native manager handle
+	 * @param cursor cursor id from {@link #searchOpen}
+	 * @param budget candidate addresses to examine, at least 1
+	 * @return the step outcome, or null on an ABI failure (see {@link #lastError()})
+	 */
+	public SearchStep searchStep(long manager, long cursor, int budget) {
+		if (cursor == 0 || budget <= 0) {
+			failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
+			return null;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment result = arena.allocate(SEARCH_STEP_BYTES, SEARCH_STEP_ALIGN);
+			result.set(ValueLayout.JAVA_INT, 0, SEARCH_STEP_BYTES);
+			int status = (int) memSearchStep.invokeExact(manager, cursor, budget, result);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			if (result.get(ValueLayout.JAVA_INT, 0) < SEARCH_STEP_BYTES) {
+				failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+				return null;
+			}
+			succeed();
+			return new SearchStep(result.get(ValueLayout.JAVA_INT, SEARCH_STEP_STATUS_OFFSET),
+				result.get(ValueLayout.JAVA_INT, SEARCH_STEP_SPACE_OFFSET),
+				result.get(ValueLayout.JAVA_LONG, SEARCH_STEP_OFFSET_OFFSET),
+				result.get(ValueLayout.JAVA_INT, SEARCH_STEP_SKIPPED_OFFSET));
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_search_step failed: " + t);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+			return null;
+		}
+	}
+
+	/**
+	 * Close one cursor (C2 B1). Idempotent; a manager that is already gone still
+	 * reports success, because the cursor is then unreachable garbage.
+	 * @param manager native manager handle
+	 * @param cursor cursor id from {@link #searchOpen}
+	 * @return true when the kernel accepted the close
+	 */
+	public boolean searchClose(long manager, long cursor) {
+		try {
+			int status = (int) memSearchClose.invokeExact(manager, cursor);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return false;
+			}
+			succeed();
+			return true;
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_search_close failed: " + t);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+			return false;
+		}
+	}
+
+	/* ==================== C2 B1: multi-byte read ==================== */
+
+	/**
+	 * Read {@code nElem} little- or big-endian shorts starting at
+	 * {@code (spaceId, startOffset)} in one downcall (C2 B1).
+	 * @param manager native manager handle
+	 * @param spaceId address-space id
+	 * @param startOffset first address offset
+	 * @param bigEndian value byte order (Java {@code isBigEndian})
+	 * @param dest destination array
+	 * @param dIndex first element to write
+	 * @param nElem elements requested
+	 * @return the outcome, or null on an ABI failure (see {@link #lastError()})
+	 */
+	public MultibyteResult getShorts(long manager, int spaceId, long startOffset, boolean bigEndian,
+			short[] dest, int dIndex, int nElem) {
+		return multibyte(manager, spaceId, startOffset, 2, bigEndian, nElem, dest, dIndex,
+			ValueLayout.JAVA_SHORT);
+	}
+
+	/**
+	 * Read {@code nElem} little- or big-endian ints, see
+	 * {@link #getShorts(long, int, long, boolean, short[], int, int)}.
+	 * @param manager native manager handle
+	 * @param spaceId address-space id
+	 * @param startOffset first address offset
+	 * @param bigEndian value byte order
+	 * @param dest destination array
+	 * @param dIndex first element to write
+	 * @param nElem elements requested
+	 * @return the outcome, or null on an ABI failure
+	 */
+	public MultibyteResult getInts(long manager, int spaceId, long startOffset, boolean bigEndian,
+			int[] dest, int dIndex, int nElem) {
+		return multibyte(manager, spaceId, startOffset, 4, bigEndian, nElem, dest, dIndex,
+			ValueLayout.JAVA_INT);
+	}
+
+	/**
+	 * Read {@code nElem} little- or big-endian longs, see
+	 * {@link #getShorts(long, int, long, boolean, short[], int, int)}.
+	 * @param manager native manager handle
+	 * @param spaceId address-space id
+	 * @param startOffset first address offset
+	 * @param bigEndian value byte order
+	 * @param dest destination array
+	 * @param dIndex first element to write
+	 * @param nElem elements requested
+	 * @return the outcome, or null on an ABI failure
+	 */
+	public MultibyteResult getLongs(long manager, int spaceId, long startOffset, boolean bigEndian,
+			long[] dest, int dIndex, int nElem) {
+		return multibyte(manager, spaceId, startOffset, 8, bigEndian, nElem, dest, dIndex,
+			ValueLayout.JAVA_LONG);
+	}
+
+	/**
+	 * Shared body of the three multi-byte reads: one downcall, then one bulk copy of
+	 * the decoded, host-order elements into the caller's array. There is no Java
+	 * decode loop, which is the point of the export.
+	 * @param manager native manager handle
+	 * @param spaceId address-space id
+	 * @param startOffset first address offset
+	 * @param width element width in bytes (2, 4 or 8)
+	 * @param bigEndian value byte order
+	 * @param nElem elements requested
+	 * @param dest destination array (boxed by the caller)
+	 * @param dIndex first element to write
+	 * @param layout element layout matching {@code width}
+	 * @return the outcome, or null on an ABI failure
+	 */
+	private MultibyteResult multibyte(long manager, int spaceId, long startOffset, int width,
+			boolean bigEndian, int nElem, Object dest, int dIndex, ValueLayout layout) {
+		MemorySegment target = segmentOf(dest);
+		long capacity = (long) nElem * width;
+		if (target == null || nElem < 0 || dIndex < 0 || capacity > Integer.MAX_VALUE ||
+			capacity > target.byteSize() - (long) dIndex * width) {
+			failLocally(GN_MEM_ILLEGAL_ARG); // c2-role: cursor-driver
+			return null;
+		}
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment out = MemorySegment.NULL;
+			if (capacity > 0) {
+				out = scratch().outAtLeast((int) capacity);
+			}
+			MemorySegment result = arena.allocate(MULTIBYTE_RES_BYTES, MULTIBYTE_RES_ALIGN);
+			result.set(ValueLayout.JAVA_INT, 0, MULTIBYTE_RES_BYTES);
+			int status = (int) memGetMultibyte.invokeExact(manager, spaceId, startOffset, width,
+				bigEndian ? 1 : 0, nElem, out, capacity, result);
+			if (status != GN_OK) {
+				failFromKernel(status);
+				return null;
+			}
+			long count = result.get(ValueLayout.JAVA_LONG, MULTIBYTE_RES_COUNT_OFFSET);
+			int loopStatus = result.get(ValueLayout.JAVA_INT, MULTIBYTE_RES_STATUS_OFFSET);
+			if (count < 0 || count > nElem) {
+				Msg.debug(NativeMemoryView.class,
+					"gn_mem_get_multibyte returned count " + count + " for a request of " + nElem);
+				failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+				return null;
+			}
+			if (count > 0) {
+				MemorySegment.copy(out, layout, 0L, target, layout, (long) dIndex, count);
+			}
+			succeed();
+			return new MultibyteResult(count, loopStatus,
+				result.get(ValueLayout.JAVA_LONG, MULTIBYTE_RES_END_ADDR_OFFSET));
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_get_multibyte failed: " + t);
+			failLocally(GN_MEM_INTERNAL); // c2-role: cursor-driver
+			return null;
+		}
+	}
+
+	/**
+	 * View one primitive array as a segment, or null when it is null.
+	 * @param array a {@code short[]}, {@code int[]} or {@code long[]}
+	 * @return the heap segment, or null
+	 */
+	private static MemorySegment segmentOf(Object array) {
+		if (array == null) {
+			return null;
+		}
+		if (array instanceof short[] shorts) {
+			return MemorySegment.ofArray(shorts);
+		}
+		if (array instanceof int[] ints) {
+			return MemorySegment.ofArray(ints);
+		}
+		if (array instanceof long[] longs) {
+			return MemorySegment.ofArray(longs);
+		}
+		return null;
 	}
 
 	/* ==================== U7 event detail (read-only by seq) ==================== */

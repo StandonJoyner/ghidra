@@ -61,6 +61,12 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 /// Minor 6 (C5a) appends only: the `gn_mem_mapped_*` entry points, the
 /// `GnMemMappedSub` record (64 bytes, align 8) and the mapped sub-code
 /// constants -20..-23 — no existing export, struct layout or value changes.
+/// Minor 6 also carries C2 B1 (DA199) appends only: the search cursor
+/// `gn_mem_search_open` / `gn_mem_search_step` / `gn_mem_search_close` with
+/// `GnMemSearchRange` and `GnMemSearchStepRes` (24 bytes, align 8 each), and the
+/// multi-byte read `gn_mem_get_multibyte` with `GnMemMultibyteRes` (24 bytes,
+/// align 8). No struct layout, error code value, flag default or existing export
+/// changes; the cursor id space is internal to the kernel.
 pub const GN_ABI_VERSION: u32 = 0x0001_0006;
 
 // Error kinds — mirror the enum in include/ghidra_native.h.

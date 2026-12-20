@@ -1,0 +1,113 @@
+# C2 B1 thin-shell gate delta, baseline 87ba47e7 -> branch c2/b1 (cursor-driver role, incl. the K07 sub-block fix)
+# baseline: unexempted=928
+# branch  : total=941 exempted=1 roleMarked=48 unexempted=892
+# audit identity: total = exempted + roleMarked + unexempted
+# cluster arithmetic: 928 - 36 (K06 21 + K07 15) + 48 (new downcall wiring, incl. 1 line of the sub-block fix) = 940; 940 - 48 = 892
+
+## removed (cluster credit)
+  -7  MemoryMapDBBase.java:findBytesBody:R1  (was 7)
+  -5  MemoryMapDBBase.java:findBytesBody:R2  (was 5)
+  -1  MemoryMapDBBase.java:getIntBody:R1  (was 1)
+  -1  MemoryMapDBBase.java:getIntsBody:R1  (was 1)
+  -3  MemoryMapDBBase.java:getIntsBody:R2  (was 3)
+  -1  MemoryMapDBBase.java:getLongBody:R1  (was 1)
+  -1  MemoryMapDBBase.java:getLongsBody:R1  (was 1)
+  -3  MemoryMapDBBase.java:getLongsBody:R2  (was 3)
+  -1  MemoryMapDBBase.java:getShortBody:R1  (was 1)
+  -1  MemoryMapDBBase.java:getShortsBody:R1  (was 1)
+  -3  MemoryMapDBBase.java:getShortsBody:R2  (was 3)
+  -4  MemoryMapDBBase.java:match:R1  (was 4)
+  -5  MemoryMapDBBase.java:match:R2  (was 5)
+# removed total = 36
+
+## added, role-marked (cursor-driver)
+  +1  MemoryMapDBBase.java:ensureMultibyteImages:R1
+  +2  MemoryMapDBBase.java:primeSearchImages:R1
+  +1  MemoryMapDBBase.java:primeSearchImages:R2
+  +2  MemoryMapDBBase.java:readInts:R3
+  +2  MemoryMapDBBase.java:readLongs:R3
+  +2  MemoryMapDBBase.java:readShorts:R3
+  +1  MemoryMapDBBase.java:requireMultibyte:R1
+  +5  MemoryMapDBBase.java:requireMultibyte:R3
+  +1  MemoryMapDBBase.java:requireMultibyte:R7
+  +2  MemoryMapDBBase.java:requireNativeReadManager:R1
+  +2  MemoryMapDBBase.java:requireNativeReadManager:R3
+  +6  MemoryMapDBBase.java:searchNativeBody:R1
+  +2  MemoryMapDBBase.java:searchNativeBody:R2
+  +4  MemoryMapDBBase.java:searchNativeBody:R3
+  +2  MemoryMapDBBase.java:searchNativeBody:R7
+  +1  NativeMemoryView.java:field:GN_MEM_SEARCH_BUDGET:R7
+  +1  NativeMemoryView.java:field:GN_MEM_SEARCH_EXHAUSTED:R7
+  +1  NativeMemoryView.java:field:GN_MEM_SEARCH_FOUND:R7
+  +3  NativeMemoryView.java:multibyte:R7
+  +1  NativeMemoryView.java:searchClose:R7
+  +3  NativeMemoryView.java:searchOpen:R7
+  +3  NativeMemoryView.java:searchStep:R7
+# marked total = 48
+
+## added, still counted as debt
+# still-debt total = 0
+
+## clusters
+# K06 findBytesBody: removed 12
+# K06 match: removed 9
+# K07 getShortBody: removed 1
+# K07 getShortsBody: removed 4
+# K07 getIntBody: removed 1
+# K07 getIntsBody: removed 4
+# K07 getLongBody: removed 1
+# K07 getLongsBody: removed 4
+# K07 setShortBody: removed 0
+# K07 setIntBody: removed 0
+# K07 setLongBody: removed 0
+# K07 write side (setShortBody/setIntBody/setLongBody): 0 removed, registered as B3 scope in REPORT §7
+
+## marked hits, line by line (file:line:rule)
+#   MemoryMapDBBase.java:1841:R3 owner=searchNativeBody
+#   MemoryMapDBBase.java:1848:R2 owner=searchNativeBody
+#   MemoryMapDBBase.java:1854:R1 owner=searchNativeBody
+#   MemoryMapDBBase.java:1855:R1 owner=searchNativeBody
+#   MemoryMapDBBase.java:1858:R1 owner=searchNativeBody
+#   MemoryMapDBBase.java:1863:R1 owner=searchNativeBody
+#   MemoryMapDBBase.java:1866:R1 owner=searchNativeBody
+#   MemoryMapDBBase.java:1870:R1 owner=searchNativeBody
+#   MemoryMapDBBase.java:1884:R2 owner=searchNativeBody
+#   MemoryMapDBBase.java:1885:R3 owner=searchNativeBody
+#   MemoryMapDBBase.java:1890:R3 owner=searchNativeBody
+#   MemoryMapDBBase.java:1890:R7 owner=searchNativeBody
+#   MemoryMapDBBase.java:1894:R3 owner=searchNativeBody
+#   MemoryMapDBBase.java:1894:R7 owner=searchNativeBody
+#   MemoryMapDBBase.java:1924:R2 owner=primeSearchImages
+#   MemoryMapDBBase.java:1925:R1 owner=primeSearchImages
+#   MemoryMapDBBase.java:1928:R1 owner=primeSearchImages
+#   MemoryMapDBBase.java:2206:R1 owner=ensureMultibyteImages
+#   MemoryMapDBBase.java:2235:R3 owner=readShorts
+#   MemoryMapDBBase.java:2236:R3 owner=readShorts
+#   MemoryMapDBBase.java:2260:R3 owner=readInts
+#   MemoryMapDBBase.java:2261:R3 owner=readInts
+#   MemoryMapDBBase.java:2285:R3 owner=readLongs
+#   MemoryMapDBBase.java:2286:R3 owner=readLongs
+#   MemoryMapDBBase.java:2308:R3 owner=requireMultibyte
+#   MemoryMapDBBase.java:2315:R3 owner=requireMultibyte
+#   MemoryMapDBBase.java:2316:R1 owner=requireMultibyte
+#   MemoryMapDBBase.java:2320:R3 owner=requireMultibyte
+#   MemoryMapDBBase.java:2323:R3 owner=requireMultibyte
+#   MemoryMapDBBase.java:2325:R3 owner=requireMultibyte
+#   MemoryMapDBBase.java:2325:R7 owner=requireMultibyte
+#   MemoryMapDBBase.java:2346:R3 owner=requireNativeReadManager
+#   MemoryMapDBBase.java:2347:R3 owner=requireNativeReadManager
+#   MemoryMapDBBase.java:2348:R1 owner=requireNativeReadManager
+#   MemoryMapDBBase.java:2352:R1 owner=requireNativeReadManager
+#   NativeMemoryView.java:442:R7 owner=field:GN_MEM_SEARCH_FOUND
+#   NativeMemoryView.java:444:R7 owner=field:GN_MEM_SEARCH_EXHAUSTED
+#   NativeMemoryView.java:446:R7 owner=field:GN_MEM_SEARCH_BUDGET
+#   NativeMemoryView.java:2066:R7 owner=searchOpen
+#   NativeMemoryView.java:2100:R7 owner=searchOpen
+#   NativeMemoryView.java:2108:R7 owner=searchOpen
+#   NativeMemoryView.java:2122:R7 owner=searchStep
+#   NativeMemoryView.java:2134:R7 owner=searchStep
+#   NativeMemoryView.java:2145:R7 owner=searchStep
+#   NativeMemoryView.java:2169:R7 owner=searchClose
+#   NativeMemoryView.java:2251:R7 owner=multibyte
+#   NativeMemoryView.java:2272:R7 owner=multibyte
+#   NativeMemoryView.java:2284:R7 owner=multibyte

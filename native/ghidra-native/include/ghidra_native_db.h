@@ -2962,6 +2962,166 @@ GN_API int32_t gn_fb_append_row(gn_handle table,
                                 uint8_t *out_inserted,
                                 int64_t *out_root);
 
+/* ---------------- T1 LS-4 / C2 B1 (DA199): byte search + multi-byte ------- *
+ * Append-only (DA192/DA199 precedent): no existing struct, error-code value or
+ * export changes and `GN_ABI_VERSION` stays 0x0001_0006. These two surfaces
+ * move the last pure-Java loops of `MemoryMapDBBase` into the kernel:
+ * `findBytes`/`match` (K06) and `getShorts`/`getInts`/`getLongs` (K07).
+ *
+ * Two parameter shapes differ from the DA199 sketch on purpose, and both are
+ * semantic, not cosmetic:
+ *
+ *  1. `gn_mem_search_open` takes the candidate set as ordered ranges instead of
+ *     `(space_id, start, end)`. The set is `loadedAndInitialized` /
+ *     `allInitialized`, whose construction includes the mapped-block
+ *     intersection and the `isLoaded` bit
+ *     (`MemoryMapDBBase$MemoryAddressSetViews.addBlockAddresses`), it belongs to
+ *     K09/LS-2, and it can span overlay spaces — one space id cannot express it.
+ *  2. `gn_mem_get_multibyte` takes `(space_id, offset)` instead of
+ *     `(block_id, offset)`. The Java callers read through the cross-block loop;
+ *     a block-relative read would clamp at the block end and change the
+ *     short-read element count at block boundaries.
+ *
+ * Offsets are compared and advanced as the `u64` bit pattern of the Java `long`
+ * offset (the unsigned order of a program memory space). Signed address spaces
+ * are out of scope: `findBytes` is a `Memory` API and memory blocks live in
+ * unsigned spaces. */
+
+/* One candidate range of a search: `[lo, hi]` inclusive space offsets.
+ * 24 bytes, 8-byte aligned. The array order is the scan order — ascending for a
+ * forward search, descending for a backward one — as the shell reads it from
+ * `AddressSetView.getAddressRanges(start, forward)` clipped to its own
+ * `start`/`end`; the kernel never sorts or derives it.
+ * `reserved` must be 0. `lo > hi` is GN_MEM_ILLEGAL_ARG (-2). */
+typedef struct gn_mem_search_range {
+    uint32_t space_id;   /* offset  0 */
+    int32_t  reserved;   /* offset  4: must be 0 */
+    int64_t  lo;         /* offset  8: inclusive */
+    int64_t  hi;         /* offset 16: inclusive */
+} gn_mem_search_range;   /* sizeof 24, alignof 8 */
+
+/* `flags`: bit0 = forward. Clear means backward, the same sense as Java's
+ * `forward` argument. Any other bit is GN_MEM_ILLEGAL_ARG (-2). */
+#define GN_MEM_SEARCH_FORWARD 0x00000001u
+
+/* One `step` outcome. 24 bytes, 8-byte aligned; `size` must be >= 24. */
+typedef struct gn_mem_search_step_res {
+    uint32_t size;      /* offset  0: sizeof(gn_mem_search_step_res) = 24 */
+    uint32_t status;    /* offset  4: GN_MEM_SEARCH_* */
+    uint32_t space_id;  /* offset  8: FOUND only */
+    uint32_t skipped;   /* offset 12: addresses the skip rule passed over */
+    int64_t  offset;    /* offset 16: FOUND only */
+} gn_mem_search_step_res;   /* sizeof 24, alignof 8 */
+
+/* `status` values. Exhaustion is a result, not an error: `step` returns 0 for
+ * all three and the mem error namespace stays {0, -1, -2}. */
+#define GN_MEM_SEARCH_FOUND      0u  /* match; cursor moved past it */
+#define GN_MEM_SEARCH_EXHAUSTED  1u  /* no candidate left */
+#define GN_MEM_SEARCH_BUDGET     2u  /* budget spent; call step again */
+
+/* Open one search cursor.
+ *
+ * `pattern` must be non-NULL when `len > 0`; `len == 0` is legal and matches at
+ * the first candidate (Java `Arrays.equals` on an empty array). `mask == NULL`
+ * means "no mask" (Java `masks == null`); a non-NULL mask must be `len` bytes.
+ * `len` and `range_count` are bounded (2^20 each) before either array is read.
+ *
+ * A cursor belongs to one handle and one thread: a `step`/`close` from another
+ * thread, or with a different `bm`, is -2 (DA200: synchronous caller thread, no
+ * Rust worker). Ids are monotonic and never reused; `0` is never valid.
+ *
+ * Errors: -1 bad handle, -2 any argument refusal, -101 panic. */
+GN_API int32_t gn_mem_search_open(gn_handle bm,
+                                  const gn_mem_search_range *ranges, uint32_t range_count,
+                                  const uint8_t *pattern, const uint8_t *mask, uint32_t len,
+                                  uint32_t flags,
+                                  uint64_t *out_cursor);
+
+/* Examine up to `budget` (>= 1) candidates and report how the slice ended.
+ *
+ * A window that does not fit inside the current range, and a window that cannot
+ * be read (hole, uninitialized span, unregistered mapped span, block with no
+ * image), are both a **non-match**: Java's `match` returns 0 for a short read
+ * and catches every exception, so the scan advances one address and keeps
+ * looking. Reads never surface -12/-13 from here.
+ *
+ * `out->skipped` is the number of addresses the skip rule passed over, so the
+ * shell can reproduce the Java scan's `TaskMonitor` increments.
+ *
+ * Errors: -1 bad handle, -2 unknown/foreign/other-thread cursor, NULL or
+ * misaligned result, `budget == 0`. */
+GN_API int32_t gn_mem_search_step(gn_handle bm, uint64_t cursor, uint32_t budget,
+                                  gn_mem_search_step_res *out);
+
+/* Close one cursor. Idempotent (a second close is 0) and tolerant of an already
+ * closed manager: a cursor outliving its manager is unreachable garbage, like
+ * a dead `gn_mem_attach` store entry. -2 only when the id belongs to another
+ * manager or was opened on another thread. */
+GN_API int32_t gn_mem_search_close(gn_handle bm, uint64_t cursor);
+
+/* One multi-byte read's outcome. 24 bytes, 8-byte aligned; `size` >= 24. */
+typedef struct gn_mem_multibyte_res {
+    uint32_t size;      /* offset  0: sizeof(gn_mem_multibyte_res) = 24 */
+    uint32_t status;    /* offset  4: GN_CROSS_READ_* (see gn_mem_get_bytes_at) */
+    int64_t  count;     /* offset  8: elements decoded (rounded down) */
+    int64_t  end_addr;  /* offset 16: address the read loop stopped at */
+} gn_mem_multibyte_res;   /* sizeof 24, alignof 8 */
+
+/* Read `count` elements of `width` bytes from `(space_id, start_offset)` and
+ * write them to `out` in **host** byte order.
+ *
+ * `width` is 2, 4 or 8; `big_endian` is the caller's `isBigEndian` flag (0/1).
+ * `width * count` must fit a `u32` (the cross-read loop's length) and `out_cap`
+ * must be at least that many bytes; `out` must be 8-byte aligned and is not
+ * touched when `width * count == 0`.
+ *
+ * The window is produced by the same cross-block loop `gn_mem_get_bytes_at`
+ * uses, so `status` carries that loop's vocabulary unchanged (0 ok, 1 no bytes,
+ * 2 not served, 3 internal, 4 uninitialized) and `count` = bytes / width — a
+ * short read rounds down and is never zero-padded, exactly like Java's
+ * `n / width`. `res->count == 0` is what makes the shell raise its
+ * "Could not read ... at" exception, as before.
+ *
+ * Errors: -1 bad handle, -2 bad width/endianness/capacity/pointer, -101 panic.
+ * Note: the write direction (`setShort`/`setInt`/`setLong`) is **not** part of
+ * this export; it needs a symmetric put-side symbol that DA199 did not approve. */
+GN_API int32_t gn_mem_get_multibyte(gn_handle bm, uint32_t space_id, int64_t start_offset,
+                                    uint32_t width, uint32_t big_endian, uint32_t count,
+                                    void *out, int64_t out_cap,
+                                    gn_mem_multibyte_res *res);
+
+#if defined(__cplusplus)
+static_assert(sizeof(gn_mem_search_range) == 24,
+              "gn_mem_search_range must be 24 bytes");
+static_assert(offsetof(gn_mem_search_range, lo) == 8,
+              "gn_mem_search_range.lo must be at offset 8");
+static_assert(offsetof(gn_mem_search_range, hi) == 16,
+              "gn_mem_search_range.hi must be at offset 16");
+static_assert(sizeof(gn_mem_search_step_res) == 24,
+              "gn_mem_search_step_res must be 24 bytes");
+static_assert(offsetof(gn_mem_search_step_res, offset) == 16,
+              "gn_mem_search_step_res.offset must be at offset 16");
+static_assert(sizeof(gn_mem_multibyte_res) == 24,
+              "gn_mem_multibyte_res must be 24 bytes");
+static_assert(offsetof(gn_mem_multibyte_res, end_addr) == 16,
+              "gn_mem_multibyte_res.end_addr must be at offset 16");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(gn_mem_search_range) == 24,
+               "gn_mem_search_range must be 24 bytes");
+_Static_assert(offsetof(gn_mem_search_range, lo) == 8,
+               "gn_mem_search_range.lo must be at offset 8");
+_Static_assert(offsetof(gn_mem_search_range, hi) == 16,
+               "gn_mem_search_range.hi must be at offset 16");
+_Static_assert(sizeof(gn_mem_search_step_res) == 24,
+               "gn_mem_search_step_res must be 24 bytes");
+_Static_assert(offsetof(gn_mem_search_step_res, offset) == 16,
+               "gn_mem_search_step_res.offset must be at offset 16");
+_Static_assert(sizeof(gn_mem_multibyte_res) == 24,
+               "gn_mem_multibyte_res must be 24 bytes");
+_Static_assert(offsetof(gn_mem_multibyte_res, end_addr) == 16,
+               "gn_mem_multibyte_res.end_addr must be at offset 16");
+#endif
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

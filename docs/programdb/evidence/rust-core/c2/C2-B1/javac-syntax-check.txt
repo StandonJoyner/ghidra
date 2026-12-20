@@ -1,0 +1,32 @@
+# C2 B1 javac 21 syntax check (isolated; Ghidra type closure not on classpath)
+# command: javac --enable-preview --release 21 -proc:none -d /tmp/outmm <file>
+
+== NativeMemoryView.java ==
+注: 有关详细信息，请使用 -Xlint:preview 重新编译。
+112 个错误
+# error kinds:
+      1 错误: 程序包ghidra.util不存在
+    111 错误: 找不到符号
+
+== MemoryMapDBBase.java ==
+  位置: 类 MemoryMapDBBase.MemoryAddressSetViews
+689 个错误
+# error kinds:
+      2 错误: 程序包db不存在
+      1 错误: 程序包ghidra.framework.data不存在
+      2 错误: 程序包ghidra.framework.model不存在
+      1 错误: 程序包ghidra.framework.store不存在
+      1 错误: 程序包ghidra.program.database不存在
+      1 错误: 程序包ghidra.program.database.code不存在
+      1 错误: 程序包ghidra.program.database.map不存在
+      1 错误: 程序包ghidra.program.model.address不存在
+      1 错误: 程序包ghidra.program.model.lang不存在
+      2 错误: 程序包ghidra.program.model.listing不存在
+      1 错误: 程序包ghidra.program.model.mem不存在
+      1 错误: 程序包ghidra.program.util不存在
+      1 错误: 程序包ghidra.util不存在
+      1 错误: 程序包ghidra.util.exception不存在
+      1 错误: 程序包ghidra.util.Lock不存在
+      1 错误: 程序包ghidra.util.task不存在
+     35 错误: 程序包NativeMemoryView不存在
+    635 错误: 找不到符号

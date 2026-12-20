@@ -135,6 +135,14 @@ class MemoryMapDBBase {
 	private static final DataConverter LITTLE_ENDIAN = LittleEndianDataConverter.INSTANCE;
 
 
+	/**
+	 * C2 B1 (DA199): how many candidate addresses one {@code gn_mem_search_step} examines,
+	 * i.e. how often a kernel {@code findBytes} returns to the caller's thread to poll its
+	 * {@link TaskMonitor}.
+	 */
+	private static final int SEARCH_STEP_BUDGET = 4096;
+
+
 	private DataConverter defaultEndian;
 
 	private List<MemoryBlockDB> blocks;// sorted list of blocks
@@ -1780,206 +1788,146 @@ class MemoryMapDBBase {
 
 	Address findBytesBody(Address addr, byte[] bytes, byte[] masks, boolean forward,
 			TaskMonitor monitor) {
-		if (monitor == null) {
-			monitor = TaskMonitor.DUMMY;
-		}
-		AddressSetView set = getLoadedAndInitializedAddressSetBody();
-		AddressIterator it = set.getAddresses(addr, forward);
-		byte[] b = new byte[bytes.length];
-		if (forward) {
-			while (it.hasNext() && !monitor.isCancelled()) {
-				Address addr2 = it.next();
-				int moffset = match(addr2, bytes, masks, b, forward);
-				if (moffset < 0) {
-					try {
-						Address jumpAddr = addr2.addNoWrap(-moffset);
-						if (jumpAddr.hasSameAddressSpace(addr2)) {
-							it = set.getAddresses(jumpAddr, forward);
-						}
-						monitor.incrementProgress(-moffset);
-					}
-					catch (AddressOverflowException e) {
-						// ignore
-					}
-					continue;
-				}
-				if (moffset == 1) {
-					return addr2;
-				}
-
-				monitor.incrementProgress(moffset);
-			}
-		}
-		else {
-			while (it.hasNext() && !monitor.isCancelled()) {
-				Address addr2 = it.next();
-				int moffset = match(addr2, bytes, masks, b, forward);
-				if (moffset == 1) {
-					return addr2;
-				}
-
-				monitor.incrementProgress(moffset);
-			}
-		}
-		return null;
+		return searchNativeBody(getLoadedAndInitializedAddressSetBody(), addr, null, bytes, masks,
+			forward, monitor);
 	}
 
 
 	Address findBytesBody(Address startAddr, Address endAddr, byte[] bytes, byte[] masks,
 			boolean forward, TaskMonitor monitor) {
-		if (monitor == null) {
-			monitor = TaskMonitor.DUMMY;
-		}
-		AddressSetView set = getAllInitializedAddressSetBody();
-		AddressIterator it = set.getAddresses(startAddr, forward);
-		byte[] b = new byte[bytes.length];
-		if (forward) {
-			while (it.hasNext() && !monitor.isCancelled()) {
-				Address addr2 = it.next();
-				if (addr2.compareTo(endAddr) > 0) {
-					return null;
-				}
-				int moffset = match(addr2, bytes, masks, b, forward);
-				if (moffset < 0) {
-					try {
-						Address jumpAddr = addr2.addNoWrap(-moffset);
-						if (jumpAddr.hasSameAddressSpace(addr2)) {
-							it = set.getAddresses(jumpAddr, forward);
-						}
-						monitor.incrementProgress(-moffset);
-					}
-					catch (AddressOverflowException e) {
-						moffset = -moffset;
-						for (int i = 0; i < moffset; i++) {
-							if (it.hasNext()) {
-								it.next();
-							}
-							else {
-								break;
-							}
-						}
-						monitor.incrementProgress(moffset);
-					}
-					continue;
-				}
-				if (moffset == 1) {
-					return addr2;
-				}
-
-				// No match, and we're going to move to the next address so increment our
-				// progress by 1.
-				monitor.incrementProgress(1);
-			}
-		}
-		else {
-			while (it.hasNext() && !monitor.isCancelled()) {
-				Address addr2 = it.next();
-				if (addr2.compareTo(endAddr) < 0) {
-					return null;
-				}
-				int moffset = match(addr2, bytes, masks, b, forward);
-				if (moffset == 1) {
-					return addr2;
-				}
-
-				// If we're here, then no match was found so just increment to the monitor
-				// by 1 (one address).
-				monitor.incrementProgress(1);
-			}
-		}
-		return null;
+		return searchNativeBody(getAllInitializedAddressSetBody(), startAddr, endAddr, bytes,
+			masks, forward, monitor);
 	}
 
 
 	/**
-	 * Tests if the memory contains a sequence of contiguous bytes that match the given byte array
-	 * at all bit positions where the mask contains an "on" bit. The test will be something like
+	 * findBytes through the kernel's search cursor (C2 B1, DA199).
+	 * <p>
+	 * The candidate set stays here: it is the {@code loadedAndInitialized} or
+	 * {@code allInitialized} view, whose mapped-block intersection and {@code isLoaded}
+	 * bit are K09/LS-2 semantics and may span overlay spaces. This method hands that set
+	 * to the kernel as its ordered {@code AddressRange}s, clipped to the caller's
+	 * start/end, then drives one budgeted {@code step} per {@code TaskMonitor} poll.
+	 * <p>
+	 * Behaviour notes, all inherited from the Java scan this replaces:
+	 * <ul>
+	 * <li>a window that cannot be read is a non-match, not an error — the kernel mirrors
+	 * {@code match}'s {@code catch (Exception e) { return 0; }};</li>
+	 * <li>the kernel owns the skip rule, so it visits the same addresses the Java loop
+	 * visited (forward only; backward never skips);</li>
+	 * <li>cancellation returns {@code null}, as {@code break} did.</li>
+	 * </ul>
 	 *
-	 * <PRE>
-	 *  for(int i = 0; i &lt; bytes.length; i++) {
-	 *     if (bytes[i] != memory.getByte(addr+i) &amp; masks[i]) {
-	 *         return false;
-	 *     }
-	 * }
-	 * </PRE>
-	 *
-	 * @param addr The beginning address in memory to test against.
-	 * @param bytes the array of bytes to test for.
-	 * @param masks the array of masks. (One for each byte in the byte array)
-	 * @param forward if true, the matching is going forward, otherwise backward
-	 *
-	 * @return 1 if there is a match 0 if there is no match -i if no match is found, this is the
-	 *         number of bytes that can be safely skipped
+	 * @param set candidate set view
+	 * @param start first address to consider (inclusive)
+	 * @param end last address to consider (inclusive), or null for "to the end"
+	 * @param bytes pattern to find
+	 * @param masks per-byte mask, or null for an exact match
+	 * @param forward scan direction
+	 * @param monitor cancellable task monitor, or null for {@code TaskMonitor.DUMMY}
+	 * @return the first matching address, or null
 	 */
-	private int match(Address addr, byte[] bytes, byte[] masks, byte[] data, boolean forward) {
-		try {
-			if (getBytesBody(addr, data) < data.length) {
-				return 0;
-			}
-
-			//
-			// if there is no mask, check is simpler
-			//
-			if (masks == null) {
-				// check if the bytes pattern entirely matches the data
-				if (Arrays.equals(data, bytes)) {
-					return 1;
-				}
-
-				if (!forward) {
-					return 0;
-				}
-
-				// check to see if the first byte of the pattern
-				// matches any byte in the buffer
-				//  if it does, return it's negative offset
-				for (int j = 1; j < bytes.length; j++) {
-					int off = 0;
-					for (; off < (data.length - j); off++) {
-						if (bytes[off] != data[j + off]) {
-							break;
-						}
-					}
-					if (off + j == data.length) {
-						return -j;
-					}
-				}
-				return -bytes.length;
-			}
-
-			// first check if the pattern entirely matches the bytes
-			int i;
-			for (i = 0; i < bytes.length; i++) {
-				if ((data[i] & masks[i]) != (bytes[i] & masks[i])) {
-					break;
-				}
-			}
-			if (i == bytes.length) {
-				return 1;
-			}
-
-			if (!forward) {
-				return 0;
-			}
-
-			// check to see if the first byte of the pattern
-			// matches any byte in the buffer
-			//  if it does, return it's negative offset
-			for (int j = 1; j < bytes.length; j++) {
-				int off = 0;
-				for (; off < (data.length - j); off++) {
-					if ((bytes[off] & masks[off]) != (data[j + off] & masks[off])) {
-						break;
-					}
-				}
-				if (off + j == data.length) {
-					return -j;
-				}
-			}
-			return -bytes.length;
+	private Address searchNativeBody(AddressSetView set, Address start, Address end, byte[] bytes,
+			byte[] masks, boolean forward, TaskMonitor monitor) {
+		if (monitor == null) {
+			monitor = TaskMonitor.DUMMY;
 		}
-		catch (Exception e) {
-			return 0;
+		if (bytes == null) {
+			// The historical body dereferenced `bytes.length` before the scan, so a null
+			// pattern was always an NPE rather than an empty-pattern match.
+			throw new NullPointerException();
+		}
+		long manager = requireNativeReadManager();
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		int capacity = set.getNumAddressRanges();
+		int[] spaceIds = new int[capacity];
+		long[] los = new long[capacity];
+		long[] his = new long[capacity];
+		int count = 0;
+		AddressRangeIterator candidates = set.getAddressRanges(start, forward);
+		while (candidates.hasNext() && count < capacity) { // c2-role: cursor-driver
+			AddressRange range = candidates.next();
+			Address lo = range.getMinAddress();
+			Address hi = range.getMaxAddress();
+			// `getAddressRanges(start, forward)` starts at `start`; clip explicitly so the
+			// candidate set does not depend on an implementation detail.
+			if (forward) { // c2-role: cursor-driver
+				if (lo.compareTo(start) < 0) { // c2-role: cursor-driver
+					lo = start;
+				}
+				if (end != null && hi.compareTo(end) > 0) { // c2-role: cursor-driver
+					hi = end;
+				}
+			}
+			else {
+				if (hi.compareTo(start) > 0) { // c2-role: cursor-driver
+					hi = start;
+				}
+				if (end != null && lo.compareTo(end) < 0) { // c2-role: cursor-driver
+					lo = end;
+				}
+			}
+			if (lo.compareTo(hi) > 0) { // c2-role: cursor-driver
+				continue; // entirely outside the caller's window
+			}
+			spaceIds[count] = lo.getAddressSpace().getSpaceID();
+			los[count] = lo.getOffset();
+			his[count] = hi.getOffset();
+			count++;
+		}
+		primeSearchImages();
+		long cursor = view.searchOpen(manager, spaceIds, los, his, bytes, masks, forward);
+		if (cursor == 0) {
+			throw new IllegalStateException(view.lastError());
+		}
+		try {
+			while (!monitor.isCancelled()) { // c2-role: cursor-driver
+				NativeMemoryView.SearchStep step = view.searchStep(manager, cursor, // c2-role: cursor-driver
+					SEARCH_STEP_BUDGET);
+				if (step == null) {
+					throw new IllegalStateException(view.lastError());
+				}
+				if (step.status() == NativeMemoryView.GN_MEM_SEARCH_FOUND) { // c2-role: cursor-driver
+					return getAddressFactory().getAddressSpace(step.spaceId())
+							.getAddress(step.offset());
+				}
+				if (step.status() == NativeMemoryView.GN_MEM_SEARCH_EXHAUSTED) { // c2-role: cursor-driver
+					return null;
+				}
+				monitor.incrementProgress(step.skipped() + 1L);
+			}
+			return null;
+		}
+		finally {
+			view.searchClose(manager, cursor);
+		}
+	}
+
+
+	/**
+	 * Attaches the image of every block before a kernel search (C2 B1).
+	 * <p>
+	 * The kernel resolves each window through the address index, so a block whose image
+	 * was never pushed would read as "no bytes" while the Java scan (which primed the
+	 * touched blocks on every read) could read it. Priming everything up front is the
+	 * same set of images, one pass instead of one pass per candidate.
+	 * <p>
+	 * A block that cannot be imaged is skipped, not fatal: the Java scan failed the same
+	 * read, {@code match} caught it and answered "no match" — and the kernel answers the
+	 * same way for bytes it cannot serve.
+	 */
+	private void primeSearchImages() {
+		List<MemoryBlockDB> snapshot = blocks;
+		if (snapshot == null) {
+			return;
+		}
+		for (MemoryBlockDB block : snapshot) { // c2-role: cursor-driver
+			if (!block.ensureNativeImage()) { // c2-role: cursor-driver
+				continue;
+			}
+			if (block.hasMappedSubBlocks()) { // c2-role: cursor-driver
+				ensureMappedSourceImages(block);
+			}
 		}
 	}
 
@@ -2147,25 +2095,14 @@ class MemoryMapDBBase {
 
 
 	short getShortBody(Address addr) throws MemoryAccessException {
-		byte[] byteBuf = new byte[2];
-		int n = getBytesBody(addr, byteBuf, 0, 2);
-		if (n != 2) {
-			throw new MemoryAccessException("Could not get short at " + addr.toString(true));
-		}
-		return defaultEndian.getShort(byteBuf);
+		return getShortBody(addr, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	short getShortBody(Address addr, boolean isBigEndian) throws MemoryAccessException {
-		byte[] byteBuf = new byte[2];
-		int n = getBytesBody(addr, byteBuf, 0, 2);
-		if (n != 2) {
-			throw new MemoryAccessException("Could not get short at " + addr.toString(true));
-		}
-		if (isBigEndian) {
-			return BIG_ENDIAN.getShort(byteBuf);
-		}
-		return LITTLE_ENDIAN.getShort(byteBuf);
+		short[] value = new short[1];
+		readShorts(addr, value, 0, 1, isBigEndian, "Could not get short at ");
+		return value[0];
 	}
 
 
@@ -2176,63 +2113,25 @@ class MemoryMapDBBase {
 
 	int getShortsBody(Address addr, short[] dest, int dIndex, int nElem)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[2 * nElem];
-		int n = getBytesBody(addr, byteBuf, 0, byteBuf.length);
-		if (n < 2) {
-			throw new MemoryAccessException("Could not read shorts at " + addr.toString(true));
-		}
-		// round down
-		n = n / 2;
-		for (int i = 0; i < 2 * n; i += 2) {
-			dest[dIndex + i / 2] = defaultEndian.getShort(byteBuf, i);
-		}
-		return n;
+		return getShortsBody(addr, dest, dIndex, nElem, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	int getShortsBody(Address addr, short[] dest, int dIndex, int nElem, boolean isBigEndian)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[2 * nElem];
-		int n = getBytesBody(addr, byteBuf, 0, byteBuf.length);
-		if (n < 2) {
-			throw new MemoryAccessException("Could not read shorts at " + addr.toString(true));
-		}
-		// round down
-		n = n / 2;
-		if (isBigEndian) {
-			for (int i = 0; i < 2 * n; i += 2) {
-				dest[dIndex + i / 2] = BIG_ENDIAN.getShort(byteBuf, i);
-			}
-		}
-		else {
-			for (int i = 0; i < 2 * n; i += 2) {
-				dest[dIndex + i / 2] = LITTLE_ENDIAN.getShort(byteBuf, i);
-			}
-		}
-		return n;
+		return readShorts(addr, dest, dIndex, nElem, isBigEndian, "Could not read shorts at ");
 	}
 
 
 	int getIntBody(Address addr) throws MemoryAccessException {
-		byte[] byteBuf = new byte[4];
-		int n = getBytesBody(addr, byteBuf, 0, 4);
-		if (n != 4) {
-			throw new MemoryAccessException("Could not get int at " + addr.toString(true));
-		}
-		return defaultEndian.getInt(byteBuf);
+		return getIntBody(addr, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	int getIntBody(Address addr, boolean isBigEndian) throws MemoryAccessException {
-		byte[] byteBuf = new byte[4];
-		int n = getBytesBody(addr, byteBuf, 0, 4);
-		if (n != 4) {
-			throw new MemoryAccessException("Could not get int at " + addr.toString(true));
-		}
-		if (isBigEndian) {
-			return BIG_ENDIAN.getInt(byteBuf);
-		}
-		return LITTLE_ENDIAN.getInt(byteBuf);
+		int[] value = new int[1];
+		readInts(addr, value, 0, 1, isBigEndian, "Could not get int at ");
+		return value[0];
 	}
 
 
@@ -2243,63 +2142,25 @@ class MemoryMapDBBase {
 
 	int getIntsBody(Address addr, int[] dest, int dIndex, int nElem)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[4 * nElem];
-		int n = getBytesBody(addr, byteBuf, 0, byteBuf.length);
-		if (n < 4) {
-			throw new MemoryAccessException("Could not read ints at " + addr.toString(true));
-		}
-		// round down
-		n = n / 4;
-		for (int i = 0; i < 4 * n; i += 4) {
-			dest[dIndex + i / 4] = defaultEndian.getInt(byteBuf, i);
-		}
-		return n;
+		return getIntsBody(addr, dest, dIndex, nElem, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	int getIntsBody(Address addr, int[] dest, int dIndex, int nElem, boolean isBigEndian)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[4 * nElem];
-		int n = getBytesBody(addr, byteBuf, 0, byteBuf.length);
-		if (n < 4) {
-			throw new MemoryAccessException("Could not read ints at " + addr.toString(true));
-		}
-		// round down
-		n = n / 4;
-		if (isBigEndian) {
-			for (int i = 0; i < 4 * n; i += 4) {
-				dest[dIndex + i / 4] = BIG_ENDIAN.getInt(byteBuf, i);
-			}
-		}
-		else {
-			for (int i = 0; i < 4 * n; i += 4) {
-				dest[dIndex + i / 4] = LITTLE_ENDIAN.getInt(byteBuf, i);
-			}
-		}
-		return n;
+		return readInts(addr, dest, dIndex, nElem, isBigEndian, "Could not read ints at ");
 	}
 
 
 	long getLongBody(Address addr) throws MemoryAccessException {
-		byte[] byteBuf = new byte[8];
-		int n = getBytesBody(addr, byteBuf, 0, 8);
-		if (n != 8) {
-			throw new MemoryAccessException("Could not get long at " + addr.toString(true));
-		}
-		return defaultEndian.getLong(byteBuf);
+		return getLongBody(addr, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	long getLongBody(Address addr, boolean isBigEndian) throws MemoryAccessException {
-		byte[] byteBuf = new byte[8];
-		int n = getBytesBody(addr, byteBuf, 0, 8);
-		if (n != 8) {
-			throw new MemoryAccessException("Could not get long at " + addr.toString(true));
-		}
-		if (isBigEndian) {
-			return BIG_ENDIAN.getLong(byteBuf);
-		}
-		return LITTLE_ENDIAN.getLong(byteBuf);
+		long[] value = new long[1];
+		readLongs(addr, value, 0, 1, isBigEndian, "Could not get long at ");
+		return value[0];
 	}
 
 
@@ -2310,40 +2171,189 @@ class MemoryMapDBBase {
 
 	int getLongsBody(Address addr, long[] dest, int dIndex, int nElem)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[8 * nElem];
-		int n = getBytesBody(addr, byteBuf, 0, byteBuf.length);
-		if (n < 8) {
-			throw new MemoryAccessException("Could not read longs at " + addr.toString(true));
-		}
-		// round down
-		n = n / 8;
-		for (int i = 0; i < 8 * n; i += 8) {
-			dest[dIndex + i / 8] = defaultEndian.getLong(byteBuf, i);
-		}
-		return n;
+		return getLongsBody(addr, dest, dIndex, nElem, defaultEndian == BIG_ENDIAN);
 	}
 
 
 	int getLongsBody(Address addr, long[] dest, int dIndex, int nElem, boolean isBigEndian)
 			throws MemoryAccessException {
-		byte[] byteBuf = new byte[8 * nElem];
-		int n = getBytesBody(addr, byteBuf, 0, byteBuf.length);
-		if (n < 8) {
-			throw new MemoryAccessException("Could not read longs at " + addr.toString(true));
+		return readLongs(addr, dest, dIndex, nElem, isBigEndian, "Could not read longs at ");
+	}
+
+
+	/**
+	 * Attaches the images of every block a multi-byte window touches (C2 B1, K07 fix).
+	 * <p>
+	 * {@link #getBytesBody} primes the blocks under its window on every read; the multi-byte
+	 * read skipped that step, so the first touch of a block whose image had never been pushed
+	 * was refused by the kernel (an internal error, not a status) while the byte surface served
+	 * the very same window. `MemBlockDBTest#testInitializedBlockAcrossSubBlocks` is exactly that
+	 * case: the block's first read is {@code getLong(addr(15))}, whose window crosses from
+	 * sub-block 0 into sub-block 1.
+	 * <p>
+	 * The kernel never derives a block's contents: an un-pushed image is bytes it cannot name,
+	 * so priming is the shell's job, not a kernel relaxation.
+	 *
+	 * @param addr first address of the window
+	 * @param nElem elements requested
+	 * @param width element width in bytes
+	 */
+	private void ensureMultibyteImages(Address addr, int nElem, int width) {
+		long window = (long) nElem * width;
+		if (window <= 0) {
+			return;
 		}
-		// round down
-		n = n / 8;
-		if (isBigEndian) {
-			for (int i = 0; i < 8 * n; i += 8) {
-				dest[dIndex + i / 8] = BIG_ENDIAN.getLong(byteBuf, i);
-			}
+		if (!ensureNativeReadImages(addr, (int) Math.min(window, Integer.MAX_VALUE))) { // c2-role: cursor-driver
+			throw new IllegalStateException(
+				"native cross-block read image unavailable at " + addr.toString(true));
 		}
-		else {
-			for (int i = 0; i < 8 * n; i += 8) {
-				dest[dIndex + i / 8] = LITTLE_ENDIAN.getLong(byteBuf, i);
-			}
+	}
+
+
+	/**
+	 * Reads {@code nElem} shorts in one kernel downcall (C2 B1, DA199).
+	 * <p>
+	 * The kernel walks the cross-block window, assembles the values in the requested
+	 * byte order and writes them back in host order, so the shell keeps no decode loop.
+	 * The window, the rounding and the failure texts are the historical ones: the
+	 * kernel's cross-block loop is the same one {@code gn_mem_get_bytes_at} runs, and a
+	 * zero element count is what used to make {@code n < 2} throw.
+	 *
+	 * @param addr first address to read
+	 * @param dest destination array
+	 * @param dIndex first element to write
+	 * @param nElem elements requested
+	 * @param isBigEndian value byte order
+	 * @param shortReadText the exact "could not read" text of the historical method
+	 * @return the number of elements read (rounded down, never zero here)
+	 * @throws MemoryAccessException if no element could be read
+	 */
+	private int readShorts(Address addr, short[] dest, int dIndex, int nElem, boolean isBigEndian,
+			String shortReadText) throws MemoryAccessException {
+		long manager = requireNativeReadManager();
+		ensureMultibyteImages(addr, nElem, 2);
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		NativeMemoryView.MultibyteResult result = view.getShorts(manager, // c2-role: cursor-driver
+			addr.getAddressSpace().getSpaceID(), addr.getOffset(), isBigEndian, dest, dIndex,
+			nElem);
+		return requireMultibyte(addr, result, shortReadText);
+	}
+
+
+	/**
+	 * Reads {@code nElem} ints in one kernel downcall, see
+	 * {@link #readShorts(Address, short[], int, int, boolean, String)}.
+	 *
+	 * @param addr first address to read
+	 * @param dest destination array
+	 * @param dIndex first element to write
+	 * @param nElem elements requested
+	 * @param isBigEndian value byte order
+	 * @param shortReadText the exact "could not read" text of the historical method
+	 * @return the number of elements read
+	 * @throws MemoryAccessException if no element could be read
+	 */
+	private int readInts(Address addr, int[] dest, int dIndex, int nElem, boolean isBigEndian,
+			String shortReadText) throws MemoryAccessException {
+		long manager = requireNativeReadManager();
+		ensureMultibyteImages(addr, nElem, 4);
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		NativeMemoryView.MultibyteResult result = view.getInts(manager, // c2-role: cursor-driver
+			addr.getAddressSpace().getSpaceID(), addr.getOffset(), isBigEndian, dest, dIndex,
+			nElem);
+		return requireMultibyte(addr, result, shortReadText);
+	}
+
+
+	/**
+	 * Reads {@code nElem} longs in one kernel downcall, see
+	 * {@link #readShorts(Address, short[], int, int, boolean, String)}.
+	 *
+	 * @param addr first address to read
+	 * @param dest destination array
+	 * @param dIndex first element to write
+	 * @param nElem elements requested
+	 * @param isBigEndian value byte order
+	 * @param shortReadText the exact "could not read" text of the historical method
+	 * @return the number of elements read
+	 * @throws MemoryAccessException if no element could be read
+	 */
+	private int readLongs(Address addr, long[] dest, int dIndex, int nElem, boolean isBigEndian,
+			String shortReadText) throws MemoryAccessException {
+		long manager = requireNativeReadManager();
+		ensureMultibyteImages(addr, nElem, 8);
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		NativeMemoryView.MultibyteResult result = view.getLongs(manager, // c2-role: cursor-driver
+			addr.getAddressSpace().getSpaceID(), addr.getOffset(), isBigEndian, dest, dIndex,
+			nElem);
+		return requireMultibyte(addr, result, shortReadText);
+	}
+
+
+	/**
+	 * Turns one kernel multi-byte outcome into the historical return value or
+	 * exception (C2 B1).
+	 * <p>
+	 * The texts are the ones the old Java bodies produced: a status {@code OK} with no
+	 * elements is the "could not read" case (the old {@code n < width} test), and the
+	 * three cross-read failures keep the messages {@link #getBytesBody} raises, because
+	 * they used to escape the multi-byte methods unchanged.
+	 *
+	 * @param addr first address of the read
+	 * @param result the kernel outcome, or null when the ABI call failed
+	 * @param shortReadText the "could not read" text of the calling method
+	 * @return the element count
+	 * @throws MemoryAccessException if the read produced no element
+	 */
+	private int requireMultibyte(Address addr, NativeMemoryView.MultibyteResult result, // c2-role: cursor-driver
+			String shortReadText) throws MemoryAccessException {
+		if (result == null) {
+			throw new IllegalStateException(
+				"native cross-block read returned no result at " + addr.toString(true));
 		}
-		return n;
+		switch (result.status()) {
+			case NativeMemoryView.GN_CROSS_READ_OK: // c2-role: cursor-driver
+				if (result.count() == 0) { // c2-role: cursor-driver
+					throw new MemoryAccessException(shortReadText + addr.toString(true));
+				}
+				return (int) result.count();
+			case NativeMemoryView.GN_CROSS_READ_NO_BYTES: // c2-role: cursor-driver
+				throw new MemoryAccessException("Unable to read bytes at " +
+					addr.getAddressSpace().getAddress(result.endAddr()).toString(true));
+			case NativeMemoryView.GN_CROSS_READ_UNINITIALIZED: // c2-role: cursor-driver
+				throw new MemoryAccessException("Attempted to read from uninitialized block");
+			case NativeMemoryView.GN_CROSS_READ_NOT_SERVED: // c2-role: cursor-driver
+				throw new MemoryAccessException("native cross-block read is not served at " +
+					addr.toString(true) +
+					" (the span has no registered mapped state or no owner)");
+			default:
+				throw new IllegalStateException(
+					"native cross-block read failed with status " + result.status());
+		}
+	}
+
+
+	/**
+	 * The native read runtime a memory read needs, or an explicit failure (C2 B1).
+	 * <p>
+	 * The same two gates {@link #getBytesBody} applies — a manager, a client and a
+	 * pushed index, plus a matching index generation. They are repeated rather than
+	 * factored out of {@code getBytesBody} so B1 leaves the K01 read path untouched.
+	 *
+	 * @return the native buffer manager handle
+	 */
+	private long requireNativeReadManager() {
+		long manager = dbHandle.getNativeBufferMgrHandle(); // c2-role: cursor-driver
+		NativeMemoryView view = getNativeView(); // c2-role: cursor-driver
+		if (manager == 0 || view == null || nativeAddrIndexGeneration < 0) { // c2-role: cursor-driver
+			throw new IllegalStateException(
+				"T1: native cross-block read runtime is unavailable (no index, manager or kernel)");
+		}
+		if (view.addrIndexGeneration(manager) != nativeAddrIndexGeneration) { // c2-role: cursor-driver
+			throw new IllegalStateException(
+				"native address index generation mismatch (torn or foreign index)");
+		}
+		return manager;
 	}
 
 

@@ -1,0 +1,12 @@
+# C2 B1 negative probes for the cursor-driver role (both must FAIL, then reverted)
+# probe 1: marker on a line with no hit (MemoryMapDBBase:1940) -> must be STALE
+# probe 2: marker in a file whose C9 role is 'value' (AddressSourceInfo:116) -> must be IGNORED and keep its hits counted
+
+SUMMARY total=941 exempted=1 roleMarked=48 unexempted=892 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=2
+ROLE MARKER DRIFT stale=2 ignored=1 - hard fail:
+  [stale] AddressSourceInfo.java:116 role=cursor-driver :: no hit on this line (or the next) inside the covered rules
+  [stale] MemoryMapDBBase.java:1940 role=cursor-driver :: no hit on this line (or the next) inside the covered rules
+  [ignored] AddressSourceInfo.java:116 role=cursor-driver :: file role 'value' cannot carry this marker
+RESULT FAIL: scopeA=0 unexempted=892 roleMarked=48 r8=0 unclassified=0 staleRoleMarkers=2; no silent exemption.
+
+# probes reverted
