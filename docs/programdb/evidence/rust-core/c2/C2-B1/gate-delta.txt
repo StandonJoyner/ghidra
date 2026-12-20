@@ -1,0 +1,53 @@
+# C2 B1 thin-shell gate delta, per (file:owner:rule), baseline 87ba47e7 -> branch c2/b1
+# baseline unexempted=928  after unexempted=939  net=+11
+
+## removed (K06 + K07 credit)
+  -7  MemoryMapDBBase.java:findBytesBody:R1
+  -5  MemoryMapDBBase.java:findBytesBody:R2
+  -1  MemoryMapDBBase.java:getIntBody:R1
+  -1  MemoryMapDBBase.java:getIntsBody:R1
+  -3  MemoryMapDBBase.java:getIntsBody:R2
+  -1  MemoryMapDBBase.java:getLongBody:R1
+  -1  MemoryMapDBBase.java:getLongsBody:R1
+  -3  MemoryMapDBBase.java:getLongsBody:R2
+  -1  MemoryMapDBBase.java:getShortBody:R1
+  -1  MemoryMapDBBase.java:getShortsBody:R1
+  -3  MemoryMapDBBase.java:getShortsBody:R2
+  -4  MemoryMapDBBase.java:match:R1
+  -5  MemoryMapDBBase.java:match:R2
+# removed total = 36
+
+## added (new downcall wiring: bindings, marshalling, cursor driver)
+  +2  MemoryMapDBBase.java:primeSearchImages:R1
+  +1  MemoryMapDBBase.java:primeSearchImages:R2
+  +2  MemoryMapDBBase.java:readInts:R3
+  +2  MemoryMapDBBase.java:readLongs:R3
+  +2  MemoryMapDBBase.java:readShorts:R3
+  +1  MemoryMapDBBase.java:requireMultibyte:R1
+  +5  MemoryMapDBBase.java:requireMultibyte:R3
+  +1  MemoryMapDBBase.java:requireMultibyte:R7
+  +2  MemoryMapDBBase.java:requireNativeReadManager:R1
+  +2  MemoryMapDBBase.java:requireNativeReadManager:R3
+  +6  MemoryMapDBBase.java:searchNativeBody:R1
+  +2  MemoryMapDBBase.java:searchNativeBody:R2
+  +4  MemoryMapDBBase.java:searchNativeBody:R3
+  +2  MemoryMapDBBase.java:searchNativeBody:R7
+  +1  NativeMemoryView.java:field:GN_MEM_SEARCH_BUDGET:R7
+  +1  NativeMemoryView.java:field:GN_MEM_SEARCH_EXHAUSTED:R7
+  +1  NativeMemoryView.java:field:GN_MEM_SEARCH_FOUND:R7
+  +3  NativeMemoryView.java:multibyte:R7
+  +1  NativeMemoryView.java:searchClose:R7
+  +3  NativeMemoryView.java:searchOpen:R7
+  +3  NativeMemoryView.java:searchStep:R7
+# added total = 47
+
+## cluster arithmetic
+# K06 findBytesBody: removed 12
+# K06 match: removed 9
+# K07 getShortBody: removed 1
+# K07 getShortsBody: removed 4
+# K07 getIntBody: removed 1
+# K07 getIntsBody: removed 4
+# K07 getLongBody: removed 1
+# K07 getLongsBody: removed 4
+# K07 setShortBody/setIntBody/setLongBody: 0 removed (write side needs a put export, not approved)
