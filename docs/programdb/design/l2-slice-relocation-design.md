@@ -255,8 +255,14 @@
 
 1. **行等价**：两语料 `Relocations` 主表 digest（`count`/`keyfnv`/`bodyfnv`）在 Java 腿与内核腿**逐字节同**；
    构造负载腿同（覆盖 `Bytes` null/非 null 两形态）。
-2. **索引一致**：`Relocations#0` 的键多重集 == 主表 `ADDR_COL` 编码值的多重集；索引行数 == 主表行数
-   （npp 13,234；shell32 待 `A12`）；`dbdump --verify` 的索引摘要与 Java oracle 一致。
+2. **索引一致**：`Relocations#0` 的键多重集 == 主表 `ADDR_COL` 编码值的多重集；索引行数 == 主表行数。
+   **现行判据（`node.exe`，2026-12-21，DA226；`M1` 起沿用）**：`Relocations` **83,064**；run `50663181408` 的 19 表全 MATCH
+   （`rows_compared=173323`、`row_diffs=0`、`RESULT: PASS`），`dbdump --verify` **25 PASS / 0 FAIL**，
+   `.gbf` 170,672,128 B / `f0003351…b260`、内核 ABI `0x10006` ACTIVE；同轮锚点 `Symbols#0` **79,543**、
+   `Comment History#0` **8,886**、`Function Data` **64,891**（分别供 `LS-3`/`LS-2b`/`LS-6` 引用）。
+   **历史判据（13,234 / 11,484 / 4,399 那组，DA218；保留不改）**：随 shell32 线 STOP 一并退为历史，
+   **不再作 `M1` 现行判据**；口径提醒：本轮行腿只覆盖 9 张长键表，10 张索引表 `mode=off` 仅到 digest 级。
+   `dbdump --verify` 的索引摘要仍须与 Java oracle 一致。
 3. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump --verify` 同值。
 4. **无 JVM 读**：`dbdump --verify` 对**同一落盘库**出摘要并与 Java oracle 一致；判据是**表数 / 行数 / 逐键 `keyfnv` /
    逐体 `bodyfnv`** 四层 digest，**不再使用整文件 sha/FNV 作门禁**（DA218：`.gbf` 无字节级确定性，见 §4.3 指纹条）；
