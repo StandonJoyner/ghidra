@@ -1,0 +1,8 @@
+# A12 second-corpus candidates (scratch probe only; not a product asset, not a pin)
+# columns: id <TAB> url <TAB> zip-member ("-" = the download itself is the PE) <TAB> role
+python313	https://www.python.org/ftp/python/3.13.7/python-3.13.7-amd64.exe	-	required: Python for Windows installer
+gitwin	https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe	-	required: Git for Windows installer
+llvm19	https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-win64.exe	-	required: LLVM Windows release installer
+sevenzip	https://www.7-zip.org/a/7z2501-x64.exe	-	negative control: small PE
+blender	https://download.blender.org/release/Blender5.3/blender-5.3.1-windows-x64.zip	*/blender.exe	extra: large code-heavy single PE (zip, ~406 MiB)
+nodejs	https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip	node-v22.24.0-win-x64/node.exe	extra: large code-heavy single PE (zip)

@@ -1,0 +1,127 @@
+# TEMPORARY scratch workflow: A12 second-corpus structural probe (LS-4 / A12).
+#
+# Purpose: measure the structure of a handful of publicly downloadable Windows PEs so the
+# second corpus can be picked without pinning a shell32 version. Every candidate gets exactly
+#   curl -> sha256/bytes -> analyzeHeadless -import -noanalysis -> dbdump --list
+# and one metrics row (BigRefList table count / row counts, Relocations, Symbols#0,
+# Comment History#0) plus the full table list.
+#
+# Scope rules (do not relax):
+#   * workflow_dispatch only - no push/PR trigger, it never runs on master by itself;
+#   * this file and .github/a12-corpus/ live on a scratch branch and are deleted after the run;
+#   * no product code, no docs/, no switch defaults, no ABI change;
+#   * corpus downloads are scratch inputs, never committed (build/ is gitignored).
+#
+# Distribution install follows the DA222 recipe (buildGhidra from this tree + the Rust kernel
+# copied into the dist + the three native properties). The properties are injected through
+# GHIDRA_HEADLESS_JAVA_OPTIONS, which support/analyzeHeadless already appends to VMARG_LIST
+# (RuntimeScripts/support/analyzeHeadless:25), instead of editing support/launch.properties:
+# appending a second VMARGS= line there would override the existing Java class-loader arg.
+name: a12-corpus-probe-scratch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: a12-corpus-probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout the scratch branch
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # buildGhidra needs the decompiler toolchain; the runner image has gcc/make but not bison/flex.
+      - name: Install native build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y bison flex
+
+      - name: Build the Rust native kernel
+        working-directory: native/ghidra-native
+        run: CARGO_TARGET_DIR=build/rust-target cargo build --release
+
+      # dbdump is evidence tooling: build it static (musl, rust-lld self-contained) so it does not
+      # depend on the runner's glibc. Same command as the sandbox run that produced the baseline.
+      - name: Build dbdump (static musl)
+        working-directory: native/ghidra-native
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-unknown-linux-musl
+          RUSTFLAGS="-C linker=rust-lld" CARGO_TARGET_DIR=build/rust-dbdump \
+            cargo build --release --target x86_64-unknown-linux-musl --bin dbdump
+          ./build/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump | head -1 || true
+
+      - name: Fetch dependencies
+        run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      - name: Build the Ghidra distribution
+        run: ./gradlew buildGhidra --parallel
+
+      - name: Unpack the distribution and stage the native kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/a12-corpus
+          unzip -q build/dist/ghidra_*_DEV.zip -d build/a12-corpus
+          DIST=$(find build/a12-corpus -maxdepth 1 -type d -name 'ghidra_*_DEV' | head -1)
+          [ -n "$DIST" ] || { echo "no unpacked distribution found"; exit 1; }
+          install -D -m 0755 native/ghidra-native/build/rust-target/release/libghidra_native.so \
+            "$DIST/Ghidra/Framework/DB/os/linux_x86_64/ghidra_native.dll"
+          echo "DIST=$PWD/$DIST" >> "$GITHUB_ENV"
+          sha256sum "$DIST/Ghidra/Framework/DB/os/linux_x86_64/ghidra_native.dll" | tee build/a12-corpus/kernel.sha256
+
+      # The three properties DA222 records as mandatory for a distribution (C7 removed the
+      # switch-on Java fallback). If the build-id resource in DB.jar does not match this DLL the
+      # kernel refuses it and the run silently degrades to the Java engine - the probe keeps
+      # measuring either way, but the report must say which engine produced the numbers, so the
+      # import logs are shipped in the artifact.
+      - name: Probe every candidate
+        shell: bash
+        env:
+          GHIDRA_HEADLESS_JAVA_OPTIONS: >-
+            -Dghidra.db.nativeBufferMgr.enabled=true
+            -Dghidra.db.nativeManaged.enabled=true
+            -Dghidra.db.nativeMem.enabled=true
+            --enable-native-access=ALL-UNNAMED
+        run: |
+          set -uo pipefail
+          DBDUMP=$PWD/native/ghidra-native/build/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump
+          export GHIDRA_HEADLESS_JAVA_OPTIONS="$GHIDRA_HEADLESS_JAVA_OPTIONS -Dghidra.db.nativeBufferMgr.dll=$DIST/Ghidra/Framework/DB/os/linux_x86_64/ghidra_native.dll"
+          ./.github/a12-corpus/probe.sh "$PWD/build/a12-corpus/run" "$DIST" "$DBDUMP" \
+            "$PWD/.github/a12-corpus/candidates.tsv"
+          rc=$?
+          echo "probe_exit=$rc" | tee build/a12-corpus/run/out/probe-exit.txt
+          { echo '```'; cat build/a12-corpus/run/out/metrics.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Assert one metrics row per candidate and no failed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          want=$(grep -cvE '^#|^$' .github/a12-corpus/candidates.tsv)
+          got=$(( $(wc -l < build/a12-corpus/run/out/metrics.tsv) - 1 ))
+          echo "candidates=$want metrics_rows=$got"
+          [ "$got" -eq "$want" ] || { echo "metrics.tsv is missing rows"; exit 1; }
+          awk -F'\t' 'NR>1 && $20!="ok" {print "NOT OK: "$1" "$20; bad=1} END{exit bad}' \
+            build/a12-corpus/run/out/metrics.tsv
+
+      - name: Upload the probe artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a12-corpus-probe
+          path: |
+            build/a12-corpus/run/out
+            build/a12-corpus/kernel.sha256
+          retention-days: 14
