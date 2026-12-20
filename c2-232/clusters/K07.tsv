@@ -1,0 +1,20 @@
+# cluster K07 多字节 / 字节序 rows=18
+file	line	rule	owner	role	text
+MemoryMapDB.java	2183	R1	getShort	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2204	R2	getShorts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+MemoryMapDB.java	2220	R1	getShorts	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2221	R2	getShorts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+MemoryMapDB.java	2226	R2	getShorts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+MemoryMapDB.java	2250	R1	getInt	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2271	R2	getInts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+MemoryMapDB.java	2287	R1	getInts	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2288	R2	getInts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+MemoryMapDB.java	2293	R2	getInts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+MemoryMapDB.java	2317	R1	getLong	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2338	R2	getLongs	shell-proxy	R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+MemoryMapDB.java	2354	R1	getLongs	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2355	R2	getLongs	shell-proxy	R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+MemoryMapDB.java	2360	R2	getLongs	shell-proxy	R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+MemoryMapDB.java	2614	R1	setShort	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2633	R1	setInt	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+MemoryMapDB.java	2653	R1	setLong	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {

@@ -1,0 +1,23 @@
+# cluster K06 字节搜索 rows=21
+file	line	rule	owner	role	text
+MemoryMapDB.java	1755	R1	findBytes	shell-proxy	R1 cond=forward :: if (forward) {
+MemoryMapDB.java	1756	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+MemoryMapDB.java	1762	R1	findBytes	shell-proxy	R1 cond=jumpAddr.hasSameAddressSpace(addr2) :: if (jumpAddr.hasSameAddressSpace(addr2)) {
+MemoryMapDB.java	1780	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+MemoryMapDB.java	1802	R1	findBytes	shell-proxy	R1 cond=forward :: if (forward) {
+MemoryMapDB.java	1803	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+MemoryMapDB.java	1805	R1	findBytes	shell-proxy	R1 cond=addr2.compareTo(endAddr) > 0 :: if (addr2.compareTo(endAddr) > 0) {
+MemoryMapDB.java	1812	R1	findBytes	shell-proxy	R1 cond=jumpAddr.hasSameAddressSpace(addr2) :: if (jumpAddr.hasSameAddressSpace(addr2)) {
+MemoryMapDB.java	1819	R2	findBytes	shell-proxy	R2 loop x1 :: for (int i = 0; i < moffset; i++) {
+MemoryMapDB.java	1820	R1	findBytes	shell-proxy	R1 cond=it.hasNext() :: if (it.hasNext()) {
+MemoryMapDB.java	1841	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+MemoryMapDB.java	1843	R1	findBytes	shell-proxy	R1 cond=addr2.compareTo(endAddr) < 0 :: if (addr2.compareTo(endAddr) < 0) {
+MemoryMapDB.java	1881	R1	match	shell-proxy	R1 cond=getBytes(addr, data) < data.length :: if (getBytes(addr, data) < data.length) {
+MemoryMapDB.java	1890	R1	match	shell-proxy	R1 cond=Arrays.equals(data, bytes) :: if (Arrays.equals(data, bytes)) {
+MemoryMapDB.java	1894	R1	match	shell-proxy	R1 cond=!forward :: if (!forward) {
+MemoryMapDB.java	1901	R2	match	shell-proxy	R2 loop x1 :: for (int j = 1; j < bytes.length; j++) {
+MemoryMapDB.java	1903	R2	match	shell-proxy	R2 loop x1 :: for (; off < (data.length - j); off++) {
+MemoryMapDB.java	1917	R2	match	shell-proxy	R2 loop x1 :: for (i = 0; i < bytes.length; i++) {
+MemoryMapDB.java	1926	R1	match	shell-proxy	R1 cond=!forward :: if (!forward) {
+MemoryMapDB.java	1933	R2	match	shell-proxy	R2 loop x1 :: for (int j = 1; j < bytes.length; j++) {
+MemoryMapDB.java	1935	R2	match	shell-proxy	R2 loop x1 :: for (; off < (data.length - j); off++) {

@@ -1,0 +1,19 @@
+# cluster K04 FileBytes 影子 / 生命周期 rows=17
+file	line	rule	owner	role	text
+MemoryMapDB.java	247	R2	fileBytesModified	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+MemoryMapDB.java	248	R1	fileBytesModified	shell-proxy	R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+MemoryMapDB.java	267	R2	refreshFileBytesAfterNativeWrite	shell-proxy	R2 loop x1 :: for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+MemoryMapDB.java	268	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=written.uses(fileBytes) :: if (written.uses(fileBytes)) {
+MemoryMapDB.java	286	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=snapshot == null || fileBytesAdapter == null :: if (snapshot == null || fileBytesAdapter == null) {
+MemoryMapDB.java	291	R2	refreshFileBytesAfterNativeWrite	shell-proxy	R2 loop x1 :: for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+MemoryMapDB.java	292	R2	refreshFileBytesAfterNativeWrite	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : snapshot) {
+MemoryMapDB.java	293	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=!space.equals(block.getStart().getAddressSpace()) :: if (!space.equals(block.getStart().getAddressSpace())) {
+MemoryMapDB.java	296	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=block.getEnd().compareTo(start) < 0 || :: if (block.getEnd().compareTo(start) < 0 ||
+MemoryMapDB.java	300	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+MemoryMapDB.java	1388	R1	checkFileBytesRange	shell-proxy	R1 cond=offset < 0 || offset >= fileBytes.getSize() :: if (offset < 0 || offset >= fileBytes.getSize()) {
+MemoryMapDB.java	1393	R1	checkFileBytesRange	shell-proxy	R1 cond=offset + length > fileBytes.getSize() :: if (offset + length > fileBytes.getSize()) {
+MemoryMapDB.java	3072	R1	deleteFileBytes	shell-proxy	R1 cond=inUse(fileBytes) :: if (inUse(fileBytes)) {
+MemoryMapDB.java	3081	R2	inUse	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+MemoryMapDB.java	3082	R1	inUse	shell-proxy	R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+MemoryMapDB.java	3091	R2	getLayeredFileBytes	shell-proxy	R2 loop x1 :: for (FileBytes layeredFileBytes : allFileBytes) {
+MemoryMapDB.java	3092	R1	getLayeredFileBytes	shell-proxy	R1 cond=layeredFileBytes.getId() == fileBytesID :: if (layeredFileBytes.getId() == fileBytesID) {

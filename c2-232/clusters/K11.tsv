@@ -1,0 +1,3 @@
+# cluster K11 事件地址解码 rows=1
+file	line	rule	owner	role	text
+MemoryMapDB.java	1208	R1	decodeNativeEventAddress	shell-proxy	R1 cond=return space == null :: return space == null ? null : space.getAddress(decoded.offset());

@@ -1,0 +1,13 @@
+# cluster K03 跨块写编排 rows=11
+file	line	rule	owner	role	text
+MemoryMapDB.java	2406	R1	setBytes	shell-proxy	R1 cond=source == null || sIndex < 0 || sIndex > source.length || :: if (source == null || sIndex < 0 || sIndex > source.length ||
+MemoryMapDB.java	2416	R1	setBytes	shell-proxy	R1 cond=manager == 0 || view == null || pushed < 0 :: if (manager == 0 || view == null || pushed < 0) {
+MemoryMapDB.java	2426	R1	setBytes	shell-proxy	R1 cond=view.addrIndexGeneration(manager) != pushed :: if (view.addrIndexGeneration(manager) != pushed) {
+MemoryMapDB.java	2430	R1	setBytes	shell-proxy	R1 cond=!prepareNativeWrite(address, size) :: if (!prepareNativeWrite(address, size)) {
+MemoryMapDB.java	2504	R2	setBytesJava	shell-proxy	R2 loop x1 :: while (n > 0) {
+MemoryMapDB.java	2526	R2	setBytesJava	shell-proxy	R2 loop x1 :: while (n > 0) {
+MemoryMapDB.java	2568	R2	prepareNativeWrite	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : snapshot) {
+MemoryMapDB.java	2569	R1	prepareNativeWrite	shell-proxy	R1 cond=!space.equals(block.getStart().getAddressSpace()) :: if (!space.equals(block.getStart().getAddressSpace())) {
+MemoryMapDB.java	2572	R1	prepareNativeWrite	shell-proxy	R1 cond=block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0 :: if (block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0) {
+MemoryMapDB.java	2579	R1	prepareNativeWrite	shell-proxy	R1 cond=!block.ensureNativeImage() :: if (!block.ensureNativeImage()) {
+MemoryMapDB.java	2582	R1	prepareNativeWrite	shell-proxy	R1 cond=block.isMapped() && !ensureMappedSourceImages(block) :: if (block.isMapped() && !ensureMappedSourceImages(block)) {

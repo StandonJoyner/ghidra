@@ -1,0 +1,247 @@
+cluster	file	line	rule	owner	role	text
+K10	MemoryMapDB.java	48	R5	field:program	shell-proxy	R5 mutable program :: private ProgramDB program;
+K10	MemoryMapDB.java	49	R5	field:addrMap	shell-proxy	R5 mutable addrMap :: private AddressMapDB addrMap;
+K10	MemoryMapDB.java	50	R5	field:adapter	shell-proxy	R5 mutable adapter :: private MemoryMapDBAdapter adapter;
+K10	MemoryMapDB.java	51	R5	field:fileBytesAdapter	shell-proxy	R5 mutable fileBytesAdapter :: private FileBytesAdapter fileBytesAdapter;
+K10	MemoryMapDB.java	173	R5	field:defaultEndian	shell-proxy	R5 mutable defaultEndian :: private DataConverter defaultEndian;
+K10	MemoryMapDB.java	174	R5	field:blocks	shell-proxy	R5 mutable blocks :: private List<MemoryBlockDB> blocks;
+K10	MemoryMapDB.java	175	R5	field:allAddrSet	shell-proxy	R5 mutable allAddrSet :: private AddressSetView allAddrSet = new AddressSetViewAdapter();
+K10	MemoryMapDB.java	177	R5	field:addrSetViews	shell-proxy	R5 mutable addrSetViews :: private MemoryAddressSetViews addrSetViews;
+K10	MemoryMapDB.java	182	R5	field:nameBlockMap	shell-proxy	R5 mutable nameBlockMap :: private HashMap<String, MemoryBlock> nameBlockMap = new HashMap<>();
+K09	MemoryMapDB.java	210	R1	MemoryMapDB	shell-proxy	R1 cond=defaultEndian = isBigEndian :: defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+K09	MemoryMapDB.java	224	R1	MemoryMapDB	shell-proxy	R1 cond=defaultEndian = isBigEndian :: defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+K04	MemoryMapDB.java	247	R2	fileBytesModified	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+K04	MemoryMapDB.java	248	R1	fileBytesModified	shell-proxy	R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+K04	MemoryMapDB.java	267	R2	refreshFileBytesAfterNativeWrite	shell-proxy	R2 loop x1 :: for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+K04	MemoryMapDB.java	268	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=written.uses(fileBytes) :: if (written.uses(fileBytes)) {
+K04	MemoryMapDB.java	286	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=snapshot == null || fileBytesAdapter == null :: if (snapshot == null || fileBytesAdapter == null) {
+K04	MemoryMapDB.java	291	R2	refreshFileBytesAfterNativeWrite	shell-proxy	R2 loop x1 :: for (FileBytes fileBytes : fileBytesAdapter.getAllFileBytes()) {
+K04	MemoryMapDB.java	292	R2	refreshFileBytesAfterNativeWrite	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : snapshot) {
+K04	MemoryMapDB.java	293	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=!space.equals(block.getStart().getAddressSpace()) :: if (!space.equals(block.getStart().getAddressSpace())) {
+K04	MemoryMapDB.java	296	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=block.getEnd().compareTo(start) < 0 || :: if (block.getEnd().compareTo(start) < 0 ||
+K04	MemoryMapDB.java	300	R1	refreshFileBytesAfterNativeWrite	shell-proxy	R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+K09	MemoryMapDB.java	530	R2	buildFullMemoryAddressSetView	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+K10	MemoryMapDB.java	777	R1	blockExecuteChanged	shell-proxy	R1 cond=block.isExecute() :: if (block.isExecute()) {
+K10	MemoryMapDB.java	787	R1	setLanguage	shell-proxy	R1 cond=defaultEndian = newLanguage.isBigEndian() :: defaultEndian = newLanguage.isBigEndian() ? BIG_ENDIAN : LITTLE_ENDIAN;
+K09	MemoryMapDB.java	811	R2	domainObjectReady	shell-proxy	R2 loop x1 :: for (MemoryBlock block : blocks) {
+K02	MemoryMapDB.java	874	R1	checkMemoryWrite	shell-proxy	R1 cond=!block.contains(start) :: if (!block.contains(start)) {
+K02	MemoryMapDB.java	884	R1	checkMemoryWrite	shell-proxy	R1 cond=!block.contains(start) :: if (!block.contains(start)) {
+K02	MemoryMapDB.java	889	R1	checkMemoryWrite	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+K02	MemoryMapDB.java	913	R1	checkMemoryWriteMappedBlock	shell-proxy	R1 cond=mappedBlock.getType() == MemoryBlockType.BIT_MAPPED :: if (mappedBlock.getType() == MemoryBlockType.BIT_MAPPED) {
+K02	MemoryMapDB.java	925	R2	checkMemoryWriteMappedBlock	shell-proxy	R2 loop x1 :: for (MemoryBlockDB b : getBlocks(mappedStartAddress, mappedEndAddress)) {
+K02	MemoryMapDB.java	942	R2	checkMemoryWriteNonMappedBlock	shell-proxy	R2 loop x1 :: for (MemoryBlockDB mappedBlock : mappedBlocks) {
+K09	MemoryMapDB.java	977	R2	getBlock	shell-proxy	R2 loop x1 :: for (MemoryBlock block : blocks) {
+K09	MemoryMapDB.java	978	R1	getBlock	shell-proxy	R1 cond=block.getName().equals(blockName) :: if (block.getName().equals(blockName)) {
+K11	MemoryMapDB.java	1208	R1	decodeNativeEventAddress	shell-proxy	R1 cond=return space == null :: return space == null ? null : space.getAddress(decoded.offset());
+K09	MemoryMapDB.java	1215	R2	getBlockById	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+K09	MemoryMapDB.java	1216	R1	getBlockById	shell-proxy	R1 cond=block.getID() == id :: if (block.getID() == id) {
+K08	MemoryMapDB.java	1274	R2	createUniqueOverlaySpace	shell-proxy	R2 loop x1 :: while (addressFactory.getAddressSpace(spaceName) != null) {
+K08	MemoryMapDB.java	1296	R2	fixupOverlaySpaceName	shell-proxy	R2 loop x1 :: for (int i = 0; i < len; i++) {
+K08	MemoryMapDB.java	1298	R1	fixupOverlaySpaceName	shell-proxy	R1 cond=c == || c <= 0x20 :: if (c ==     || c <= 0x20) {
+K08	MemoryMapDB.java	1317	R1	createInitializedBlock	shell-proxy	R1 cond=monitor != null && is != null :: if (monitor != null && is != null) {
+K08	MemoryMapDB.java	1321	R1	createInitializedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+K08	MemoryMapDB.java	1338	R1	createInitializedBlock	shell-proxy	R1 cond=createdOverlaySpace :: if (createdOverlaySpace) {
+K08	MemoryMapDB.java	1362	R1	createInitializedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+K04	MemoryMapDB.java	1388	R1	checkFileBytesRange	shell-proxy	R1 cond=offset < 0 || offset >= fileBytes.getSize() :: if (offset < 0 || offset >= fileBytes.getSize()) {
+K04	MemoryMapDB.java	1393	R1	checkFileBytesRange	shell-proxy	R1 cond=offset + length > fileBytes.getSize() :: if (offset + length > fileBytes.getSize()) {
+K08	MemoryMapDB.java	1411	R1	createUninitializedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+K08	MemoryMapDB.java	1441	R1	createBitMappedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+K08	MemoryMapDB.java	1474	R1	createByteMappedBlock	shell-proxy	R1 cond=!byteMappingScheme.isOneToOneMapping() :: else if (!byteMappingScheme.isOneToOneMapping()) {
+K08	MemoryMapDB.java	1482	R1	createByteMappedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+K08	MemoryMapDB.java	1510	R1	checkBlockName	shell-proxy	R1 cond=!Memory.isValidMemoryBlockName(name) :: if (!Memory.isValidMemoryBlockName(name)) {
+K08	MemoryMapDB.java	1526	R1	createBlock	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+K08	MemoryMapDB.java	1528	R1	createBlock	shell-proxy	R1 cond=block.getType() == MemoryBlockType.BYTE_MAPPED :: if (block.getType() == MemoryBlockType.BYTE_MAPPED) {
+K08	MemoryMapDB.java	1568	R1	moveBlock	shell-proxy	R1 cond=block.isOverlay() && block.getStart().isNonLoadedMemoryAddress() :: if (block.isOverlay() && block.getStart().isNonLoadedMemoryAddress()) {
+K08	MemoryMapDB.java	1579	R1	moveBlock	shell-proxy	R1 cond=set.intersects(newStartAddr, newEndAddr) :: if (set.intersects(newStartAddr, newEndAddr)) {
+K08	MemoryMapDB.java	1629	R1	join	shell-proxy	R1 cond=blockOne.getStart().compareTo(blockTwo.getStart()) > 0 :: if (blockOne.getStart().compareTo(blockTwo.getStart()) > 0) {
+K08	MemoryMapDB.java	1646	R1	join	shell-proxy	R1 cond=nativeJoin :: if (nativeJoin) {
+K08	MemoryMapDB.java	1652	R1	join	shell-proxy	R1 cond=nativeJoin :: if (nativeJoin) {
+K08	MemoryMapDB.java	1679	R1	checkBlock	shell-proxy	R1 cond=!(block instanceof MemoryBlockDB) :: if (!(block instanceof MemoryBlockDB)) {
+K08	MemoryMapDB.java	1699	R1	convertToInitialized	shell-proxy	R1 cond=nativeConverted :: if (nativeConverted) {
+K08	MemoryMapDB.java	1728	R1	convertToUninitialized	shell-proxy	R1 cond=nativeConverted :: if (nativeConverted) {
+K06	MemoryMapDB.java	1755	R1	findBytes	shell-proxy	R1 cond=forward :: if (forward) {
+K06	MemoryMapDB.java	1756	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+K06	MemoryMapDB.java	1762	R1	findBytes	shell-proxy	R1 cond=jumpAddr.hasSameAddressSpace(addr2) :: if (jumpAddr.hasSameAddressSpace(addr2)) {
+K06	MemoryMapDB.java	1780	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+K06	MemoryMapDB.java	1802	R1	findBytes	shell-proxy	R1 cond=forward :: if (forward) {
+K06	MemoryMapDB.java	1803	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+K06	MemoryMapDB.java	1805	R1	findBytes	shell-proxy	R1 cond=addr2.compareTo(endAddr) > 0 :: if (addr2.compareTo(endAddr) > 0) {
+K06	MemoryMapDB.java	1812	R1	findBytes	shell-proxy	R1 cond=jumpAddr.hasSameAddressSpace(addr2) :: if (jumpAddr.hasSameAddressSpace(addr2)) {
+K06	MemoryMapDB.java	1819	R2	findBytes	shell-proxy	R2 loop x1 :: for (int i = 0; i < moffset; i++) {
+K06	MemoryMapDB.java	1820	R1	findBytes	shell-proxy	R1 cond=it.hasNext() :: if (it.hasNext()) {
+K06	MemoryMapDB.java	1841	R2	findBytes	shell-proxy	R2 loop x1 :: while (it.hasNext() && !monitor.isCancelled()) {
+K06	MemoryMapDB.java	1843	R1	findBytes	shell-proxy	R1 cond=addr2.compareTo(endAddr) < 0 :: if (addr2.compareTo(endAddr) < 0) {
+K06	MemoryMapDB.java	1881	R1	match	shell-proxy	R1 cond=getBytes(addr, data) < data.length :: if (getBytes(addr, data) < data.length) {
+K06	MemoryMapDB.java	1890	R1	match	shell-proxy	R1 cond=Arrays.equals(data, bytes) :: if (Arrays.equals(data, bytes)) {
+K06	MemoryMapDB.java	1894	R1	match	shell-proxy	R1 cond=!forward :: if (!forward) {
+K06	MemoryMapDB.java	1901	R2	match	shell-proxy	R2 loop x1 :: for (int j = 1; j < bytes.length; j++) {
+K06	MemoryMapDB.java	1903	R2	match	shell-proxy	R2 loop x1 :: for (; off < (data.length - j); off++) {
+K06	MemoryMapDB.java	1917	R2	match	shell-proxy	R2 loop x1 :: for (i = 0; i < bytes.length; i++) {
+K06	MemoryMapDB.java	1926	R1	match	shell-proxy	R1 cond=!forward :: if (!forward) {
+K06	MemoryMapDB.java	1933	R2	match	shell-proxy	R2 loop x1 :: for (int j = 1; j < bytes.length; j++) {
+K06	MemoryMapDB.java	1935	R2	match	shell-proxy	R2 loop x1 :: for (; off < (data.length - j); off++) {
+K07	MemoryMapDB.java	2183	R1	getShort	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2204	R2	getShorts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+K07	MemoryMapDB.java	2220	R1	getShorts	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2221	R2	getShorts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+K07	MemoryMapDB.java	2226	R2	getShorts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 2 * n; i += 2) {
+K07	MemoryMapDB.java	2250	R1	getInt	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2271	R2	getInts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+K07	MemoryMapDB.java	2287	R1	getInts	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2288	R2	getInts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+K07	MemoryMapDB.java	2293	R2	getInts	shell-proxy	R2 loop x1 :: for (int i = 0; i < 4 * n; i += 4) {
+K07	MemoryMapDB.java	2317	R1	getLong	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2338	R2	getLongs	shell-proxy	R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+K07	MemoryMapDB.java	2354	R1	getLongs	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2355	R2	getLongs	shell-proxy	R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+K07	MemoryMapDB.java	2360	R2	getLongs	shell-proxy	R2 loop x1 :: for (int i = 0; i < 8 * n; i += 8) {
+K03	MemoryMapDB.java	2406	R1	setBytes	shell-proxy	R1 cond=source == null || sIndex < 0 || sIndex > source.length || :: if (source == null || sIndex < 0 || sIndex > source.length ||
+K03	MemoryMapDB.java	2416	R1	setBytes	shell-proxy	R1 cond=manager == 0 || view == null || pushed < 0 :: if (manager == 0 || view == null || pushed < 0) {
+K03	MemoryMapDB.java	2426	R1	setBytes	shell-proxy	R1 cond=view.addrIndexGeneration(manager) != pushed :: if (view.addrIndexGeneration(manager) != pushed) {
+K03	MemoryMapDB.java	2430	R1	setBytes	shell-proxy	R1 cond=!prepareNativeWrite(address, size) :: if (!prepareNativeWrite(address, size)) {
+K03	MemoryMapDB.java	2504	R2	setBytesJava	shell-proxy	R2 loop x1 :: while (n > 0) {
+K03	MemoryMapDB.java	2526	R2	setBytesJava	shell-proxy	R2 loop x1 :: while (n > 0) {
+K03	MemoryMapDB.java	2568	R2	prepareNativeWrite	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : snapshot) {
+K03	MemoryMapDB.java	2569	R1	prepareNativeWrite	shell-proxy	R1 cond=!space.equals(block.getStart().getAddressSpace()) :: if (!space.equals(block.getStart().getAddressSpace())) {
+K03	MemoryMapDB.java	2572	R1	prepareNativeWrite	shell-proxy	R1 cond=block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0 :: if (block.getEnd().compareTo(addr) < 0 || block.getStart().compareTo(last) > 0) {
+K03	MemoryMapDB.java	2579	R1	prepareNativeWrite	shell-proxy	R1 cond=!block.ensureNativeImage() :: if (!block.ensureNativeImage()) {
+K03	MemoryMapDB.java	2582	R1	prepareNativeWrite	shell-proxy	R1 cond=block.isMapped() && !ensureMappedSourceImages(block) :: if (block.isMapped() && !ensureMappedSourceImages(block)) {
+K07	MemoryMapDB.java	2614	R1	setShort	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2633	R1	setInt	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K07	MemoryMapDB.java	2653	R1	setLong	shell-proxy	R1 cond=isBigEndian :: if (isBigEndian) {
+K08	MemoryMapDB.java	2795	R1	removeBlock	shell-proxy	R1 cond=nativeDelete :: if (nativeDelete) {
+K08	MemoryMapDB.java	2802	R1	removeBlock	shell-proxy	R1 cond=startAddress.getAddressSpace() instanceof OverlayAddressSpace os :: if (startAddress.getAddressSpace() instanceof OverlayAddressSpace os) {
+K08	MemoryMapDB.java	2826	R1	checkRange	shell-proxy	R1 cond=!space.isMemorySpace() :: if (!space.isMemorySpace()) {
+K08	MemoryMapDB.java	2831	R1	checkRange	shell-proxy	R1 cond=mySpace == null || !mySpace.equals(space) :: if (mySpace == null || !mySpace.equals(space)) {
+K08	MemoryMapDB.java	2839	R1	checkRange	shell-proxy	R1 cond=space == program.getAddressFactory().getDefaultAddressSpace() :: if (space == program.getAddressFactory().getDefaultAddressSpace()) {
+K08	MemoryMapDB.java	2841	R1	checkRange	shell-proxy	R1 cond=start.compareTo(imageBase) < 0 && end.compareTo(imageBase) >= 0 :: if (start.compareTo(imageBase) < 0 && end.compareTo(imageBase) >= 0) {
+K08	MemoryMapDB.java	2846	R1	checkRange	shell-proxy	R1 cond=allAddrSet.intersects(start, end) :: if (allAddrSet.intersects(start, end)) {
+K08	MemoryMapDB.java	2867	R2	getMappedIntersection	shell-proxy	R2 loop x1 :: for (AddressRange resolvedRange : resolvedIntersection) {
+K08	MemoryMapDB.java	2898	R1	getMappedRange	shell-proxy	R1 cond=isBitMapped :: if (isBitMapped) {
+K08	MemoryMapDB.java	2912	R1	getMappedRange	shell-proxy	R1 cond=start == null || start.compareTo(end) > 0 :: if (start == null || start.compareTo(end) > 0) {
+K10	MemoryMapDB.java	2938	R1	toString	shell-proxy	R1 cond=blocks == null || blocks.isEmpty() :: if (blocks == null || blocks.isEmpty()) {
+K10	MemoryMapDB.java	2942	R2	toString	shell-proxy	R2 loop x1 :: for (MemoryBlock block : blocks) {
+K10	MemoryMapDB.java	2956	R1	equals	shell-proxy	R1 cond=obj instanceof Memory :: if (obj instanceof Memory) {
+K10	MemoryMapDB.java	2959	R1	equals	shell-proxy	R1 cond=obj instanceof AddressSetView :: if (obj instanceof AddressSetView) {
+K08	MemoryMapDB.java	3023	R1	checkBlockSize	shell-proxy	R1 cond=newSize < 0 || newSize > Memory.MAX_BINARY_SIZE :: if (newSize < 0 || newSize > Memory.MAX_BINARY_SIZE) {
+K04	MemoryMapDB.java	3072	R1	deleteFileBytes	shell-proxy	R1 cond=inUse(fileBytes) :: if (inUse(fileBytes)) {
+K04	MemoryMapDB.java	3081	R2	inUse	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+K04	MemoryMapDB.java	3082	R1	inUse	shell-proxy	R1 cond=block.uses(fileBytes) :: if (block.uses(fileBytes)) {
+K04	MemoryMapDB.java	3091	R2	getLayeredFileBytes	shell-proxy	R2 loop x1 :: for (FileBytes layeredFileBytes : allFileBytes) {
+K04	MemoryMapDB.java	3092	R1	getLayeredFileBytes	shell-proxy	R1 cond=layeredFileBytes.getId() == fileBytesID :: if (layeredFileBytes.getId() == fileBytesID) {
+K09	MemoryMapDB.java	3116	R1	getBlocks	shell-proxy	R1 cond=block.contains(start) :: if (block.contains(start)) {
+K09	MemoryMapDB.java	3121	R2	getBlocks	shell-proxy	R2 loop x1 :: while (++index < tmpBlocks.size()) {
+K09	MemoryMapDB.java	3123	R1	getBlocks	shell-proxy	R1 cond=block.getStart().compareTo(end) > 0 :: if (block.getStart().compareTo(end) > 0) {
+K08	MemoryMapDB.java	3139	R1	checkRangeForInstructions	shell-proxy	R1 cond=!end.equals(start) :: if (!end.equals(start)) {
+K08	MemoryMapDB.java	3142	R1	checkRangeForInstructions	shell-proxy	R1 cond=instr.getMinAddress().compareTo(end) <= 0 :: if (instr.getMinAddress().compareTo(end) <= 0) {
+K09	MemoryMapDB.java	3163	R2	<class>	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+K09	MemoryMapDB.java	3165	R1	<class>	shell-proxy	R1 cond=!block.isMapped() :: if (!block.isMapped()) {
+K09	MemoryMapDB.java	3170	R2	<class>	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+K09	MemoryMapDB.java	3171	R1	<class>	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+K09	MemoryMapDB.java	3187	R1	<class>	shell-proxy	R1 cond=block.isExternalBlock() :: if (block.isExternalBlock()) {
+K09	MemoryMapDB.java	3190	R1	<class>	shell-proxy	R1 cond=block.isExecute() :: else if (block.isExecute()) {
+K09	MemoryMapDB.java	3193	R1	<class>	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+K09	MemoryMapDB.java	3196	R2	<class>	shell-proxy	R2 loop x1 :: for (MemoryBlockDB b : getBlocks(mappedRange.getMinAddress(),
+K09	MemoryMapDB.java	3198	R1	<class>	shell-proxy	R1 cond=!b.isMapped() :: if (!b.isMapped()) {
+K09	MemoryMapDB.java	3206	R1	<class>	shell-proxy	R1 cond=block.isInitialized() :: else if (block.isInitialized()) {
+K09	MemoryMapDB.java	3208	R1	<class>	shell-proxy	R1 cond=block.isLoaded() :: if (block.isLoaded()) {
+K10	MemoryBlockDB.java	38	R5	field:adapter	shell-proxy	R5 mutable adapter :: private MemoryMapDBAdapter adapter;
+K10	MemoryBlockDB.java	39	R5	field:record	shell-proxy	R5 mutable record :: protected DBRecord record;
+K10	MemoryBlockDB.java	40	R5	field:startAddress	shell-proxy	R5 mutable startAddress :: private Address startAddress;
+K10	MemoryBlockDB.java	41	R5	field:length	shell-proxy	R5 mutable length :: private long length;
+K10	MemoryBlockDB.java	42	R5	field:subBlocks	shell-proxy	R5 mutable subBlocks :: private List<SubMemoryBlock> subBlocks;
+K10	MemoryBlockDB.java	43	R5	field:memMap	shell-proxy	R5 mutable memMap :: protected MemoryMapDB memMap;
+K10	MemoryBlockDB.java	44	R5	field:invalid	shell-proxy	R5 mutable invalid :: private volatile boolean invalid;
+K10	MemoryBlockDB.java	45	R5	field:id	shell-proxy	R5 mutable id :: private long id;
+K10	MemoryBlockDB.java	46	R5	field:lastSubBlock	shell-proxy	R5 mutable lastSubBlock :: private SubMemoryBlock lastSubBlock;
+K10	MemoryBlockDB.java	84	R5	field:mappedBlocks	shell-proxy	R5 mutable mappedBlocks :: private List<MemoryBlockDB> mappedBlocks;
+K10	MemoryBlockDB.java	174	R1	refresh	shell-proxy	R1 cond=id != lRecord.getKey() :: if (id != lRecord.getKey()) {
+K10	MemoryBlockDB.java	181	R1	refresh	shell-proxy	R1 cond=startAddress instanceof SegmentedAddress :: if (startAddress instanceof SegmentedAddress) {
+K10	MemoryBlockDB.java	242	R1	contains	shell-proxy	R1 cond=addr.hasSameAddressSpace(startAddress) :: if (addr.hasSameAddressSpace(startAddress)) {
+K10	MemoryBlockDB.java	293	R1	setName	shell-proxy	R1 cond=oldName.equals(name) :: if (oldName.equals(name)) {
+K10	MemoryBlockDB.java	337	R1	setRead	shell-proxy	R1 cond=setFlagBit(READ, r) :: if (setFlagBit(READ, r)) {
+K10	MemoryBlockDB.java	352	R1	setWrite	shell-proxy	R1 cond=setFlagBit(WRITE, w) :: if (setFlagBit(WRITE, w)) {
+K10	MemoryBlockDB.java	367	R1	setExecute	shell-proxy	R1 cond=setFlagBit(EXECUTE, x) :: if (setFlagBit(EXECUTE, x)) {
+K10	MemoryBlockDB.java	381	R1	setPermissions	shell-proxy	R1 cond=changed :: if (changed) {
+K10	MemoryBlockDB.java	397	R1	setVolatile	shell-proxy	R1 cond=setFlagBit(VOLATILE, v) :: if (setFlagBit(VOLATILE, v)) {
+K10	MemoryBlockDB.java	412	R1	setArtificial	shell-proxy	R1 cond=setFlagBit(ARTIFICIAL, a) :: if (setFlagBit(ARTIFICIAL, a)) {
+K10	MemoryBlockDB.java	554	R1	checkValid	shell-proxy	R1 cond=invalid :: if (invalid) {
+K10	MemoryBlockDB.java	561	R1	setFlagBit	shell-proxy	R1 cond=enable :: if (enable) {
+K01	MemoryBlockDB.java	595	R1	getByte	shell-proxy	R1 cond=isNativeReadAvailable() && canRouteToNative(offset, 1) :: if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+K01	MemoryBlockDB.java	595	R7	getByte	shell-proxy	R7 canRouteToNative :: if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+K01	MemoryBlockDB.java	597	R1	getByte	shell-proxy	R1 cond=readNative(offset, one, 0, 1) == 1 :: if (readNative(offset, one, 0, 1) == 1) {
+K01	MemoryBlockDB.java	615	R1	getBytes	shell-proxy	R1 cond=off < 0 || off + len > b.length :: if (off < 0 || off + len > b.length) {
+K01	MemoryBlockDB.java	618	R1	getBytes	shell-proxy	R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+K01	MemoryBlockDB.java	624	R1	getBytes	shell-proxy	R1 cond=len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len) :: if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+K01	MemoryBlockDB.java	624	R7	getBytes	shell-proxy	R7 canRouteToNative :: if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+K01	MemoryBlockDB.java	625	R1	getBytes	shell-proxy	R1 cond=readNative(offset, b, off, len) == len :: if (readNative(offset, b, off, len) == len) {
+K01	MemoryBlockDB.java	633	R2	getBytes	shell-proxy	R2 loop x1 :: while (totalCopied < len) {
+K01	MemoryBlockDB.java	659	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+K01	MemoryBlockDB.java	662	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+K01	MemoryBlockDB.java	664	R1	isNativeReadAvailable	shell-proxy	R1 cond=!isInitialized() && !isMapped() :: if (!isInitialized() && !isMapped()) {
+K01	MemoryBlockDB.java	665	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+K01	MemoryBlockDB.java	670	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+K01	MemoryBlockDB.java	693	R7	canRouteToNative	shell-proxy	R7 canRouteToNative :: private boolean canRouteToNative(long offset, int len) {
+K01	MemoryBlockDB.java	697	R7	canRouteToNative	shell-proxy	R7 native-return-fallback :: return false;
+K01	MemoryBlockDB.java	699	R2	canRouteToNative	shell-proxy	R2 loop x1 :: for (; index < subBlocks.size(); index++) {
+K01	MemoryBlockDB.java	701	R1	canRouteToNative	shell-proxy	R1 cond=subBlock.getStartingOffset() >= end :: if (subBlock.getStartingOffset() >= end) {
+K01	MemoryBlockDB.java	704	R1	canRouteToNative	shell-proxy	R1 cond=!subBlock.isMapped() && !subBlock.isInitialized() :: if (!subBlock.isMapped() && !subBlock.isInitialized()) {
+K01	MemoryBlockDB.java	705	R7	canRouteToNative	shell-proxy	R7 native-return-fallback :: return false;
+K01	MemoryBlockDB.java	707	R1	canRouteToNative	shell-proxy	R1 cond=subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock && :: if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
+K01	MemoryBlockDB.java	710	R7	canRouteToNative	shell-proxy	R7 native-return-fallback :: return false;
+K01	MemoryBlockDB.java	726	R2	indexOfSubBlockAt	shell-proxy	R2 loop x1 :: while (min <= max) {
+K01	MemoryBlockDB.java	729	R1	indexOfSubBlockAt	shell-proxy	R1 cond=subBlock.contains(offset) :: if (subBlock.contains(offset)) {
+K01	MemoryBlockDB.java	732	R1	indexOfSubBlockAt	shell-proxy	R1 cond=offset < subBlock.getStartingOffset() :: if (offset < subBlock.getStartingOffset()) {
+K01	MemoryBlockDB.java	757	R1	readNative	shell-proxy	R1 cond=!pushNativeImage(view, mgr, blockId) :: if (!pushNativeImage(view, mgr, blockId)) {
+K01	MemoryBlockDB.java	759	R1	readNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+K01	MemoryBlockDB.java	765	R1	readNative	shell-proxy	R1 cond=isMapped() && !memMap.ensureMappedSourceImages(this) :: if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+K01	MemoryBlockDB.java	780	R1	readNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+K01	MemoryBlockDB.java	786	R1	readNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+K02	MemoryBlockDB.java	857	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+K02	MemoryBlockDB.java	863	R1	storeSingleBlockNative	shell-proxy	R1 cond=!pushNativeImage(view, mgr, blockId) :: if (!pushNativeImage(view, mgr, blockId)) {
+K02	MemoryBlockDB.java	865	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+K02	MemoryBlockDB.java	872	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() && !memMap.ensureMappedSourceImages(this) :: if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+K02	MemoryBlockDB.java	888	R1	storeSingleBlockNative	shell-proxy	R1 cond=touchesUninitialized(offset, len) :: if (touchesUninitialized(offset, len)) {
+K02	MemoryBlockDB.java	891	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+K02	MemoryBlockDB.java	899	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+K01	MemoryBlockDB.java	916	R2	touchesUninitialized	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+K01	MemoryBlockDB.java	921	R1	touchesUninitialized	shell-proxy	R1 cond=start + subBlock.getLength() > offset && !subBlock.isInitialized() :: if (start + subBlock.getLength() > offset && !subBlock.isInitialized()) {
+K05	MemoryBlockDB.java	1040	R1	pushNativeProjectionKeys	shell-proxy	R1 cond=int perm = (isRead() :: int perm = (isRead() ? 1 : 0) | (isWrite() ? 2 : 0) | (isExecute() ? 4 : 0);
+K05	MemoryBlockDB.java	1042	R2	pushNativeProjectionKeys	shell-proxy	R2 loop x1 :: for (int i = 0; i < subs.length; i++) {
+K01	MemoryBlockDB.java	1153	R1	getBlockOffset	shell-proxy	R1 cond=!addr.hasSameAddressSpace(startAddress) :: if (!addr.hasSameAddressSpace(startAddress)) {
+K01	MemoryBlockDB.java	1157	R1	getBlockOffset	shell-proxy	R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+K02	MemoryBlockDB.java	1222	R2	putBytesJava	shell-proxy	R2 loop x1 :: while (totalCopied < len) {
+K01	MemoryBlockDB.java	1259	R1	getSubBlock	shell-proxy	R1 cond=last != null && last.contains(offset) :: if (last != null && last.contains(offset)) {
+K01	MemoryBlockDB.java	1274	R1	findBlock	shell-proxy	R1 cond=block.contains(offset) :: if (block.contains(offset)) {
+K10	MemoryBlockDB.java	1360	R1	setStartAddress	shell-proxy	R1 cond=newStartAddr instanceof SegmentedAddress :: if (newStartAddr instanceof SegmentedAddress) {
+K01	MemoryBlockDB.java	1407	R1	getBuffer	shell-proxy	R1 cond=subBlocks.size() > 1 :: if (subBlocks.size() > 1) {
+K01	MemoryBlockDB.java	1412	R1	getBuffer	shell-proxy	R1 cond=subMemoryBlock instanceof BufferSubMemoryBlock :: if (subMemoryBlock instanceof BufferSubMemoryBlock) {
+K10	MemoryBlockDB.java	1422	R2	getSourceInfos	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+K10	MemoryBlockDB.java	1429	R2	uses	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+K10	MemoryBlockDB.java	1430	R1	uses	shell-proxy	R1 cond=subBlock.uses(fileBytes) :: if (subBlock.uses(fileBytes)) {
+K10	MemoryBlockDB.java	1447	R1	toString	shell-proxy	R1 cond=space instanceof OverlayAddressSpace os :: if (space instanceof OverlayAddressSpace os) {
+K12	MemoryMapDBAdapterV3.java	24	R3	<class>	shell-proxy	R3 import db.* :: import db.*;
+K12	MemoryMapDBAdapterV3.java	72	R5	field:handle	shell-proxy	R5 mutable handle :: private DBHandle handle;
+K12	MemoryMapDBAdapterV3.java	74	R5	field:memBlockTable	shell-proxy	R5 mutable memBlockTable :: private Table memBlockTable;
+K12	MemoryMapDBAdapterV3.java	75	R5	field:subBlockTable	shell-proxy	R5 mutable subBlockTable :: private Table subBlockTable;
+K12	MemoryMapDBAdapterV3.java	76	R5	field:memMap	shell-proxy	R5 mutable memMap :: private MemoryMapDB memMap;
+K12	MemoryMapDBAdapterV3.java	77	R5	field:addrMap	shell-proxy	R5 mutable addrMap :: private AddressMapDB addrMap;
+K12	MemoryMapDBAdapterV3.java	79	R5	field:memoryBlocks	shell-proxy	R5 mutable memoryBlocks :: private List<MemoryBlockDB> memoryBlocks = new ArrayList<>();
+K12	MemoryMapDBAdapterV3.java	80	R5	field:maxSubBlockSize	shell-proxy	R5 mutable maxSubBlockSize :: private long maxSubBlockSize;
+K12	MemoryMapDBAdapterV3.java	89	R1	MemoryMapDBAdapterV3	shell-proxy	R1 cond=create :: if (create) {
+K12	MemoryMapDBAdapterV3.java	102	R1	MemoryMapDBAdapterV3	shell-proxy	R1 cond=subBlockTable == null || memBlockTable.getSchema().getVersion() != V3_VERSION :: if (subBlockTable == null || memBlockTable.getSchema().getVersion() != V3_VERSION) {
+K12	MemoryMapDBAdapterV3.java	125	R2	refreshMemory	shell-proxy	R2 loop x1 :: while (it.hasNext()) {
+K12	MemoryMapDBAdapterV3.java	140	R2	refreshMemory	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blockMap.values()) {
+K12	MemoryMapDBAdapterV3.java	182	R2	createInitializedBlock	shell-proxy	R2 loop x1 :: for (int i = 0; i < numFullBlocks; i++) {
+K12	MemoryMapDBAdapterV3.java	197	R2	createInitializedBlock	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subMemoryBlock : subBlocks) {
+K12	MemoryMapDBAdapterV3.java	211	R1	createBlock	shell-proxy	R1 cond=blockType == MemoryBlockType.BIT_MAPPED || blockType == MemoryBlockType.BYTE_MAPPED :: if (blockType == MemoryBlockType.BIT_MAPPED || blockType == MemoryBlockType.BYTE_MAPPED) {
+K12	MemoryMapDBAdapterV3.java	213	R1	createBlock	shell-proxy	R1 cond=!MemoryMapDB.isMappedOracleForTests() :: if (!MemoryMapDB.isMappedOracleForTests()) {
+K12	MemoryMapDBAdapterV3.java	226	R1	createBlock	shell-proxy	R1 cond=initializeBytes :: if (initializeBytes) {
+K12	MemoryMapDBAdapterV3.java	276	R2	createBlock	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subMemoryBlock : splitBlocks) {
+K12	MemoryMapDBAdapterV3.java	325	R1	createMappedBlock	shell-proxy	R1 cond=!MemoryMapDB.isMappedOracleForTests() :: if (!MemoryMapDB.isMappedOracleForTests()) {
+K12	MemoryMapDBAdapterV3.java	377	R1	nativeRowCodec	shell-proxy	R1 cond=!memMap.isNativeMemSwitchOn() :: if (!memMap.isNativeMemSwitchOn()) {
+K12	MemoryMapDBAdapterV3.java	395	R1	verifyBlockRow	shell-proxy	R1 cond=!Objects.equals(record.getString(V3_NAME_COL), d.name()) :: if (!Objects.equals(record.getString(V3_NAME_COL), d.name())
+K12	MemoryMapDBAdapterV3.java	418	R1	verifySubBlockRow	shell-proxy	R1 cond=record.getLongValue(V3_SUB_PARENT_ID_COL) != d.parentId() :: if (record.getLongValue(V3_SUB_PARENT_ID_COL) != d.parentId()
+K12	MemoryMapDBAdapterV3.java	500	R2	getSubBlockMap	shell-proxy	R2 loop x1 :: while (it.hasNext()) {
+K12	MemoryMapDBAdapterV3.java	511	R1	getSegment	shell-proxy	R1 cond=addr instanceof SegmentedAddress :: if (addr instanceof SegmentedAddress) {
+K12	MemoryMapDBAdapterV3.java	526	R1	createSubBlock	shell-proxy	R1 cond=byteValue :: switch (byteValue) {

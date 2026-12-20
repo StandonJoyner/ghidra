@@ -1,0 +1,16 @@
+# cluster K02 写路径：单块写 + 写前校验 rows=14
+file	line	rule	owner	role	text
+MemoryMapDB.java	874	R1	checkMemoryWrite	shell-proxy	R1 cond=!block.contains(start) :: if (!block.contains(start)) {
+MemoryMapDB.java	884	R1	checkMemoryWrite	shell-proxy	R1 cond=!block.contains(start) :: if (!block.contains(start)) {
+MemoryMapDB.java	889	R1	checkMemoryWrite	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+MemoryMapDB.java	913	R1	checkMemoryWriteMappedBlock	shell-proxy	R1 cond=mappedBlock.getType() == MemoryBlockType.BIT_MAPPED :: if (mappedBlock.getType() == MemoryBlockType.BIT_MAPPED) {
+MemoryMapDB.java	925	R2	checkMemoryWriteMappedBlock	shell-proxy	R2 loop x1 :: for (MemoryBlockDB b : getBlocks(mappedStartAddress, mappedEndAddress)) {
+MemoryMapDB.java	942	R2	checkMemoryWriteNonMappedBlock	shell-proxy	R2 loop x1 :: for (MemoryBlockDB mappedBlock : mappedBlocks) {
+MemoryBlockDB.java	857	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+MemoryBlockDB.java	863	R1	storeSingleBlockNative	shell-proxy	R1 cond=!pushNativeImage(view, mgr, blockId) :: if (!pushNativeImage(view, mgr, blockId)) {
+MemoryBlockDB.java	865	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+MemoryBlockDB.java	872	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() && !memMap.ensureMappedSourceImages(this) :: if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+MemoryBlockDB.java	888	R1	storeSingleBlockNative	shell-proxy	R1 cond=touchesUninitialized(offset, len) :: if (touchesUninitialized(offset, len)) {
+MemoryBlockDB.java	891	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+MemoryBlockDB.java	899	R1	storeSingleBlockNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+MemoryBlockDB.java	1222	R2	putBytesJava	shell-proxy	R2 loop x1 :: while (totalCopied < len) {

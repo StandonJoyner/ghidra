@@ -1,0 +1,27 @@
+# cluster K12 V3 适配器（非 R4） rows=25
+file	line	rule	owner	role	text
+MemoryMapDBAdapterV3.java	24	R3	<class>	shell-proxy	R3 import db.* :: import db.*;
+MemoryMapDBAdapterV3.java	72	R5	field:handle	shell-proxy	R5 mutable handle :: private DBHandle handle;
+MemoryMapDBAdapterV3.java	74	R5	field:memBlockTable	shell-proxy	R5 mutable memBlockTable :: private Table memBlockTable;
+MemoryMapDBAdapterV3.java	75	R5	field:subBlockTable	shell-proxy	R5 mutable subBlockTable :: private Table subBlockTable;
+MemoryMapDBAdapterV3.java	76	R5	field:memMap	shell-proxy	R5 mutable memMap :: private MemoryMapDB memMap;
+MemoryMapDBAdapterV3.java	77	R5	field:addrMap	shell-proxy	R5 mutable addrMap :: private AddressMapDB addrMap;
+MemoryMapDBAdapterV3.java	79	R5	field:memoryBlocks	shell-proxy	R5 mutable memoryBlocks :: private List<MemoryBlockDB> memoryBlocks = new ArrayList<>();
+MemoryMapDBAdapterV3.java	80	R5	field:maxSubBlockSize	shell-proxy	R5 mutable maxSubBlockSize :: private long maxSubBlockSize;
+MemoryMapDBAdapterV3.java	89	R1	MemoryMapDBAdapterV3	shell-proxy	R1 cond=create :: if (create) {
+MemoryMapDBAdapterV3.java	102	R1	MemoryMapDBAdapterV3	shell-proxy	R1 cond=subBlockTable == null || memBlockTable.getSchema().getVersion() != V3_VERSION :: if (subBlockTable == null || memBlockTable.getSchema().getVersion() != V3_VERSION) {
+MemoryMapDBAdapterV3.java	125	R2	refreshMemory	shell-proxy	R2 loop x1 :: while (it.hasNext()) {
+MemoryMapDBAdapterV3.java	140	R2	refreshMemory	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blockMap.values()) {
+MemoryMapDBAdapterV3.java	182	R2	createInitializedBlock	shell-proxy	R2 loop x1 :: for (int i = 0; i < numFullBlocks; i++) {
+MemoryMapDBAdapterV3.java	197	R2	createInitializedBlock	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subMemoryBlock : subBlocks) {
+MemoryMapDBAdapterV3.java	211	R1	createBlock	shell-proxy	R1 cond=blockType == MemoryBlockType.BIT_MAPPED || blockType == MemoryBlockType.BYTE_MAPPED :: if (blockType == MemoryBlockType.BIT_MAPPED || blockType == MemoryBlockType.BYTE_MAPPED) {
+MemoryMapDBAdapterV3.java	213	R1	createBlock	shell-proxy	R1 cond=!MemoryMapDB.isMappedOracleForTests() :: if (!MemoryMapDB.isMappedOracleForTests()) {
+MemoryMapDBAdapterV3.java	226	R1	createBlock	shell-proxy	R1 cond=initializeBytes :: if (initializeBytes) {
+MemoryMapDBAdapterV3.java	276	R2	createBlock	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subMemoryBlock : splitBlocks) {
+MemoryMapDBAdapterV3.java	325	R1	createMappedBlock	shell-proxy	R1 cond=!MemoryMapDB.isMappedOracleForTests() :: if (!MemoryMapDB.isMappedOracleForTests()) {
+MemoryMapDBAdapterV3.java	377	R1	nativeRowCodec	shell-proxy	R1 cond=!memMap.isNativeMemSwitchOn() :: if (!memMap.isNativeMemSwitchOn()) {
+MemoryMapDBAdapterV3.java	395	R1	verifyBlockRow	shell-proxy	R1 cond=!Objects.equals(record.getString(V3_NAME_COL), d.name()) :: if (!Objects.equals(record.getString(V3_NAME_COL), d.name())
+MemoryMapDBAdapterV3.java	418	R1	verifySubBlockRow	shell-proxy	R1 cond=record.getLongValue(V3_SUB_PARENT_ID_COL) != d.parentId() :: if (record.getLongValue(V3_SUB_PARENT_ID_COL) != d.parentId()
+MemoryMapDBAdapterV3.java	500	R2	getSubBlockMap	shell-proxy	R2 loop x1 :: while (it.hasNext()) {
+MemoryMapDBAdapterV3.java	511	R1	getSegment	shell-proxy	R1 cond=addr instanceof SegmentedAddress :: if (addr instanceof SegmentedAddress) {
+MemoryMapDBAdapterV3.java	526	R1	createSubBlock	shell-proxy	R1 cond=byteValue :: switch (byteValue) {

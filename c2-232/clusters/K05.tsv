@@ -1,0 +1,4 @@
+# cluster K05 镜像投影 span key rows=2
+file	line	rule	owner	role	text
+MemoryBlockDB.java	1040	R1	pushNativeProjectionKeys	shell-proxy	R1 cond=int perm = (isRead() :: int perm = (isRead() ? 1 : 0) | (isWrite() ? 2 : 0) | (isExecute() ? 4 : 0);
+MemoryBlockDB.java	1042	R2	pushNativeProjectionKeys	shell-proxy	R2 loop x1 :: for (int i = 0; i < subs.length; i++) {

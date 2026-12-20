@@ -1,0 +1,44 @@
+# cluster K10 块模型 / 权限 / 簿记 rows=42
+file	line	rule	owner	role	text
+MemoryMapDB.java	48	R5	field:program	shell-proxy	R5 mutable program :: private ProgramDB program;
+MemoryMapDB.java	49	R5	field:addrMap	shell-proxy	R5 mutable addrMap :: private AddressMapDB addrMap;
+MemoryMapDB.java	50	R5	field:adapter	shell-proxy	R5 mutable adapter :: private MemoryMapDBAdapter adapter;
+MemoryMapDB.java	51	R5	field:fileBytesAdapter	shell-proxy	R5 mutable fileBytesAdapter :: private FileBytesAdapter fileBytesAdapter;
+MemoryMapDB.java	173	R5	field:defaultEndian	shell-proxy	R5 mutable defaultEndian :: private DataConverter defaultEndian;
+MemoryMapDB.java	174	R5	field:blocks	shell-proxy	R5 mutable blocks :: private List<MemoryBlockDB> blocks;
+MemoryMapDB.java	175	R5	field:allAddrSet	shell-proxy	R5 mutable allAddrSet :: private AddressSetView allAddrSet = new AddressSetViewAdapter();
+MemoryMapDB.java	177	R5	field:addrSetViews	shell-proxy	R5 mutable addrSetViews :: private MemoryAddressSetViews addrSetViews;
+MemoryMapDB.java	182	R5	field:nameBlockMap	shell-proxy	R5 mutable nameBlockMap :: private HashMap<String, MemoryBlock> nameBlockMap = new HashMap<>();
+MemoryMapDB.java	777	R1	blockExecuteChanged	shell-proxy	R1 cond=block.isExecute() :: if (block.isExecute()) {
+MemoryMapDB.java	787	R1	setLanguage	shell-proxy	R1 cond=defaultEndian = newLanguage.isBigEndian() :: defaultEndian = newLanguage.isBigEndian() ? BIG_ENDIAN : LITTLE_ENDIAN;
+MemoryMapDB.java	2938	R1	toString	shell-proxy	R1 cond=blocks == null || blocks.isEmpty() :: if (blocks == null || blocks.isEmpty()) {
+MemoryMapDB.java	2942	R2	toString	shell-proxy	R2 loop x1 :: for (MemoryBlock block : blocks) {
+MemoryMapDB.java	2956	R1	equals	shell-proxy	R1 cond=obj instanceof Memory :: if (obj instanceof Memory) {
+MemoryMapDB.java	2959	R1	equals	shell-proxy	R1 cond=obj instanceof AddressSetView :: if (obj instanceof AddressSetView) {
+MemoryBlockDB.java	38	R5	field:adapter	shell-proxy	R5 mutable adapter :: private MemoryMapDBAdapter adapter;
+MemoryBlockDB.java	39	R5	field:record	shell-proxy	R5 mutable record :: protected DBRecord record;
+MemoryBlockDB.java	40	R5	field:startAddress	shell-proxy	R5 mutable startAddress :: private Address startAddress;
+MemoryBlockDB.java	41	R5	field:length	shell-proxy	R5 mutable length :: private long length;
+MemoryBlockDB.java	42	R5	field:subBlocks	shell-proxy	R5 mutable subBlocks :: private List<SubMemoryBlock> subBlocks;
+MemoryBlockDB.java	43	R5	field:memMap	shell-proxy	R5 mutable memMap :: protected MemoryMapDB memMap;
+MemoryBlockDB.java	44	R5	field:invalid	shell-proxy	R5 mutable invalid :: private volatile boolean invalid;
+MemoryBlockDB.java	45	R5	field:id	shell-proxy	R5 mutable id :: private long id;
+MemoryBlockDB.java	46	R5	field:lastSubBlock	shell-proxy	R5 mutable lastSubBlock :: private SubMemoryBlock lastSubBlock;
+MemoryBlockDB.java	84	R5	field:mappedBlocks	shell-proxy	R5 mutable mappedBlocks :: private List<MemoryBlockDB> mappedBlocks;
+MemoryBlockDB.java	174	R1	refresh	shell-proxy	R1 cond=id != lRecord.getKey() :: if (id != lRecord.getKey()) {
+MemoryBlockDB.java	181	R1	refresh	shell-proxy	R1 cond=startAddress instanceof SegmentedAddress :: if (startAddress instanceof SegmentedAddress) {
+MemoryBlockDB.java	242	R1	contains	shell-proxy	R1 cond=addr.hasSameAddressSpace(startAddress) :: if (addr.hasSameAddressSpace(startAddress)) {
+MemoryBlockDB.java	293	R1	setName	shell-proxy	R1 cond=oldName.equals(name) :: if (oldName.equals(name)) {
+MemoryBlockDB.java	337	R1	setRead	shell-proxy	R1 cond=setFlagBit(READ, r) :: if (setFlagBit(READ, r)) {
+MemoryBlockDB.java	352	R1	setWrite	shell-proxy	R1 cond=setFlagBit(WRITE, w) :: if (setFlagBit(WRITE, w)) {
+MemoryBlockDB.java	367	R1	setExecute	shell-proxy	R1 cond=setFlagBit(EXECUTE, x) :: if (setFlagBit(EXECUTE, x)) {
+MemoryBlockDB.java	381	R1	setPermissions	shell-proxy	R1 cond=changed :: if (changed) {
+MemoryBlockDB.java	397	R1	setVolatile	shell-proxy	R1 cond=setFlagBit(VOLATILE, v) :: if (setFlagBit(VOLATILE, v)) {
+MemoryBlockDB.java	412	R1	setArtificial	shell-proxy	R1 cond=setFlagBit(ARTIFICIAL, a) :: if (setFlagBit(ARTIFICIAL, a)) {
+MemoryBlockDB.java	554	R1	checkValid	shell-proxy	R1 cond=invalid :: if (invalid) {
+MemoryBlockDB.java	561	R1	setFlagBit	shell-proxy	R1 cond=enable :: if (enable) {
+MemoryBlockDB.java	1360	R1	setStartAddress	shell-proxy	R1 cond=newStartAddr instanceof SegmentedAddress :: if (newStartAddr instanceof SegmentedAddress) {
+MemoryBlockDB.java	1422	R2	getSourceInfos	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+MemoryBlockDB.java	1429	R2	uses	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+MemoryBlockDB.java	1430	R1	uses	shell-proxy	R1 cond=subBlock.uses(fileBytes) :: if (subBlock.uses(fileBytes)) {
+MemoryBlockDB.java	1447	R1	toString	shell-proxy	R1 cond=space instanceof OverlayAddressSpace os :: if (space instanceof OverlayAddressSpace os) {

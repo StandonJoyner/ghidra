@@ -1,0 +1,40 @@
+# cluster K01 读路径：路由判定 + 单块读 rows=38
+file	line	rule	owner	role	text
+MemoryBlockDB.java	595	R1	getByte	shell-proxy	R1 cond=isNativeReadAvailable() && canRouteToNative(offset, 1) :: if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+MemoryBlockDB.java	595	R7	getByte	shell-proxy	R7 canRouteToNative :: if (isNativeReadAvailable() && canRouteToNative(offset, 1)) {
+MemoryBlockDB.java	597	R1	getByte	shell-proxy	R1 cond=readNative(offset, one, 0, 1) == 1 :: if (readNative(offset, one, 0, 1) == 1) {
+MemoryBlockDB.java	615	R1	getBytes	shell-proxy	R1 cond=off < 0 || off + len > b.length :: if (off < 0 || off + len > b.length) {
+MemoryBlockDB.java	618	R1	getBytes	shell-proxy	R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+MemoryBlockDB.java	624	R1	getBytes	shell-proxy	R1 cond=len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len) :: if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+MemoryBlockDB.java	624	R7	getBytes	shell-proxy	R7 canRouteToNative :: if (len > 0 && isNativeReadAvailable() && canRouteToNative(offset, len)) {
+MemoryBlockDB.java	625	R1	getBytes	shell-proxy	R1 cond=readNative(offset, b, off, len) == len :: if (readNative(offset, b, off, len) == len) {
+MemoryBlockDB.java	633	R2	getBytes	shell-proxy	R2 loop x1 :: while (totalCopied < len) {
+MemoryBlockDB.java	659	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+MemoryBlockDB.java	662	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+MemoryBlockDB.java	664	R1	isNativeReadAvailable	shell-proxy	R1 cond=!isInitialized() && !isMapped() :: if (!isInitialized() && !isMapped()) {
+MemoryBlockDB.java	665	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+MemoryBlockDB.java	670	R7	isNativeReadAvailable	shell-proxy	R7 native-return-fallback :: return false;
+MemoryBlockDB.java	693	R7	canRouteToNative	shell-proxy	R7 canRouteToNative :: private boolean canRouteToNative(long offset, int len) {
+MemoryBlockDB.java	697	R7	canRouteToNative	shell-proxy	R7 native-return-fallback :: return false;
+MemoryBlockDB.java	699	R2	canRouteToNative	shell-proxy	R2 loop x1 :: for (; index < subBlocks.size(); index++) {
+MemoryBlockDB.java	701	R1	canRouteToNative	shell-proxy	R1 cond=subBlock.getStartingOffset() >= end :: if (subBlock.getStartingOffset() >= end) {
+MemoryBlockDB.java	704	R1	canRouteToNative	shell-proxy	R1 cond=!subBlock.isMapped() && !subBlock.isInitialized() :: if (!subBlock.isMapped() && !subBlock.isInitialized()) {
+MemoryBlockDB.java	705	R7	canRouteToNative	shell-proxy	R7 native-return-fallback :: return false;
+MemoryBlockDB.java	707	R1	canRouteToNative	shell-proxy	R1 cond=subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock && :: if (subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock &&
+MemoryBlockDB.java	710	R7	canRouteToNative	shell-proxy	R7 native-return-fallback :: return false;
+MemoryBlockDB.java	726	R2	indexOfSubBlockAt	shell-proxy	R2 loop x1 :: while (min <= max) {
+MemoryBlockDB.java	729	R1	indexOfSubBlockAt	shell-proxy	R1 cond=subBlock.contains(offset) :: if (subBlock.contains(offset)) {
+MemoryBlockDB.java	732	R1	indexOfSubBlockAt	shell-proxy	R1 cond=offset < subBlock.getStartingOffset() :: if (offset < subBlock.getStartingOffset()) {
+MemoryBlockDB.java	757	R1	readNative	shell-proxy	R1 cond=!pushNativeImage(view, mgr, blockId) :: if (!pushNativeImage(view, mgr, blockId)) {
+MemoryBlockDB.java	759	R1	readNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+MemoryBlockDB.java	765	R1	readNative	shell-proxy	R1 cond=isMapped() && !memMap.ensureMappedSourceImages(this) :: if (isMapped() && !memMap.ensureMappedSourceImages(this)) {
+MemoryBlockDB.java	780	R1	readNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+MemoryBlockDB.java	786	R1	readNative	shell-proxy	R1 cond=isMapped() :: if (isMapped()) {
+MemoryBlockDB.java	916	R2	touchesUninitialized	shell-proxy	R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+MemoryBlockDB.java	921	R1	touchesUninitialized	shell-proxy	R1 cond=start + subBlock.getLength() > offset && !subBlock.isInitialized() :: if (start + subBlock.getLength() > offset && !subBlock.isInitialized()) {
+MemoryBlockDB.java	1153	R1	getBlockOffset	shell-proxy	R1 cond=!addr.hasSameAddressSpace(startAddress) :: if (!addr.hasSameAddressSpace(startAddress)) {
+MemoryBlockDB.java	1157	R1	getBlockOffset	shell-proxy	R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+MemoryBlockDB.java	1259	R1	getSubBlock	shell-proxy	R1 cond=last != null && last.contains(offset) :: if (last != null && last.contains(offset)) {
+MemoryBlockDB.java	1274	R1	findBlock	shell-proxy	R1 cond=block.contains(offset) :: if (block.contains(offset)) {
+MemoryBlockDB.java	1407	R1	getBuffer	shell-proxy	R1 cond=subBlocks.size() > 1 :: if (subBlocks.size() > 1) {
+MemoryBlockDB.java	1412	R1	getBuffer	shell-proxy	R1 cond=subMemoryBlock instanceof BufferSubMemoryBlock :: if (subMemoryBlock instanceof BufferSubMemoryBlock) {

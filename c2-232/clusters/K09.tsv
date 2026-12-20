@@ -1,0 +1,24 @@
+# cluster K09 块注册表 / 地址索引 / 全址集 rows=22
+file	line	rule	owner	role	text
+MemoryMapDB.java	210	R1	MemoryMapDB	shell-proxy	R1 cond=defaultEndian = isBigEndian :: defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+MemoryMapDB.java	224	R1	MemoryMapDB	shell-proxy	R1 cond=defaultEndian = isBigEndian :: defaultEndian = isBigEndian ? BIG_ENDIAN : LITTLE_ENDIAN;
+MemoryMapDB.java	530	R2	buildFullMemoryAddressSetView	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+MemoryMapDB.java	811	R2	domainObjectReady	shell-proxy	R2 loop x1 :: for (MemoryBlock block : blocks) {
+MemoryMapDB.java	977	R2	getBlock	shell-proxy	R2 loop x1 :: for (MemoryBlock block : blocks) {
+MemoryMapDB.java	978	R1	getBlock	shell-proxy	R1 cond=block.getName().equals(blockName) :: if (block.getName().equals(blockName)) {
+MemoryMapDB.java	1215	R2	getBlockById	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+MemoryMapDB.java	1216	R1	getBlockById	shell-proxy	R1 cond=block.getID() == id :: if (block.getID() == id) {
+MemoryMapDB.java	3116	R1	getBlocks	shell-proxy	R1 cond=block.contains(start) :: if (block.contains(start)) {
+MemoryMapDB.java	3121	R2	getBlocks	shell-proxy	R2 loop x1 :: while (++index < tmpBlocks.size()) {
+MemoryMapDB.java	3123	R1	getBlocks	shell-proxy	R1 cond=block.getStart().compareTo(end) > 0 :: if (block.getStart().compareTo(end) > 0) {
+MemoryMapDB.java	3163	R2	<class>	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+MemoryMapDB.java	3165	R1	<class>	shell-proxy	R1 cond=!block.isMapped() :: if (!block.isMapped()) {
+MemoryMapDB.java	3170	R2	<class>	shell-proxy	R2 loop x1 :: for (MemoryBlockDB block : blocks) {
+MemoryMapDB.java	3171	R1	<class>	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+MemoryMapDB.java	3187	R1	<class>	shell-proxy	R1 cond=block.isExternalBlock() :: if (block.isExternalBlock()) {
+MemoryMapDB.java	3190	R1	<class>	shell-proxy	R1 cond=block.isExecute() :: else if (block.isExecute()) {
+MemoryMapDB.java	3193	R1	<class>	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+MemoryMapDB.java	3196	R2	<class>	shell-proxy	R2 loop x1 :: for (MemoryBlockDB b : getBlocks(mappedRange.getMinAddress(),
+MemoryMapDB.java	3198	R1	<class>	shell-proxy	R1 cond=!b.isMapped() :: if (!b.isMapped()) {
+MemoryMapDB.java	3206	R1	<class>	shell-proxy	R1 cond=block.isInitialized() :: else if (block.isInitialized()) {
+MemoryMapDB.java	3208	R1	<class>	shell-proxy	R1 cond=block.isLoaded() :: if (block.isLoaded()) {

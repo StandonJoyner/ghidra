@@ -1,0 +1,37 @@
+# cluster K08 结构变更：建/删/移/并/转换/叠加空间 rows=35
+file	line	rule	owner	role	text
+MemoryMapDB.java	1274	R2	createUniqueOverlaySpace	shell-proxy	R2 loop x1 :: while (addressFactory.getAddressSpace(spaceName) != null) {
+MemoryMapDB.java	1296	R2	fixupOverlaySpaceName	shell-proxy	R2 loop x1 :: for (int i = 0; i < len; i++) {
+MemoryMapDB.java	1298	R1	fixupOverlaySpaceName	shell-proxy	R1 cond=c == || c <= 0x20 :: if (c ==     || c <= 0x20) {
+MemoryMapDB.java	1317	R1	createInitializedBlock	shell-proxy	R1 cond=monitor != null && is != null :: if (monitor != null && is != null) {
+MemoryMapDB.java	1321	R1	createInitializedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+MemoryMapDB.java	1338	R1	createInitializedBlock	shell-proxy	R1 cond=createdOverlaySpace :: if (createdOverlaySpace) {
+MemoryMapDB.java	1362	R1	createInitializedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+MemoryMapDB.java	1411	R1	createUninitializedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+MemoryMapDB.java	1441	R1	createBitMappedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+MemoryMapDB.java	1474	R1	createByteMappedBlock	shell-proxy	R1 cond=!byteMappingScheme.isOneToOneMapping() :: else if (!byteMappingScheme.isOneToOneMapping()) {
+MemoryMapDB.java	1482	R1	createByteMappedBlock	shell-proxy	R1 cond=overlay && !start.getAddressSpace().isOverlaySpace() :: if (overlay && !start.getAddressSpace().isOverlaySpace()) {
+MemoryMapDB.java	1510	R1	checkBlockName	shell-proxy	R1 cond=!Memory.isValidMemoryBlockName(name) :: if (!Memory.isValidMemoryBlockName(name)) {
+MemoryMapDB.java	1526	R1	createBlock	shell-proxy	R1 cond=block.isMapped() :: if (block.isMapped()) {
+MemoryMapDB.java	1528	R1	createBlock	shell-proxy	R1 cond=block.getType() == MemoryBlockType.BYTE_MAPPED :: if (block.getType() == MemoryBlockType.BYTE_MAPPED) {
+MemoryMapDB.java	1568	R1	moveBlock	shell-proxy	R1 cond=block.isOverlay() && block.getStart().isNonLoadedMemoryAddress() :: if (block.isOverlay() && block.getStart().isNonLoadedMemoryAddress()) {
+MemoryMapDB.java	1579	R1	moveBlock	shell-proxy	R1 cond=set.intersects(newStartAddr, newEndAddr) :: if (set.intersects(newStartAddr, newEndAddr)) {
+MemoryMapDB.java	1629	R1	join	shell-proxy	R1 cond=blockOne.getStart().compareTo(blockTwo.getStart()) > 0 :: if (blockOne.getStart().compareTo(blockTwo.getStart()) > 0) {
+MemoryMapDB.java	1646	R1	join	shell-proxy	R1 cond=nativeJoin :: if (nativeJoin) {
+MemoryMapDB.java	1652	R1	join	shell-proxy	R1 cond=nativeJoin :: if (nativeJoin) {
+MemoryMapDB.java	1679	R1	checkBlock	shell-proxy	R1 cond=!(block instanceof MemoryBlockDB) :: if (!(block instanceof MemoryBlockDB)) {
+MemoryMapDB.java	1699	R1	convertToInitialized	shell-proxy	R1 cond=nativeConverted :: if (nativeConverted) {
+MemoryMapDB.java	1728	R1	convertToUninitialized	shell-proxy	R1 cond=nativeConverted :: if (nativeConverted) {
+MemoryMapDB.java	2795	R1	removeBlock	shell-proxy	R1 cond=nativeDelete :: if (nativeDelete) {
+MemoryMapDB.java	2802	R1	removeBlock	shell-proxy	R1 cond=startAddress.getAddressSpace() instanceof OverlayAddressSpace os :: if (startAddress.getAddressSpace() instanceof OverlayAddressSpace os) {
+MemoryMapDB.java	2826	R1	checkRange	shell-proxy	R1 cond=!space.isMemorySpace() :: if (!space.isMemorySpace()) {
+MemoryMapDB.java	2831	R1	checkRange	shell-proxy	R1 cond=mySpace == null || !mySpace.equals(space) :: if (mySpace == null || !mySpace.equals(space)) {
+MemoryMapDB.java	2839	R1	checkRange	shell-proxy	R1 cond=space == program.getAddressFactory().getDefaultAddressSpace() :: if (space == program.getAddressFactory().getDefaultAddressSpace()) {
+MemoryMapDB.java	2841	R1	checkRange	shell-proxy	R1 cond=start.compareTo(imageBase) < 0 && end.compareTo(imageBase) >= 0 :: if (start.compareTo(imageBase) < 0 && end.compareTo(imageBase) >= 0) {
+MemoryMapDB.java	2846	R1	checkRange	shell-proxy	R1 cond=allAddrSet.intersects(start, end) :: if (allAddrSet.intersects(start, end)) {
+MemoryMapDB.java	2867	R2	getMappedIntersection	shell-proxy	R2 loop x1 :: for (AddressRange resolvedRange : resolvedIntersection) {
+MemoryMapDB.java	2898	R1	getMappedRange	shell-proxy	R1 cond=isBitMapped :: if (isBitMapped) {
+MemoryMapDB.java	2912	R1	getMappedRange	shell-proxy	R1 cond=start == null || start.compareTo(end) > 0 :: if (start == null || start.compareTo(end) > 0) {
+MemoryMapDB.java	3023	R1	checkBlockSize	shell-proxy	R1 cond=newSize < 0 || newSize > Memory.MAX_BINARY_SIZE :: if (newSize < 0 || newSize > Memory.MAX_BINARY_SIZE) {
+MemoryMapDB.java	3139	R1	checkRangeForInstructions	shell-proxy	R1 cond=!end.equals(start) :: if (!end.equals(start)) {
+MemoryMapDB.java	3142	R1	checkRangeForInstructions	shell-proxy	R1 cond=instr.getMinAddress().compareTo(end) <= 0 :: if (instr.getMinAddress().compareTo(end) <= 0) {
