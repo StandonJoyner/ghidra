@@ -596,7 +596,7 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 ### 10.5 `LS-5c`：DataType 签名簇（`program.database.data` c 子拆分）
 
-片设计：`design/l2-slice-datatype-signature-design.md`。状态：**已立项（2026-12-14，DA170）；`M0` 内核前置已完成（`Calling Conventions` 非长键读对取证，双语料 PASS）；`M1`/`M2`/`M3` 未开工**；
+片设计：`design/l2-slice-datatype-signature-design.md`。状态：**已立项（2026-12-14，DA170）；`M0` 内核前置已完成（`Calling Conventions` 非长键读对取证，双语料 PASS）；`M1`/`M2`/`M3` 已关账（DA213，2026-12-19；PR #6 `b071a782` / #7 `405eeb23` / #8 `ae92e19d` / #9 `bf5db8a8`，五条出口全绿；签名开关 `nativeDataTypeSignatureRowCodec` 仍默认关，翻默认另立单）**（2026-12-20 订正：原句「`M1`/`M2`/`M3` 未开工」为立项期状态，已作废）；
 用户裁定三子片分开立项（a 脊梁 DA165 已关账、b 叶类型 DA169 已关账、c 签名簇本节）。`LS-5` 登记于 DA148；
 本节只覆盖 c 子拆分三张主表，Settings 四表（含两个 `* Names` 伴随表）归属未定，不在本节义务内。
 
@@ -788,3 +788,82 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 单独开它零行为变化，真正走内核仍要全局三开关同调（`NativeTableStorage.java:516-519`）。
 回退＝测试树内对拍回退（§10 前言注，DA172）；关闭时字节不变、产物仍可被纯 Java 引擎打开（共同不变量 1）。
 开关骨架与单测**不在 `M0` 文档单内落地**，须在 DB 批次 2/3 合入 master 之后再提交（DB 批次 2/3 已随 `d125fc99` 合入，前置已满足；片设计 §6.2/§6.3）。
+
+### 10.8 `LS-7`：References 域（`program.database.references`）
+
+> **草案（2026-12-20，`LS-7` `M0` 准入补齐；`M1` 开工前定稿）**。依据：DA148（`LS-7` 登记，须在 `LS-6` 之后；
+> 动态 `BigRefList_*` 所有权须先裁定）、DA85、DA213 §7.1.3（`0x30`/`0x80` Byte 分量键序债务）、
+> DA214/DA215、DA216–DA218（`LS-8` 的 `M0` 形态与 `-StoredKeys`/整文件指纹退出判据）、DA220（native 基线钉正）。
+> 片设计：`design/l2-slice-references-design.md`。状态：**`LS-7` 仍是候选，未立项；`M0` 只落文档，`M1` 未开工**。
+> 本条只写义务与不变量，不写实现方案。
+
+**范围（内核可以拿走的）**
+
+1. 三族长键（`0x03`）表的行读写原语：
+   `FROM REFS`（V0，2 列 `Int,Binary`，`FromAdapter.java:35-40`）、
+   `TO REFS`（V1，3 列 `Int,Binary,Byte`，`ToAdapter.java:41-47`）、
+   动态 `BigRefList_<hex>`（TO 侧）/ `FromBigRefList_<hex>`（FROM 侧）（V1，键 `RefID` + 6 列
+   `Long,Byte,Byte,Byte,Long,Long`，`BigRefListV0.java:44-47`）。
+   索引兄弟 `BigRefList_<hex>#0` 为 `0x33`（`IndexField(Long,Long)`，`Address` 列），
+   读走 `NativeIndexFieldIterator`、维护写走 `FieldIndexTable.tryNativeMaintain`，不新增索引语义。
+2. **键来源两分，内核不得分配或重编号**：
+   - `FROM REFS` / `TO REFS` 的行键 = `AddressMap` 地址长键（`addrMap.getKey(addr, true)`，
+     `RefListV0.java:86-89`），查询侧用 `getKey(addr, false)`（`ReferenceDBManager.java:1560-1568`）；
+   - `BigRefList_<hex>` 的行键 = `table.getMaxKey() + 1`（`BigRefListV0.java:202-206`），
+     表名后缀 = 该列表地址键的十六进制（`:122-125`）。
+   内核只保证「给定键的字节原值往返」；**不得**引入键分配、键校验或按名前缀重建表名。
+3. **行体两形态，NULL 是哨兵不是空列表**：`Ref Data` 非 NULL = 小列表 blob（原值往返，不解析）；
+   `Ref Data` 为 NULL = 引用在动态表（`FromAdapterV0.java:61-64`；`BigRefListV0.java:108-110`、`:460-470`）。
+   blob 内部 flags/`RefType`/opIndex/`symbolID`/offset 的位域语义归 Java（`RefListV0.java:533-613`）。
+4. **动态表生命周期不在本条义务内**（待 owner 裁定，片设计 §2.4）：1700 阈值转换的建表
+   （`RefList.java:94-105`）、清空的 `deleteAll` + `deleteTable`（`BigRefListV0.java:337-343`）
+   在裁定前留 Java；本条款**不授予**内核建表/毁表/改表名能力。
+
+**不变量（内核不得越界）**
+
+1. 不持有、不构造、不缓存 `Reference`/`RefList`/`RefType`/`Function` 等 Java 对象；blob 位域与
+   `RefListFlagsV0` 语义留 adapter 壳侧。
+2. 不解释跨表列/字段的值语义：blob 内 `symbolID`、`BigRefList_*` 的 `Address`/`SymbolID` 只存原值，
+   禁止反查、禁止校验存在性、禁止存 UniversalID。
+3. **事件面不改**：9 类（`REFERENCE_ADDED` / `REFERENCE_REMOVED` / `REFERENCE_TYPE_CHANGED` /
+   `REFERNCE_PRIMARY_SET`（原拼写）/ `REFERENCE_PRIMARY_REMOVED` / `SYMBOL_ASSOCIATION_ADDED` /
+   `SYMBOL_ASSOCIATION_REMOVED` / `EXTERNAL_ENTRY_ADDED` / `EXTERNAL_ENTRY_REMOVED`，`ReferenceDBManager.java:1241,1250,1553,1557,1627,1635,1643,1652,1656`）
+   的类型、顺序、参数与发出位置在本片不变。按 a/b/c 与 `LS-6`/`LS-8` 先例，本片沿用「行写下沉、事件留壳」，
+   与共同不变量 2（DA174 订正）的偏差登记为**同一已知偏差**，留待 T2 统一收口。
+4. **不得引第二个记录键分配器**：地址键归地址图，`RefID` 由 Java 以 `maxKey+1` 给出。
+5. **零行/缺表不冒充通过**：`FromBigRefList_*` 两语料 absent、`BigRefList_*` 张数随语料变（npp 1 / shell32 5），
+   行等价只能由**实际枚举**的主表与**构造负载**背；absent 只能记「不存在」。
+6. 动态表所有权未裁定前，不得下沉建/毁表；`M1` 只读、不触发转换（片设计 §5.3 停车条件 4）。
+7. 不改 `.gbf` 字节布局、不改 schema 版本/列序/列类型、不 bump `GN_ABI_VERSION`（现值 `0x0001_0006`）。
+
+**证据口径**
+
+1. **逐表 digest 差分对**（两语料，`-noanalysis`）：`FROM REFS`/`TO REFS` 与每张实际出现的
+   `BigRefList_*` 主表用 `TableDigest.java` vs `dbdump --digest`；表名由 `dbdump --list` 派生、不得写死。
+   判据是表数 / 行数 / 逐键 `keyfnv` / 逐体 `bodyfnv`，**不用整文件 sha 或固定 `bytes`**（DA218）。
+2. **索引兄弟**：每张 `BigRefList_*#0` 用 `TableRawDigest.java -StoredKeys` vs `dbdump --verify`；
+   键多重集 == 主表 `Address` 列编码值多重集；索引行数 == 主表行数。
+3. **哨兵/形态**：`Ref Data IS NULL` 的主行必须与存在的动态表配对；构造负载覆盖 1699/1700/1701 边界、
+   from 侧一个、to 侧一个、删除到空（`deleteAll` + 删表），两腿形态计数相同。
+4. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump` 同值。
+5. **非退化**：native 口径 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/0/0/3**
+   （`84238e0d` 口径，DA220；**以 `M1` 动工前复跑为准**），失败集 `new=0 gone=0`；新测试只增加 `takes`。
+
+**停车条件**
+
+1. 需要改 `.gbf` 布局 / schema / 列序 / 列类型，或需非 append-only 扩 ABI ⇒ 停。
+2. 需要为 `FROM REFS`/`TO REFS` 引入内核键分配/键校验，或给 `BigRefList_*` 重编号/重建表名 ⇒ 停，另立内核单元。
+3. 需要内核解析或重组 `Ref Data` blob、`RefListFlagsV0` 位域 ⇒ 停。
+4. 动态表所有权（片设计 §2.4）未裁定就要下沉建/毁表 ⇒ 停。
+5. 遇到 `0x30`/`0x80` 的 Byte 索引分量时，不得把带界定位当作已等价（DA213 §7.1.3）。
+6. shell32 语料在 `A12` 完成前无法 pin/取证，却要求双语料通过 ⇒ 停并报数。
+7. `LS-6` 未关账就先开 `LS-7` `M1` ⇒ 停（DA148 的排序依赖）。
+8. 任何要求翻开关默认、或改事件产生位置以「配合」本片的设计 ⇒ 停（DA215；不变量 3）。
+
+**回退**
+
+独立开关建议名 `-Dghidra.db.nativeReferenceRowCodec.enabled`（默认 `false`，本单只建议、未落代码；与
+§10.3/§10.4/§10.5 的 DT 三开关、§10.1 的 `nativeL2IndexRow`、§10.7 的 `nativeFunctionRowCodec` 相互独立）。
+语义＝**域分类/取证门，不是第二存储路径选择器**：单独开它零行为变化，真正走内核仍要全局三开关同调
+（`NativeTableStorage.java:516-519`）。回退＝测试树内对拍回退（§10 前言注，DA172）；
+关闭时字节不变、产物仍可被纯 Java 引擎打开（共同不变量 1）。
