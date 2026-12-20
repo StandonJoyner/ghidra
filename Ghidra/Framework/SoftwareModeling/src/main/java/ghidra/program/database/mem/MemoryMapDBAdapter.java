@@ -344,6 +344,18 @@ abstract class MemoryMapDBAdapter {
 	}
 
 	/**
+	 * Adopt the roots a native row write published for the two memory row tables,
+	 * so the master {@code TableRecord}s name the trees the kernel is on. The
+	 * default does nothing: an adapter without native row writes has no root to
+	 * adopt, and the kernel's -1 "not reported" value is never adopted.
+	 * @param blocksRoot root of {@code Memory Blocks} after the write, -1 unknown
+	 * @param subsRoot root of {@code Sub Memory Blocks} after the write, -1 unknown
+	 */
+	void adoptRowRootsFromNative(int blocksRoot, int subsRoot) {
+		// No native row writer behind this adapter: nothing to adopt.
+	}
+
+	/**
 	 * The next fresh key of the memory-block table. Reading it does not consume
 	 * the key; the kernel's row writes raise the table's high-water mark.
 	 * @return next block key

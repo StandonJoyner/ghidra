@@ -247,12 +247,20 @@ public final class NativeMemoryView {
 	 * C11 add-block request/result (header ghidra_native_db.h): the old
 	 * 12-argument gn_mem_struct_add_block was replaced by one size-versioned
 	 * request and one result. The Rust (`offset_of!`), C (`_Static_assert`) and
-	 * Java (the initializer below) sides assert the same 88/16-byte layouts.
+	 * Java (the initializer below) sides assert the same 88/32-byte layouts.
+	 * The result grew append-only from 16 to 32 bytes: `out_root[2]` carries the
+	 * root each row table was left on (blocks at 0, subs at 1), and a 16-byte
+	 * caller simply gets the pre-change prefix. Java always sends 32 so the
+	 * master `TableRecord` can follow a tree the kernel moved.
 	 */
 	/** {@code GnMemAddBlockReq}: 88 bytes, 8-byte aligned. */
 	private static final int ADD_BLOCK_REQ_BYTES = 88;
-	/** {@code GnMemAddBlockRes}: 16 bytes, 8-byte aligned. */
-	private static final int ADD_BLOCK_RES_BYTES = 16;
+	/** {@code GnMemAddBlockRes}: 32 bytes, 8-byte aligned (16 before the roots). */
+	private static final int ADD_BLOCK_RES_BYTES = 32;
+	/** {@code GN_MEM_ADD_BLOCK_RES_LEGACY_SIZE}: the root-less result prefix. */
+	private static final int ADD_BLOCK_RES_LEGACY_BYTES = 16;
+	/** {@code GN_MEM_ROW_ROOT_COUNT}: slots `out_root` carries. */
+	private static final int ROW_ROOT_COUNT = 2;
 	private static final StructLayout ADD_BLOCK_REQ_LAYOUT = MemoryLayout.structLayout(
 		ValueLayout.JAVA_INT.withName("size"),
 		ValueLayout.JAVA_INT.withName("sub_count"),
@@ -271,7 +279,9 @@ public final class NativeMemoryView {
 		ValueLayout.JAVA_INT.withName("size"),
 		ValueLayout.JAVA_INT.withName("block_id"),
 		ValueLayout.JAVA_INT.withName("sub_count"),
-		ValueLayout.JAVA_INT.withName("reserved")).withByteAlignment(8);
+		ValueLayout.JAVA_INT.withName("reserved"),
+		MemoryLayout.sequenceLayout(ROW_ROOT_COUNT, ValueLayout.JAVA_LONG)
+				.withName("out_root")).withByteAlignment(8);
 
 	private static final VarHandle ADD_BLOCK_REQ_SIZE =
 		ADD_BLOCK_REQ_LAYOUT.varHandle(PathElement.groupElement("size"));
@@ -305,6 +315,8 @@ public final class NativeMemoryView {
 		ADD_BLOCK_RES_LAYOUT.varHandle(PathElement.groupElement("block_id"));
 	private static final VarHandle ADD_BLOCK_RES_SUB_COUNT =
 		ADD_BLOCK_RES_LAYOUT.varHandle(PathElement.groupElement("sub_count"));
+	/** Byte offset of {@code out_root[0]} in {@code GnMemAddBlockRes}. */
+	private static final int ADD_BLOCK_RES_ROOT_OFFSET = 16;
 
 	static {
 		checkAddBlockRequestLayout();
@@ -340,6 +352,12 @@ public final class NativeMemoryView {
 		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "block_id", 4);
 		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "sub_count", 8);
 		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "reserved", 12);
+		checkAddBlockOffset(ADD_BLOCK_RES_LAYOUT, "out_root", 16);
+		if (ADD_BLOCK_RES_ROOT_OFFSET != ADD_BLOCK_RES_LEGACY_BYTES) {
+			throw new ExceptionInInitializerError("gn_mem_add_block_res.out_root: the roots " +
+				"must start where the legacy " + ADD_BLOCK_RES_LEGACY_BYTES +
+				"-byte result ended, got offset " + ADD_BLOCK_RES_ROOT_OFFSET);
+		}
 	}
 
 	private static void checkAddBlockOffset(StructLayout layout, String field, long expected) {
@@ -707,7 +725,8 @@ public final class NativeMemoryView {
 	private final MethodHandle memPutMultibyte;
 	private final MethodHandle memWriteProbe;
 	private final MethodHandle memStructPlan;
-	private final MethodHandle memStructCommit;
+	// Append-only sibling of gn_mem_struct_commit: also publishes the two row-table roots.
+	private final MethodHandle memStructCommitRoots;
 	private final MethodHandle memStructAbort;
 	private final MethodHandle memStructAddBlock;
 	// C2 B4 (K08): append-only structure admission query over the pushed address index.
@@ -874,9 +893,11 @@ public final class NativeMemoryView {
 		this.memStructPlan = NativeDll.bind(symbols, "gn_mem_struct_plan",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-		this.memStructCommit = NativeDll.bind(symbols, "gn_mem_struct_commit",
+		// The plain gn_mem_struct_commit stays exported for other consumers; the
+		// shell uses the sibling that also publishes the two row-table roots.
+		this.memStructCommitRoots = NativeDll.bind(symbols, "gn_mem_struct_commit_roots",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
-				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 		this.memStructAbort = NativeDll.bind(symbols, "gn_mem_struct_abort",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_LONG));
@@ -3454,6 +3475,27 @@ public final class NativeMemoryView {
 	}
 
 	/**
+	 * Adopt a root buffer id a native row or structure write published, so the
+	 * master {@code TableRecord} names the tree the kernel is on
+	 * ({@code Table.updateRootBufferIdFromNative}, the DA134 rule).
+	 * <p>
+	 * Bridged here because the memory-map adapter lives in another package and
+	 * the table setter is package private. Adoption is idempotent: a root the
+	 * table already has changes nothing, so a refusal that wrote nothing (the
+	 * kernel reports the entry root) costs no write. A negative root is treated
+	 * as "not reported" and never adopted - it is the kernel's fail-closed value
+	 * for a bad handle, and adopting it would name a freed tree.
+	 * @param table the table the write belongs to, may be null
+	 * @param rootBufferId the root the kernel reported
+	 */
+	public static void adoptRootFromNative(Table table, long rootBufferId) {
+		if (table == null || rootBufferId < 0) {
+			return;
+		}
+		table.updateRootBufferIdFromNative((int) rootBufferId);
+	}
+
+	/**
 	 * One structure operation (header {@code GnMemStructOp}).
 	 * @param kind {@code GN_MEM_STRUCT_*}
 	 * @param blockId main block id
@@ -3479,8 +3521,17 @@ public final class NativeMemoryView {
 		}
 	}
 
-	/** Result of {@code gn_mem_struct_commit}. */
-	public record StructCommit(int status, int newBlockId) {
+	/**
+	 * Result of {@code gn_mem_struct_commit_roots}. {@code blocksRoot} /
+	 * {@code subsRoot} are the roots the {@code Memory Blocks} and
+	 * {@code Sub Memory Blocks} tables were left on (-1 when the kernel could not
+	 * read a table, which the shell must not adopt).
+	 * @param status kernel status code
+	 * @param newBlockId the split's new block key, -1 for other operations
+	 * @param blocksRoot root of the block table after the commit, -1 when unknown
+	 * @param subsRoot root of the sub-block table after the commit, -1 when unknown
+	 */
+	public record StructCommit(int status, int newBlockId, int blocksRoot, int subsRoot) {
 		/** @return true when the commit succeeded */
 		public boolean ok() {
 			return status == GN_OK;
@@ -3591,23 +3642,30 @@ public final class NativeMemoryView {
 	public StructCommit structCommit(long manager, long plan) {
 		if (plan == 0) {
 			failLocally(GN_MEM_ILLEGAL_ARG);
-			return new StructCommit(GN_MEM_ILLEGAL_ARG, -1);
+			return new StructCommit(GN_MEM_ILLEGAL_ARG, -1, -1, -1);
 		}
 		try (Arena arena = Arena.ofConfined()) {
 			MemorySegment newBlock = arena.allocate(ValueLayout.JAVA_INT);
-			int status = (int) memStructCommit.invokeExact(manager, plan, newBlock);
+			MemorySegment roots = arena.allocate(
+				MemoryLayout.sequenceLayout(ROW_ROOT_COUNT, ValueLayout.JAVA_LONG));
+			int status = (int) memStructCommitRoots.invokeExact(manager, plan, newBlock, roots);
+			// Adopt before the status check: a commit that stopped after its first
+			// row write moved the tree, and the master record must follow the tree
+			// it left, not the entry root (the A13 precedent, DA134).
+			int blocksRoot = (int) roots.getAtIndex(ValueLayout.JAVA_LONG, 0);
+			int subsRoot = (int) roots.getAtIndex(ValueLayout.JAVA_LONG, 1);
 			if (status != GN_OK) {
 				failFromKernel(status);
-				return new StructCommit(status, -1);
+				return new StructCommit(status, -1, blocksRoot, subsRoot);
 			}
 			int id = newBlock.get(ValueLayout.JAVA_INT, 0);
 			succeed();
-			return new StructCommit(status, id);
+			return new StructCommit(status, id, blocksRoot, subsRoot);
 		}
 		catch (Throwable t) {
-			Msg.debug(NativeMemoryView.class, "gn_mem_struct_commit failed: " + t);
+			Msg.debug(NativeMemoryView.class, "gn_mem_struct_commit_roots failed: " + t);
 			failLocally(GN_MEM_INTERNAL);
-			return new StructCommit(GN_MEM_INTERNAL, -1);
+			return new StructCommit(GN_MEM_INTERNAL, -1, -1, -1);
 		}
 	}
 
@@ -3691,11 +3749,19 @@ public final class NativeMemoryView {
 	 * Result of {@link #addBlockNative}. {@code status} is {@code 0} when the kernel wrote
 	 * the block row and every sub row; a refusal wrote nothing (the kernel rolls a partial
 	 * write back) and reports {@code blockId == -1} with an empty {@code subKeys}.
+	 * <p>
+	 * {@code blocksRoot} / {@code subsRoot} are the roots the two row tables were left on
+	 * (-1 when the kernel reported none). They are adopted even when {@code status != 0}: a
+	 * call that wrote and then rolled back still moved the tree, and the master
+	 * {@code TableRecord} must name the tree the table is actually on.
 	 * @param status kernel status code
 	 * @param blockId the key the block row was written with, {@code -1} on refusal
 	 * @param subKeys the keys the sub rows were written with, empty on refusal
+	 * @param blocksRoot root of the block table after the call, -1 when not reported
+	 * @param subsRoot root of the sub-block table after the call, -1 when not reported
 	 */
-	public record AddBlock(int status, int blockId, long[] subKeys) {
+	public record AddBlock(int status, int blockId, long[] subKeys, int blocksRoot,
+			int subsRoot) {
 		/** @return true when the kernel wrote the block row and all its sub rows */
 		public boolean ok() {
 			return status == GN_OK;
@@ -3737,7 +3803,7 @@ public final class NativeMemoryView {
 		if (manager == 0 || blocksTable == 0 || subsTable == 0 || addrMapTable == 0
 				|| addrMapSnapshot == null || addrMapSnapshot.length == 0 || subs == null) {
 			failLocally(GN_MEM_ILLEGAL_ARG);
-			return new AddBlock(GN_MEM_ILLEGAL_ARG, -1, new long[0]);
+			return new AddBlock(GN_MEM_ILLEGAL_ARG, -1, new long[0], -1, -1);
 		}
 		byte[] nb = name == null ? null : name.getBytes(StandardCharsets.UTF_8);
 		byte[] cb = comments == null ? null : comments.getBytes(StandardCharsets.UTF_8);
@@ -3750,7 +3816,7 @@ public final class NativeMemoryView {
 			int rc = callAddrMapOpen(blob, addrMapSnapshot.length, mapOut);
 			if (rc != GN_OK) {
 				failFromKernel(rc);
-				return new AddBlock(rc, -1, new long[0]);
+				return new AddBlock(rc, -1, new long[0], -1, -1);
 			}
 			long addrMap = mapOut.get(ValueLayout.JAVA_LONG, 0);
 			try {
@@ -3780,9 +3846,16 @@ public final class NativeMemoryView {
 				MemorySegment res = arena.allocate(ADD_BLOCK_RES_LAYOUT);
 				ADD_BLOCK_RES_SIZE.set(res, 0L, ADD_BLOCK_RES_BYTES);
 				int status = callStructAddBlock(manager, req, res);
+				// Read the roots before the status check: a call that wrote and then
+				// rolled back leaves the tables somewhere, and the master record must
+				// follow that tree (see AddBlock.blocksRoot).
+				int blocksRoot = (int) res.get(ValueLayout.JAVA_LONG_UNALIGNED,
+					ADD_BLOCK_RES_ROOT_OFFSET);
+				int subsRoot = (int) res.get(ValueLayout.JAVA_LONG_UNALIGNED,
+					ADD_BLOCK_RES_ROOT_OFFSET + Long.BYTES);
 				if (status != GN_OK) {
 					failFromKernel(status);
-					return new AddBlock(status, -1, new long[0]);
+					return new AddBlock(status, -1, new long[0], blocksRoot, subsRoot);
 				}
 				int blockId = (int) ADD_BLOCK_RES_BLOCK_ID.get(res, 0L);
 				int written = (int) ADD_BLOCK_RES_SUB_COUNT.get(res, 0L);
@@ -3791,7 +3864,7 @@ public final class NativeMemoryView {
 					keys[i] = keyOut.get(ValueLayout.JAVA_LONG_UNALIGNED, (long) i * Long.BYTES);
 				}
 				succeed();
-				return new AddBlock(status, blockId, keys);
+				return new AddBlock(status, blockId, keys, blocksRoot, subsRoot);
 			}
 			finally {
 				closeAddrMap(addrMap);
@@ -3800,7 +3873,7 @@ public final class NativeMemoryView {
 		catch (IllegalStateException e) {
 			Msg.debug(NativeMemoryView.class, "gn_mem_struct_add_block failed: " + e);
 			failLocally(GN_MEM_INTERNAL);
-			return new AddBlock(GN_MEM_INTERNAL, -1, new long[0]);
+			return new AddBlock(GN_MEM_INTERNAL, -1, new long[0], -1, -1);
 		}
 	}
 

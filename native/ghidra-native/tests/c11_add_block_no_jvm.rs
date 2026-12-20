@@ -25,14 +25,17 @@ use ghidra_native::db::ffi_events::{
 };
 use ghidra_native::db::ffi_mem::{gn_mem_bind_sources, GnMemSources, GN_MEM_SOURCES_SIZE};
 use ghidra_native::db::ffi_table::{
-    gn_table_bind_master, gn_table_get, gn_table_get_shape, gn_table_open, gn_table_put,
-    GnTableShape,
+    gn_table_bind_master, gn_table_close, gn_table_delete, gn_table_get, gn_table_get_shape,
+    gn_table_open, gn_table_put, GnTableShape,
 };
 use ghidra_native::db::mem_addr_index::{
     gn_mem_addr_set_ranges, gn_mem_find_block as gn_mem_find_block_real, GnMemAddrBlock,
     GnMemAddrRange,
 };
-use ghidra_native::db::mem_struct::{gn_mem_struct_add_block, GnMemAddBlockReq, GnMemAddBlockRes};
+use ghidra_native::db::mem_struct::{
+    gn_mem_struct_add_block, GnMemAddBlockReq, GnMemAddBlockRes, GN_MEM_ROW_ROOT_BLOCKS,
+    GN_MEM_ROW_ROOT_SUBS,
+};
 use ghidra_native::db::row_codec_memory::{
     gn_mem_encode_block_row_v3, gn_mem_encode_sub_row_v3, GnMemBlockRowV3, GnMemSubRowV3,
 };
@@ -570,6 +573,7 @@ fn add_block_sized(
         block_id: 12345,
         sub_count: 12345,
         reserved: 0,
+        out_root: [-1; 2],
     };
     let rc = unsafe { gn_mem_struct_add_block(f.bm, &req, &mut res) };
     AddBlockOutcome { rc, res, keys }
@@ -594,6 +598,7 @@ fn call_req(bm: u64, req: &GnMemAddBlockReq) -> (i32, GnMemAddBlockRes) {
         block_id: 12345,
         sub_count: 12345,
         reserved: 0,
+        out_root: [-1; 2],
     };
     let rc = unsafe { gn_mem_struct_add_block(bm, req, &mut res) };
     (rc, res)
@@ -927,6 +932,7 @@ fn c11_add_block_rejects_bad_arguments_without_side_effects() {
         block_id: 12345,
         sub_count: 12345,
         reserved: 0,
+        out_root: [-1; 2],
     };
     let rc = unsafe { gn_mem_struct_add_block(f.bm, std::ptr::null(), &mut res) };
     assert_eq!(rc, GN_E_ILLEGAL_ARG, "null request: {}", last_error());
@@ -1162,6 +1168,7 @@ fn c11_add_block_rejects_undersized_structures_without_writing() {
         block_id: 12345,
         sub_count: 12345,
         reserved: 0,
+        out_root: [-1; 2],
     };
     let rc = unsafe { gn_mem_struct_add_block(f.bm, &req, &mut res) };
     assert_eq!(rc, GN_E_ILLEGAL_ARG, "res.size 15: {}", last_error());
@@ -1274,10 +1281,11 @@ fn c11_add_block_ignores_fields_beyond_the_known_sizes() {
     future.req.size = 96; // a future version appended 8 bytes
     let mut res = FutureRes {
         res: GnMemAddBlockRes {
-            size: 24, // a future version appended 8 bytes
+            size: 24, // a future version appended 8 bytes, not the root pair
             block_id: 12345,
             sub_count: 12345,
             reserved: 0,
+            out_root: [777, 888],
         },
         tail: 0x5a5a_a5a5_beef_dead,
     };
@@ -1292,7 +1300,12 @@ fn c11_add_block_ignores_fields_beyond_the_known_sizes() {
     assert_eq!(
         (res.res.block_id, res.res.sub_count),
         (4097, 1),
-        "only the first 88/16 bytes are read or written"
+        "only the first 88/24 bytes are read or written"
+    );
+    assert_eq!(
+        res.res.out_root,
+        [777, 888],
+        "a 24-byte result does not cover out_root, so the roots are not written"
     );
     assert_eq!(
         res.tail, 0x5a5a_a5a5_beef_dead,
@@ -1304,4 +1317,170 @@ fn c11_add_block_ignores_fields_beyond_the_known_sizes() {
     );
     assert_eq!(record_count(f.blocks), 1);
     assert_eq!(record_count(f.subs), 1);
+}
+
+// ---- 10. the appended root pair (out_root) -------------------------------
+
+/// One add whose result is the full 32-byte struct, so `out_root` comes back.
+fn add_block_with_roots(
+    f: &Fixture,
+    row: *const GnMemBlockRowV3,
+    subs: &[GnMemSubRowV3],
+) -> (i32, GnMemAddBlockRes, Vec<i64>) {
+    let mut keys = vec![0i64; subs.len()];
+    let req = request(f, row, subs, 0, &[], keys.as_mut_ptr(), subs.len() as u32);
+    let mut res = GnMemAddBlockRes {
+        size: 32,
+        block_id: -1,
+        sub_count: 0,
+        reserved: 0,
+        out_root: [-1; 2],
+    };
+    let rc = unsafe { gn_mem_struct_add_block(f.bm, &req, &mut res) };
+    (rc, res, keys)
+}
+
+/// Open one extra handle on an existing table root. The memory-map `Table` does
+/// exactly this on reopen (`NativeTableStorage.tryOpen(table, bmgr, root,
+/// schema)`), so it is also the cheapest way to ask "does this root name the
+/// tree the write produced?".
+fn open_at_root(f: &Fixture, root: i64, fields: &[u8]) -> u64 {
+    let mut table = 0u64;
+    assert_eq!(
+        gn_table_open(
+            f.bm,
+            i32::try_from(root).expect("root fits a buffer id"),
+            3,
+            3,
+            fields.as_ptr(),
+            fields.len() as i32,
+            &mut table,
+        ),
+        GN_OK,
+        "open at root {root}: {}",
+        last_error()
+    );
+    table
+}
+
+/// The root pair the add publishes must name the tree each row table is on, row
+/// for row: the shell writes those two values into the master `TableRecord`, and
+/// a reopen reads the tables back through them.
+#[test]
+fn c11_add_block_reports_the_root_the_row_tables_are_on() {
+    let f = Fixture::new();
+    let start = 0xd600;
+    let block = Block::new("C11_ROOT", f.start_key(start), 0x20);
+    let subs = [sub_row(0, UNINITIALIZED, 0x20, 0, 0, 0)];
+    let (rc, res, keys) = add_block_with_roots(&f, &block.row(), &subs);
+    assert_eq!(rc, GN_OK, "add: {}", last_error());
+    assert_eq!(res.sub_count, 1);
+    let blocks_root = res.out_root[GN_MEM_ROW_ROOT_BLOCKS];
+    let subs_root = res.out_root[GN_MEM_ROW_ROOT_SUBS];
+    assert!(
+        blocks_root >= 0,
+        "the block table must publish a real root, got {blocks_root}"
+    );
+    assert!(
+        subs_root >= 0,
+        "the sub table must publish a real root, got {subs_root}"
+    );
+
+    // What the row bodies are, read through the fixture's own handles.
+    let block_body = read_body(f.blocks, i64::from(res.block_id)).expect("block row");
+    let sub_body = read_body(f.subs, keys[0]).expect("sub row");
+
+    // ... and what the same rows are when the tables are opened on the roots the
+    // add reported. Equal count and equal bytes is the whole contract: the root
+    // pair is the table's tree, not a snapshot of an earlier one.
+    let blocks_at_root = open_at_root(&f, blocks_root, &BLOCK_FIELDS);
+    let subs_at_root = open_at_root(&f, subs_root, &SUB_FIELDS);
+    assert_eq!(
+        record_count(blocks_at_root),
+        record_count(f.blocks),
+        "the published block root must see every block row"
+    );
+    assert_eq!(
+        record_count(subs_at_root),
+        record_count(f.subs),
+        "the published sub root must see every sub row"
+    );
+    assert_eq!(
+        read_body(blocks_at_root, i64::from(res.block_id)),
+        Some(block_body),
+        "the published block root must return the same row body"
+    );
+    assert_eq!(
+        read_body(subs_at_root, keys[0]),
+        Some(sub_body),
+        "the published sub root must return the same row body"
+    );
+    unsafe {
+        assert_eq!(gn_table_close(blocks_at_root), GN_OK);
+        assert_eq!(gn_table_close(subs_at_root), GN_OK);
+    }
+}
+
+/// The root pair moves with the write: `-1` (the root of an empty table, which
+/// is what the master record holds before the add) becomes the written root, and
+/// the same tables report `-1` again once their only row is deleted. That is the
+/// `gn_table_put` root rule the add now publishes instead of discarding.
+#[test]
+fn c11_add_block_moves_the_root_from_the_entry_root_to_the_written_one() {
+    let f = Fixture::new();
+    let start = 0xd700;
+    let block = Block::new("C11_ROOT_MOVE", f.start_key(start), 0x20);
+    let subs = [sub_row(0, UNINITIALIZED, 0x20, 0, 0, 0)];
+
+    // Before: both row tables are empty, so the root the caller holds is -1
+    // (header: "an empty table is -1") and neither table has a row.
+    assert_eq!(record_count(f.blocks), 0);
+    assert_eq!(record_count(f.subs), 0);
+
+    let (rc, res, keys) = add_block_with_roots(&f, &block.row(), &subs);
+    assert_eq!(rc, GN_OK, "add: {}", last_error());
+
+    // After: the pair is the written root, not the -1 the caller held.
+    let blocks_root = res.out_root[GN_MEM_ROW_ROOT_BLOCKS];
+    let subs_root = res.out_root[GN_MEM_ROW_ROOT_SUBS];
+    assert_ne!(
+        (blocks_root, subs_root),
+        (-1, -1),
+        "a successful add can not report the empty-table root"
+    );
+
+    // The tables really are on those roots: deleting their only row takes each
+    // back to the empty root -1, which can only happen if the row was in the
+    // tree the add published.
+    let mut root_after_delete = -1i32;
+    let mut deleted = 0u8;
+    assert_eq!(
+        unsafe {
+            gn_table_delete(
+                f.blocks,
+                i64::from(res.block_id),
+                &mut root_after_delete,
+                &mut deleted,
+            )
+        },
+        GN_OK,
+        "delete block row: {}",
+        last_error()
+    );
+    assert_eq!(deleted, 1);
+    assert_eq!(
+        root_after_delete, -1,
+        "the published block root held exactly that row"
+    );
+    assert_eq!(
+        unsafe { gn_table_delete(f.subs, keys[0], &mut root_after_delete, &mut deleted) },
+        GN_OK,
+        "delete sub row: {}",
+        last_error()
+    );
+    assert_eq!(deleted, 1);
+    assert_eq!(
+        root_after_delete, -1,
+        "the published sub root held exactly that row"
+    );
 }
