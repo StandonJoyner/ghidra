@@ -710,6 +710,8 @@ public final class NativeMemoryView {
 	private final MethodHandle memStructCommit;
 	private final MethodHandle memStructAbort;
 	private final MethodHandle memStructAddBlock;
+	// C2 B4 (K08): append-only structure admission query over the pushed address index.
+	private final MethodHandle memStructFit;
 	private final MethodHandle addrMapOpen;
 	private final MethodHandle addrMapClose;
 	private final MethodHandle memRebuildFromTables;
@@ -881,6 +883,14 @@ public final class NativeMemoryView {
 		this.memStructAddBlock = NativeDll.bind(symbols, "gn_mem_struct_add_block",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+		// C2 B4 (K08): six parameters — (handle, space id, start, end, excluded block,
+		// out status). The C prototype (header C2-B4), the Rust export and the
+		// invokeExact call site all take exactly these; the status comes back through
+		// the pointer.
+		this.memStructFit = NativeDll.bind(symbols, "gn_mem_struct_fit",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
 		// C11 opens the address-map snapshot the block row's start key was encoded with for
 		// the duration of one add. Opening it here instead of reusing the address-map client
 		// keeps the call alive whenever the kernel itself is loaded, which is the only
@@ -3621,6 +3631,59 @@ public final class NativeMemoryView {
 			Msg.debug(NativeMemoryView.class, "gn_mem_struct_abort failed: " + t);
 			failLocally(GN_MEM_INTERNAL);
 			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Ask the kernel whether a block may occupy an address interval (C2 B4/K08,
+	 * {@code gn_mem_struct_fit}).
+	 * <p>
+	 * The answer comes from the address index the shell pushed with
+	 * {@link #setAddrIndex} — the kernel's mirror of every block range — so no table
+	 * is read and nothing is written. It replaces the two {@code AddressSet}
+	 * intersections the shell used to run: {@code checkRange}'s
+	 * {@code allAddrSet.intersects(start, end)} and {@code moveBlock}'s
+	 * {@code set.intersects(newStartAddr, newEndAddr)} after deleting the moved block
+	 * from the set.
+	 * <p>
+	 * The interval is closed and compared in the space's own ordering. A creation
+	 * passes {@code excludeBlockId = -1}; a move passes the moved block's id, which
+	 * excludes exactly the range the shell deleted. The verdict is one of the header's
+	 * {@code GN_MEM_FIT_*} values (0 ok, 1 overlap, 2 no address index), which the
+	 * shell mirrors as its own constants; the shell owns the product messages, this
+	 * method owns the wire.
+	 * 
+	 * @param manager native buffer manager handle
+	 * @param spaceId Java space id of the interval
+	 * @param startOffset first address offset of the interval
+	 * @param endOffset last address offset of the interval (inclusive)
+	 * @param excludeBlockId block id to ignore, {@code -1} for a creation
+	 * @return the {@code GN_MEM_FIT_*} verdict
+	 * @throws IllegalStateException if the kernel refuses the call or the ABI breaks: a
+	 *         fit that cannot answer must not turn into a silent Java answer (C7)
+	 */
+	public int structFit(long manager, int spaceId, long startOffset, long endOffset,
+			int excludeBlockId) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment status = arena.allocate(ValueLayout.JAVA_INT);
+			int rc = (int) memStructFit.invokeExact(manager, spaceId, startOffset, endOffset,
+				excludeBlockId, status);
+			if (rc != GN_OK) {
+				failFromKernel(rc);
+				throw new IllegalStateException("gn_mem_struct_fit failed for space " + spaceId +
+					" [" + startOffset + ", " + endOffset + "] (gn_mem code " + rc + ": " +
+					describe(rc) + ")");
+			}
+			succeed();
+			return status.get(ValueLayout.JAVA_INT, 0);
+		}
+		catch (Throwable t) {
+			if (t instanceof IllegalStateException ise) {
+				throw ise;
+			}
+			Msg.debug(NativeMemoryView.class, "gn_mem_struct_fit failed: " + t);
+			throw new IllegalStateException(
+				"gn_mem_struct_fit failed for space " + spaceId + ": " + t);
 		}
 	}
 

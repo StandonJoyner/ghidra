@@ -3268,6 +3268,44 @@ _Static_assert(offsetof(gn_mem_span_res, reserved) == 16,
                "gn_mem_span_res.reserved must be at offset 16");
 #endif
 
+/* ---------------- C2 B4 (K08): structure admission ----------------------- *
+ * Append-only: no existing struct, export or code changes and GN_ABI_VERSION
+ * stays 0x0001_0006. The kernel answers one question the shell used to answer
+ * with its own `AddressSet`: may a block occupy [start_offset, end_offset] of
+ * `space_id`?
+ *
+ * The oracle is `MemoryMapDBBase.checkRange`'s `allAddrSet.intersects(start,
+ * end)` and `moveBlock`'s `set.intersects(newStartAddr, newEndAddr)` after
+ * `set.delete(block.getStart(), block.getEnd())`. The kernel's answer comes
+ * from the address index the shell already pushes with
+ * `gn_mem_set_addr_index` after every structural change (and which
+ * gn_mem_struct_add_block extends on creation): the mirror of every block
+ * range, sorted per space, refusing overlapping pushes. No table is walked,
+ * nothing is written and the index generation is not touched.
+ *
+ * The interval is CLOSED ([start_offset, end_offset]) and is compared in the
+ * space's declared ordering (`gn_mem_block_desc.flags` bit2 of the space's
+ * blocks; signed when no block of the space said otherwise — an empty space
+ * cannot overlap anything, so its ordering is never observed). A creation
+ * passes exclude_block_id = -1; a move passes the moved block's id, which
+ * excludes exactly the range the shell deleted from its own set.
+ *
+ * GN_MEM_FIT_NO_INDEX is a status, not an error, because the shell already
+ * tracks whether it has a live index (`nativeAddrIndexGeneration`); C7 makes it
+ * an explicit failure there, never a Java fallback. start_offset >
+ * end_offset is GN_E_ILLEGAL_ARG (-4) and writes no status; a null or
+ * misaligned out_status is -4 as well; a bad handle keeps -1/-100 as usual.
+ * ------------------------------------------------------------------ */
+
+#define GN_MEM_FIT_OK        0u
+#define GN_MEM_FIT_OVERLAP   1u
+#define GN_MEM_FIT_NO_INDEX  2u
+
+GN_API int32_t gn_mem_struct_fit(gn_handle bm, uint32_t space_id,
+                                 int64_t start_offset, int64_t end_offset,
+                                 int32_t exclude_block_id,
+                                 uint32_t *out_status);
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

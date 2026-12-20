@@ -1,0 +1,35 @@
+C2 B4 (K08) 门禁增量
+
+基线  master f3d7789e（B3 合并提交，c2/b4 从此开分支）
+本批  c2/b4 工作树（未提交时读数，与提交后一致）
+
+SUMMARY 基线 : total=908 exempted=1 unexempted=859 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=0 roleMarked=48
+SUMMARY 本批 : total=906 exempted=1 unexempted=857 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=0 roleMarked=48
+BY_RULE 基线  : R1=276 R2=74 R3=209 R4=97 R5=76 R7=176
+BY_RULE 本批  : R1=274 R2=74 R3=209 R4=97 R5=76 R7=176
+
+净额：unexempted 859 -> 857（-2），规则面只动 R1。
+
+GONE HITS（基线有、本批没有，逐条）：
+
+  1  MemoryMapDBBase.java | checkRange    | R1 | if (allAddrSet.intersects(start, end)) {
+     去处：判定进内核（gn_mem_struct_fit），壳改为 fit == FIT_OVERLAP 的状态测试。
+     浮点/边界语义未变：区间仍是闭区间 [start, end]，end 仍由 start.addNoWrap(size-1) 得出。
+  2  MemoryMapDBBase.java | moveBlockBody | R1 | if (set.intersects(newStartAddr, newEndAddr)) {
+     去处：同上，排除项由「从 Java AddressSet 里删掉被移动块」改为 exclude_block_id 传块 id。
+     同批删除：AddressSet set = new AddressSet(allAddrSet); set.delete(...) 两行（纯 Java 副本）。
+
+NEW HITS（本批新增、基线没有）：无。0 条。
+
+  ratchet 读数为 new=0 grown=0 stale=0，与本表一致：两个键的 count 各降 1，
+  键本身仍在，因此既不是 new 也不是 stale；基线文件不需要刷新。
+
+K08 owner 的逐条去向见 REPORT.md §4 表（28 条：2 条下沉、26 条留在壳里并逐条给出原因）。
+
+RATCHET 原始行（ratchet-after.txt 末三行）：
+
+  RESULT RATCHET: new=0 grown=0 stale=0 unexempted=857 roleMarked=48 (baseline 555) scopeA=0
+  RESULT PASS: scope-A symbol whitelist empty, every role classified, no public oracle hook;
+               no unexempted hit beyond the ratchet baseline.
+
+HEADER EXPORTS：declarations=320 exports=320 RESULT PASS（基线 319=319，本批 +1 声明 +1 导出）。

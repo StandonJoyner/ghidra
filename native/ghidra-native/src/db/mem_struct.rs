@@ -2120,6 +2120,58 @@ pub extern "C" fn gn_mem_struct_abort(bm: u64, plan: u64) -> i32 {
 }
 
 /* ------------------------------------------------------------------ *
+ * C2 B4 (K08): where a new or moved block may live
+ * ------------------------------------------------------------------ */
+
+/// Answer the one structure-admission question the kernel's own state can
+/// decide: does `[start_offset, end_offset]` of `space_id` overlap a block that
+/// is already there (`gn_mem_struct_fit`)?
+///
+/// The oracle is the shell's two `AddressSet` intersections — `checkRange`'s
+/// `allAddrSet.intersects(start, end)` and `moveBlock`'s `set.intersects(...)`
+/// after `set.delete(block)` — which are answered against the block list the
+/// shell pushed with `gn_mem_set_addr_index`. The interval is closed and the
+/// kernel compares it in the space's declared ordering, so the answer does not
+/// depend on how the caller recomputed an end offset.
+///
+/// `exclude_block_id` is the block a move is relocating (`-1` for a creation);
+/// every other block of the space still counts. The status is one of
+/// `GN_MEM_FIT_*`; a space with no block and an unknown space are both `OK`.
+/// This is a pure query: no row, chain, image or event is touched and the
+/// address-index generation is left unchanged.
+#[no_mangle]
+pub extern "C" fn gn_mem_struct_fit(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    end_offset: i64,
+    exclude_block_id: i32,
+    out_status: *mut u32,
+) -> i32 {
+    ffi_body(|| {
+        if let Err(code) = with_bm(bm, |_| Ok(())) {
+            return code;
+        }
+        if out_status.is_null() || (out_status as usize) % align_of::<u32>() != 0 {
+            return mem_illegal("null or misaligned structure fit status pointer");
+        }
+        let status = match mem_addr_index::fit_range(
+            bm,
+            space_id,
+            start_offset,
+            end_offset,
+            exclude_block_id,
+        ) {
+            Ok(status) => status,
+            Err(code) => return code,
+        };
+        // Safety: non-null and aligned, verified above.
+        unsafe { *out_status = status };
+        GN_OK
+    })
+}
+
+/* ------------------------------------------------------------------ *
  * initializeBlocks() from the tables
  * ------------------------------------------------------------------ */
 

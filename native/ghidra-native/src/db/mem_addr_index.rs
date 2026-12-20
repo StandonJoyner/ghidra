@@ -341,6 +341,71 @@ pub(crate) fn remove_block_desc(bm: u64, block_id: i32) {
     }
 }
 
+/* ------------------------------------------------------------------ *
+ * C2 B4 (K08): prospective block admission
+ * ------------------------------------------------------------------ */
+
+/// `GN_MEM_FIT_OK`: the interval touches no registered block of the space (a
+/// space with no registered block cannot overlap anything).
+pub(crate) const FIT_OK: u32 = 0;
+/// `GN_MEM_FIT_OVERLAP`: a registered block of the space shares an address with
+/// the interval. Adjacency inside a space whose blocks tile is not an overlap.
+pub(crate) const FIT_OVERLAP: u32 = 1;
+/// `GN_MEM_FIT_NO_INDEX`: no address index was pushed for this manager, so the
+/// question cannot be answered. The shell turns this into an explicit failure
+/// (C7 discipline), never into a Java `AddressSet` answer.
+pub(crate) const FIT_NO_INDEX: u32 = 2;
+
+/// Whether the closed interval `[start, end]` overlaps any registered block of
+/// `space_id`, compared in the space's own ordering, ignoring
+/// `exclude_block_id` (the block a move is carrying out of the set).
+///
+/// This is the kernel's answer to `AddressSet.intersects(start, end)` and to
+/// `set.intersects(...)` after the shell deleted the moved block from the set:
+/// the index is the kernel's mirror of every block range
+/// ([`gn_mem_set_addr_index`] replaces it after each structural change and
+/// [`add_block_desc`] extends it on creation), it refuses overlapping pushes,
+/// and it is sorted per space, so a scan answers the question without walking a
+/// `MemoryBlockDB` table. Read-only: no block is touched and the generation is
+/// left alone.
+pub(crate) fn fit_range(
+    bm: u64,
+    space_id: u32,
+    start: i64,
+    end: i64,
+    exclude_block_id: i32,
+) -> Result<u32, i32> {
+    let map = indexes();
+    let Some(entry) = map.get(&bm) else {
+        return Ok(FIT_NO_INDEX);
+    };
+    // The space's ordering is a caller fact carried per block
+    // (`GnMemBlockDesc.flags` bit2), so the first block of the space speaks for
+    // it. Before that: an empty space cannot overlap anything, whatever the
+    // ordering would have been.
+    let Some(first) = entry.blocks.iter().find(|block| block.space_id == space_id) else {
+        return Ok(FIT_OK);
+    };
+    let signed = first.signed_space;
+    if offset_cmp(start, end, signed) == std::cmp::Ordering::Greater {
+        return Err(illegal("struct fit: start offset is after the end offset"));
+    }
+    for block in &entry.blocks {
+        if block.space_id != space_id || block.block_id == exclude_block_id {
+            continue;
+        }
+        if offset_cmp(block.hi(), start, signed) == std::cmp::Ordering::Less {
+            continue;
+        }
+        if offset_cmp(end, block.base, signed) == std::cmp::Ordering::Less {
+            // Sorted by base: every later block of the space starts after `end`.
+            break;
+        }
+        return Ok(FIT_OVERLAP);
+    }
+    Ok(FIT_OK)
+}
+
 /// Replace the whole address index atomically. Any invalid descriptor rejects
 /// the complete push and leaves both the index and generation untouched.
 #[no_mangle]
