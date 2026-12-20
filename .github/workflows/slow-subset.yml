@@ -1,0 +1,103 @@
+# On-demand subset runner for the `src/test.slow` blind spot (DA225).
+#
+# `:Base:integrationTest` is the source set that compiles `src/test.slow/java`. None of the four
+# PR checks (thin-shell-gate, mem-regression, base-tests, header/exports) compile or run it, so a
+# class that lives only there is neither red nor green in the gate. This workflow closes that gap
+# ON DEMAND ONLY: it must never be wired to `push` or `pull_request`, and it is not a required
+# check. Run on demand only; it must not block PRs.
+#
+# Target: ghidra.program.database.mem.MemoryManagerTest#testCreateOverlayBlock was verified by hand
+# with xvfb (run 50644885558) but was not part of the gate; this workflow is where that run lives.
+# The environment steps mirror the `mem-regression` job in .github/workflows/thin-shell-gate.yml.
+name: slow-subset
+
+on:
+  # Intentionally dispatch-only. Do not add push/pull_request triggers.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  slow-subset:
+    name: slow-subset
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the Rust native kernel
+        working-directory: native/ghidra-native
+        run: CARGO_TARGET_DIR=build/rust-target cargo build --release
+
+      # The LS-1 native-mem init script resolves the module copy at this path (see
+      # docs/programdb/tools/native-mem.init.gradle); stage the freshly built cdylib there.
+      - name: Stage native module copy (LS-1 harness path)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Ghidra/Framework/DB/build/os/win_x86_64
+          ln -sf "$PWD/native/ghidra-native/build/rust-target/release/libghidra_native.so" \
+            Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll
+
+      - name: Fetch dependencies
+        run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      # test.slow classes drive Swing/AWT fixture setup; without a display they fail for reasons
+      # unrelated to the code under test.
+      - name: Install xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+
+      # javacc is a :Base build-configuration dependency resolved only when :Base compiles; the
+      # warm-up also surfaces Java errors before the slow run starts.
+      - name: Compile Base test sources online (resolve javacc)
+        run: >-
+          ./gradlew :Base:compileTestJava :Base:compileIntegrationTestJava
+          -I docs/programdb/tools/native-mem.init.gradle
+          -I docs/programdb/tools/native-table-module.init.gradle
+          --console=plain
+
+      - name: Run MemoryManagerTest under xvfb
+        run: >-
+          xvfb-run -a ./gradlew :Base:integrationTest
+          --tests 'ghidra.program.database.mem.MemoryManagerTest'
+          -I docs/programdb/tools/native-mem.init.gradle
+          -I docs/programdb/tools/native-table-module.init.gradle
+          --console=plain
+
+      - name: Report totals (on-demand subset, not a gate)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          totals = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
+          files = glob.glob('Ghidra/Features/Base/build/test-results/integrationTest/*.xml')
+          if not files:
+              sys.exit('no JUnit XML reports found; MemoryManagerTest did not run')
+          for path in files:
+              root = ET.parse(path).getroot()
+              for key in totals:
+                  totals[key] += int(root.get(key, 0))
+          print('slow-subset totals:', totals, 'classes:', len(files))
+          if totals['failures'] or totals['errors']:
+              sys.exit('MemoryManagerTest has failures/errors: %r' % (totals,))
+          PY
