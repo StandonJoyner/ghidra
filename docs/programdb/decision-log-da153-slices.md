@@ -1973,3 +1973,80 @@ pwsh -NoProfile -File /tmp/c2gate/hist-check.shim.ps1 -Root /tmp/ghidra-up -Repo
 
 - **不动**：`check-thin-shell.ps1`、`thin-shell-exemptions.md`、`thin-shell-baseline.json`（未刷新）、产品代码/测试、ABI、`.gbf` 布局、开关默认；不改 DA193/DA202/DA221/DA223 正文（DA221 §三 按本条要求改写并留追记）。
 - **未决**：① `staleEntries=3` 的重键或删行（须 owner 签字，属豁免表漂移）；② `registerEntries=4` 只抵 1 条的覆盖率问题；③ 现行 928 中 303 条 LS-2/LS-4 邻近面是否单列口径；④ `C2` 债务的排期（DA221 §三 顺序不变）。
+
+---
+
+## DA225 C2 内核批 B1–B4 落账：门禁 `928 → 857`，减量按四批 gate-delta 记账（2026-12-20）
+
+**日期**：2026-12-20　**基线**：`666f2c2f96944690d18aa49672a1b7d0a53a7236`（`master`，PR #35 `c2/b4` 合并提交）
+**状态**：docs-only。只落账：不改门禁脚本、豁免表、Ratchet 基线、产品代码、测试、ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、`.gbf` 布局与任何开关默认；不在本单改 CI；未 push。
+**编号**：`DA225`。收号自检（2026-12-20，`666f2c2f`）：`decision-log*.md` 内最大正式号为 `DA224`，`DA225` 未被占用；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、结论（口径先钉死）
+
+1. **C2 内核面只报门禁绝对数 `857`**（现行口径，36 文件）。`146` 是任务清单层面的条数，与门禁 `unexempted` 不是同一把尺子：**不得写「146 条已清」**，也不得把 `146` 与 `857` 相减/相除（同 DA224 §6 对 `577`/`928` 的禁止项）。
+2. 减量只能按四批 gate-delta 逐批读：**B1 −36 / B2 −19 / B3 −14 / B4 −2，合计 −71**（928 − 71 = 857）。任何「一共清了多少」的说法必须能落到这四行。
+3. **Ratchet 基线与命中数分开看**：命中数 928 → 857；基线 573 → 560 → 556 → 555 → 555（B4 不动）。基线是 `file`/`owner`/`rule` 键数，不是命中数（DA224 §2）。
+4. **停项是批准边界，不是缺陷**：B3 的 K04 FileBytes 影子 10 条、B4 的 26 条都按条款停在原地，逐条原因在各自 REPORT。
+
+### 二、四批台账
+
+| 批次 | PR | 合并后 `master` | 落地形状（全部 append-only） | 门禁 `unexempted` | Ratchet 基线 |
+|---|---|---|---|---|---|
+| **B1** | #30 | `fe9199b9` | `gn_mem_search_open/step/close` + `gn_mem_get_multibyte` | 928 → **892**（−36） | 573 → 560 |
+| **B2** | #33 | `e38b7799` | `gn_mem_route_probe` + `gn_mem_set_span_projection` | 892 → **873**（−19） | 560 → 556 |
+| **B3** | #34 | `f3d7789e` | K02/K03 写侧 + `gn_mem_put_multibyte`（单元素、7 参数）+ `gn_mem_write_probe` | 873 → **859**（−14） | 556 → 555 |
+| **B4** | #35 | `666f2c2f` | `gn_mem_struct_fit`（区间准入；0 结构体 / 0 新错误码） | 859 → **857**（−2） | 555 → 555（不动） |
+
+- **B1 / `cursor-driver` 角色落地**：显式注释 `// c2-role: cursor-driver`；该角色**只覆盖 R1/R2/R3/R7**，R4/R5/R6/R8 永不覆盖；**未标记的行照旧计债**。B1 新增接线 48 条全部带标记（`total=941`、`roleMarked=48`、`unexempted=892`，审计恒等式 `total = exempted + roleMarked + unexempted`），因此 −36 是「K06 21 + K07 15 的簇信用」在净额上的体现，不是新增接线被免债。
+- **B2 的 −19 拆法**：Ratchet `new=9 / grown=0 / stale=13`（删 13 键、加 9 键、3 键计数下调）；新增的 16 条命中不是 16 行新代码（含搬家/改名与失败文案迁移，见 B2 REPORT §4）。
+- **B4 的一处前提性改动**：测试 seam `init()` 由 `pushNativeAddrIndex()` 改为 `initializeBlocks()`（装块表 + 推索引），使结构准入由内核索引回答时索引与块表同代；不改任何创建/读写语义（B4 REPORT §3.1）。
+
+### 三、B3 停项（写侧条款，10 条，归 `LS-2`）
+
+- 条数：`fileBytesModified` 2 + `refreshFileBytesAfterNativeWrite` 8 = **10**。
+- 判据（写侧条款「FileBytes 影子和跨块写若牵动 Java 侧变更通知/回滚，先停下说明」）：这 10 条不是字节裁定，而是内核写完之后 Java `FileBytes` 影子链的**重建与变更通知**（`FileBytesAdapterV0` 读行 → `FileBytes.refresh` 重建节点表；`fileBytesModified` 把用到该 FileBytes 的块标脏）。下沉要求内核持有 FileBytes 的行/节点模型，等于接管影子链的回滚/通知契约，**属扩语义**。
+- 因此记为 **批准边界，不是缺陷**；`triage §6` 已把 FileBytes 生命周期判归 `LS-2`，本单只记归属，不记缺陷。
+
+### 四、B4 停项（26 条）
+
+| 类别 | 条数 | 去处 / 状态 |
+|---|---:|---|
+| 地址空间 / overlay 模型 | **12** | **重归属 `LS-2`**（判据同 `triage §6` 对 overlay 命名 3 条：「地址空间 / Program 模型 → `LS-2`」；已记入 `STAGE-INDEX.md` §4.1 `LS-2` 行） |
+| mapped 反查 | 3 | 内核有 `gn_mem_mapped_unmap`，但产品侧从未注册 `gn_mem_mapped_register`；须先把 C5 的 mapped 注册接进产品路径 |
+| C11 克隆形态 | 2 | `createBlockBody` 的映射克隆，实现落点在 `MemoryMapDBAdapterV3Base`（C11/A02 文件面），须 C11 owner 同意扩形态 |
+| 其余零散 | 9 | Code 域 2、JVM 对象身份/参数对象 5、名称策略 1、门禁规则分类 1（R1 因 `\|\|` 无法归类，与 B2 记录的 2 条同因） |
+
+逐条行号、owner 与「为什么不能下沉」见 `docs/programdb/evidence/rust-core/c2/C2-B4/REPORT.md` §4.2；三件需 owner 决策的事见其 §7。
+
+### 五、全程不变项
+
+- **ABI**：`GN_ABI_VERSION` 全程 `0x0001_0006`，四批全部 append-only（不改既有结构布局/签名/错误码/语义）。
+- **`mem-regression`**：每批 `151/0/0/0`。
+- **JVM 侧门禁**：`roleMarked` 恒 48、`staleRoleMarkers` 恒 0（B2–B4 新增标记 0 条；B4 的两条下沉行未新增标记）。
+- **构建面**：未改任何开关默认、未改 `.gbf` 布局、未新增 exemption 登记行。
+
+### 六、`test.slow` 结构性盲区（独立待决项，本单不改 CI）
+
+- `MemoryManagerTest#testCreateOverlayBlock` 属 `test.slow` 源集；**四项 check 都不编译该源集**，所以它在门禁里既不红也不绿——这是**结构性盲区，不是「通过」**。
+- 本批临时用 xvfb 补跑一次通过（run `50644885558`），**未纳入门禁**，不得当作门禁证据引用。
+- 处置（把 `test.slow` 编译/运行挂到哪个 check、是否固定 xvfb、超时与 flaky 口径）登记为**独立待决项**，不在本 DA 里改 CI。
+
+### 七、落点
+
+| 文件 | 改动 |
+|---|---|
+| `docs/programdb/decision-log-da153-slices.md` | 本条 |
+| `docs/programdb/decision-log.md` | 全局索引增 `DA225` 行；未发号条目「首个可用号」顺延 `DA226` |
+| `docs/programdb/STAGE-INDEX.md` | §4.1 `LS-1` 行 C2 债务写法改「`unexempted=928 → 857`（B1–B4）」；`LS-2` 行追记 B4 的 12 条重归属；§4.1 追加 DA225 更新块 |
+| `docs/programdb/tools/c2-gate/README.md` | 补「现行 857」一句，并同步 §6 的写法模板 `928→857` |
+
+### 八、不动与未决
+
+- **不动**：`check-thin-shell.ps1`、`thin-shell-exemptions.md`、`thin-shell-baseline.json`（未刷新）、产品代码/测试/ABI/`.gbf`/开关默认、CI 配置；不改 DA199/DA202/DA221/DA224 等历史条目正文。
+- **未决**：
+  1. `test.slow` 盲区的处置（§六）——本 DA 只登记。
+  2. B4 的 3 条 mapped 反查（C5 注册接通）与 2 条 C11 克隆（需 C11 owner 同意给 `gn_mem_struct_add_block` 增「从源块克隆」形态）。
+  3. B4 的 12 条重归属 `LS-2` 后的排期与验收口径（本单只重归属，不排期、不改 `LS-2` 判据）。
+  4. `K09–K12` 与 K04 余下 7 条（`checkFileBytesRange` 2 / `deleteFileBytes` 1 / `inUse` 2 / `getLayeredFileBytes` 2）未动。
+  5. Ratchet 基线刷新时点：B1/B2/B3 合并时各刷一次（560/556/555），B4 `new=0` 无需刷新；本单未刷新。
