@@ -1973,3 +1973,96 @@ pwsh -NoProfile -File /tmp/c2gate/hist-check.shim.ps1 -Root /tmp/ghidra-up -Repo
 
 - **不动**：`check-thin-shell.ps1`、`thin-shell-exemptions.md`、`thin-shell-baseline.json`（未刷新）、产品代码/测试、ABI、`.gbf` 布局、开关默认；不改 DA193/DA202/DA221/DA223 正文（DA221 §三 按本条要求改写并留追记）。
 - **未决**：① `staleEntries=3` 的重键或删行（须 owner 签字，属豁免表漂移）；② `registerEntries=4` 只抵 1 条的覆盖率问题；③ 现行 928 中 303 条 LS-2/LS-4 邻近面是否单列口径；④ `C2` 债务的排期（DA221 §三 顺序不变）。
+
+---
+
+## DA225 C2 内核批 B1–B4 落账：门禁 `928 → 857`，减量按四批 gate-delta 记账（2026-12-20）
+
+**日期**：2026-12-20　**基线**：`666f2c2f96944690d18aa49672a1b7d0a53a7236`（`master`，PR #35 `c2/b4` 合并提交）
+**状态**：docs + 一个**按需** workflow（`.github/workflows/slow-subset.yml`，只挂 `workflow_dispatch`，不进 PR 门禁）。不改门禁脚本、豁免表、Ratchet 基线、产品代码、测试、ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、`.gbf` 布局与任何开关默认；不改现有四项 check 的触发与判据；未 push。
+**编号**：`DA225`。收号自检（2026-12-20，`666f2c2f`）：`decision-log*.md` 内最大正式号为 `DA224`，`DA225` 未被占用；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、结论（口径先钉死）
+
+1. **C2 内核面只报门禁绝对数 `857`**（现行口径，36 文件）。`146` 是任务清单层面的条数，与门禁 `unexempted` 不是同一把尺子：**不得写「146 条已清」**，也不得把 `146` 与 `857` 相减/相除（同 DA224 §6 对 `577`/`928` 的禁止项）。
+2. 减量只能按四批 gate-delta 逐批读：**B1 −36 / B2 −19 / B3 −14 / B4 −2，合计 −71**（928 − 71 = 857）。任何「一共清了多少」的说法必须能落到这四行。
+3. **Ratchet 基线与命中数分开看**：命中数 928 → 857；基线 573 → 560 → 556 → 555 → 555（B4 不动）。基线是 `file`/`owner`/`rule` 键数，不是命中数（DA224 §2）。
+4. **停项是批准边界，不是缺陷**：B3 的 K04 FileBytes 影子 10 条、B4 的 26 条都按条款停在原地，逐条原因在各自 REPORT。
+5. **C2 内核组收口在 857，那 26 条不再往下推**（owner 裁定，本单落）：12 条地址空间/overlay → 重归属 `LS-2`；3 条 mapped 反查 → 登记为 `LS-2` 待接（产品侧从未调 `gn_mem_mapped_register`）；2 条 C11 克隆形态 → C11 待办；其余 9 条逐条点名归位（§四），**不写「其他」**。
+
+### 二、四批台账
+
+| 批次 | PR | 合并后 `master` | 落地形状（全部 append-only） | 门禁 `unexempted` | Ratchet 基线 |
+|---|---|---|---|---|---|
+| **B1** | #30 | `fe9199b9` | `gn_mem_search_open/step/close` + `gn_mem_get_multibyte` | 928 → **892**（−36） | 573 → 560 |
+| **B2** | #33 | `e38b7799` | `gn_mem_route_probe` + `gn_mem_set_span_projection` | 892 → **873**（−19） | 560 → 556 |
+| **B3** | #34 | `f3d7789e` | K02/K03 写侧 + `gn_mem_put_multibyte`（单元素、7 参数）+ `gn_mem_write_probe` | 873 → **859**（−14） | 556 → 555 |
+| **B4** | #35 | `666f2c2f` | `gn_mem_struct_fit`（区间准入；0 结构体 / 0 新错误码） | 859 → **857**（−2） | 555 → 555（不动） |
+
+- **B1 / `cursor-driver` 角色落地**：显式注释 `// c2-role: cursor-driver`；该角色**只覆盖 R1/R2/R3/R7**，R4/R5/R6/R8 永不覆盖；**未标记的行照旧计债**。B1 新增接线 48 条全部带标记（`total=941`、`roleMarked=48`、`unexempted=892`，审计恒等式 `total = exempted + roleMarked + unexempted`），因此 −36 是「K06 21 + K07 15 的簇信用」在净额上的体现，不是新增接线被免债。
+- **B2 的 −19 拆法**：Ratchet `new=9 / grown=0 / stale=13`（删 13 键、加 9 键、3 键计数下调）；新增的 16 条命中不是 16 行新代码（含搬家/改名与失败文案迁移，见 B2 REPORT §4）。
+- **B4 的一处前提性改动**：测试 seam `init()` 由 `pushNativeAddrIndex()` 改为 `initializeBlocks()`（装块表 + 推索引），使结构准入由内核索引回答时索引与块表同代；不改任何创建/读写语义（B4 REPORT §3.1）。
+
+### 三、B3 停项（写侧条款，10 条，归 `LS-2`）
+
+- 条数：`fileBytesModified` 2 + `refreshFileBytesAfterNativeWrite` 8 = **10**。
+- 判据（写侧条款「FileBytes 影子和跨块写若牵动 Java 侧变更通知/回滚，先停下说明」）：这 10 条不是字节裁定，而是内核写完之后 Java `FileBytes` 影子链的**重建与变更通知**（`FileBytesAdapterV0` 读行 → `FileBytes.refresh` 重建节点表；`fileBytesModified` 把用到该 FileBytes 的块标脏）。下沉要求内核持有 FileBytes 的行/节点模型，等于接管影子链的回滚/通知契约，**属扩语义**。
+- 因此记为 **批准边界，不是缺陷**；`triage §6` 已把 FileBytes 生命周期判归 `LS-2`，本单只记归属，不记缺陷。
+
+### 四、B4 停项（26 条，逐条归位）
+
+C2 内核组在此收口：以下 26 条**不再往下推进内核**，按 owner 裁定逐条归位（行号取自当前 `MemoryMapDBBase.java`，逐条「为什么不能下沉」见 `docs/programdb/evidence/rust-core/c2/C2-B4/REPORT.md` §4.2）。
+
+| # | 归属 | 条数 | 行 / 方法 | 裁定 |
+|---|---|---:|---|---|
+| 1 | **`LS-2`（重归属）** | **12** | 1401 / 1442 / 1418 / 1492 / 1522 / 1563 / 1650 / 2766 / 2792 / 2797 / 2805 / 2807（`createInitializedBlockBody`、`createUninitializedBlockBody`、`createBitMappedBlockBody`、`createByteMappedBlockBody`、`moveBlockBody`、`removeBlockBody`、`checkRange`） | 地址空间 / overlay 模型；判据同 `triage §6` 对 overlay 命名 3 条（「地址空间 / Program 模型 → `LS-2`」），已记入 `STAGE-INDEX.md` §4.1 `LS-2` 行 |
+| 2 | **`LS-2`（待接）** | 3 | 2842 `getMappedIntersection`；2874 / 2888 `getMappedRange` | mapped 反查：产品侧**从未调用** `gn_mem_mapped_register`（内核只落了 `gn_mem_mapped_unmap`），接通需要产品侧先有注册调用点，登记为 `LS-2` 待接 |
+| 3 | **C11（待办）** | 2 | 1608 / 1610 `createBlockBody`（`block.isMapped()` / `getType() == BYTE_MAPPED`） | 映射克隆：落点 `MemoryMapDBAdapterV3Base.createBlock`，须 C11 owner 同意给 `gn_mem_struct_add_block` 增「从源块克隆」形态 |
+| 4 | **`LS-2`（Code 域）** | 2 | 3121 / 3124 `checkRangeForInstructions` | 指令冲突判定（`CodeManager.getInstructionContaining`），属 Code 域，不在内存内核 |
+| 5 | 留壳：JVM 对象身份 | 2 | 1759 `!(block instanceof MemoryBlockDB)`；1763 `memMap != this` | JVM 对象身份闸，T1 不迁 |
+| 6 | 留壳：调用方参数对象 | 1 | 1555 `!byteMappingScheme.isOneToOneMapping()` | `ByteMappingScheme` 是调用方给的 Java 参数对象，内核没有该对象 |
+| 7 | 留壳：取消语义 | 1 | 1397 `monitor != null && is != null` | `TaskMonitor` 包装，与 DA200「线程/取消留调用方」同口径 |
+| 8 | 留壳：join 入参顺序 | 1 | 1713 `blockOne.getStart().compareTo(blockTwo.getStart()) > 0` | 内核 join 要求有序入参，两个 Java 块对象的先后由调用方规整 |
+| 9 | 留壳：名称策略 | 1 | 1592 `!Memory.isValidMemoryBlockName(name)` | 命名规则属 Program 模型（`Memory`），内核无名字规则 |
+| 10 | `c2-gate` 规则校准 | 1 | 3000 `newSize < 0 \|\| newSize > MAX_BINARY_SIZE` | 纯边界检查；R1 因 `\|\|` 无法归类（与 B2 记录的 2 条同因），归门禁规则校准，不是内核缺口 |
+
+合计 `12 + 3 + 2 + 2 + 2 + 1 + 1 + 1 + 1 + 1 = 26`：出内存内核 **19 条**（`LS-2` 12、`LS-2` 待接 3、C11 2、Code 域 2），留壳/归类 **7 条**。**没有一条写成「其他」**。
+
+B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待接；第 2 问 `createBlockBody` 映射克隆 → C11 待办；第 3 问 overlay / 地址空间 12 条 → `LS-2` 重归属。
+
+### 五、全程不变项
+
+- **ABI**：`GN_ABI_VERSION` 全程 `0x0001_0006`，四批全部 append-only（不改既有结构布局/签名/错误码/语义）。
+- **`mem-regression`**：每批 `151/0/0/0`。
+- **JVM 侧门禁**：`roleMarked` 恒 48、`staleRoleMarkers` 恒 0（B2–B4 新增标记 0 条；B4 的两条下沉行未新增标记）。
+- **构建面**：未改任何开关默认、未改 `.gbf` 布局、未新增 exemption 登记行。
+
+### 六、`test.slow` 结构性盲区（按需 workflow 补，不进 PR 门禁）
+
+- 盲区：`MemoryManagerTest#testCreateOverlayBlock` 在 `Ghidra/Features/Base/src/test.slow/java/`，属 `integrationTest` 源集；**四项 check 都不编译该源集**，所以它在门禁里既不红也不绿——这是**结构性盲区，不是「通过」**。
+- 本批临时用 xvfb 补跑一次通过（run `50644885558`），**未纳入门禁**，不得当作门禁证据引用。
+- 处置（owner 裁定，本单落地）：新增 **`.github/workflows/slow-subset.yml`**，**只挂 `workflow_dispatch`**（不加 `push`/`pull_request`，不设 required check），跑
+  `xvfb-run -a ./gradlew :Base:integrationTest --tests 'ghidra.program.database.mem.MemoryManagerTest'`，
+  JDK 25、native 内核构建、`fetchDependencies` 与两个 init 脚本步骤与 `mem-regression` 同源。
+- 口径：**按需运行，不阻断 PR**。它只把「跑过没跑过」变成可复跑记录，不改变四项 check 的门禁判据，也不把 `test.slow` 计入任何分母。
+
+### 七、落点
+
+| 文件 | 改动 |
+|---|---|
+| `docs/programdb/decision-log-da153-slices.md` | 本条 |
+| `docs/programdb/decision-log.md` | 全局索引增 `DA225` 行；未发号条目「首个可用号」顺延 `DA226` |
+| `docs/programdb/STAGE-INDEX.md` | §4.1 `LS-1` 行 C2 债务写法改「`unexempted=928 → 857`（B1–B4）」；`LS-2` 行追记 12 条重归属 + 3 条 mapped 待接；§4.1 追加 DA225 更新块 |
+| `docs/programdb/tools/c2-gate/README.md` | 补「现行 857」一句并同步 §6 写法模板 `928→857`；登记 `slow-subset.yml` 口径（按需、不阻断 PR） |
+| `.github/workflows/slow-subset.yml` | 新增：只挂 `workflow_dispatch` 的 `test.slow` 子集 runner（`xvfb-run -a`，`MemoryManagerTest`），不进 PR 门禁 |
+
+### 八、不动与未决
+
+- **不动**：`check-thin-shell.ps1`、`thin-shell-exemptions.md`、`thin-shell-baseline.json`（未刷新）、产品代码/测试/ABI/`.gbf`/开关默认；不改四项 check 的触发与 required 设置；不改 DA199/DA202/DA221/DA224 等历史条目正文。
+- **未决**：
+  1. `LS-2` 待接的 3 条 mapped 反查：产品侧注册调用点（`gn_mem_mapped_register`）由谁先接、接在哪个路径。
+  2. C11 克隆形态 2 条：C11 owner 是否同意给 `gn_mem_struct_add_block` 增「从源块克隆」形态。
+  3. `LS-2` 的 12 条重归属后的排期与验收口径（本单只重归属，不排期、不改 `LS-2` 判据）。
+  4. `K09–K12` 与 K04 余下 7 条（`checkFileBytesRange` 2 / `deleteFileBytes` 1 / `inUse` 2 / `getLayeredFileBytes` 2）未动。
+  5. `slow-subset.yml` 的 flaky/超时口径与是否需要固定种子语料（本单只给按需入口，不给门禁承诺）。
+  6. Ratchet 基线刷新时点：B1/B2/B3 合并时各刷一次（560/556/555），B4 `new=0` 无需刷新；本单未刷新。

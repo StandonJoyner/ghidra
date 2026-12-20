@@ -27,6 +27,10 @@
 2. **577 不再作为分母**：它只覆盖 5 个文件、且是 C2h 之后那一刻的快照；当前 master 上已不存在这 5 个文件的扫描集合。
 3. **928 不是「577 长大了」**：两个数之间没有可解释的差量关系（范围 5→36、豁免表 220→1、同名 owner 被拆成 `*Base/*Wire/*Handle`）。
 
+> **更新（DA225，2026-12-20）**：C2 内核批 B1–B4 落账后**现行读数是 857**（`unexempted=857`，36 文件不变；
+> 928 → 892 → 873 → 859 → 857，四批 gate-delta 合计 −71）。本文件 §4 的 `928` 保留为**分母校准与逐批复现的基线**，
+> 不是今天的债务读数；写现状一律用「C2 577（历史口径，见 DA224）/现行 928→857（DA225）」。
+
 ---
 
 ## 2. 两个分母各是什么
@@ -250,8 +254,8 @@ BY_FILE JavaMemBlockStructureOracle.java=33 MemoryBlockDB.java=193 MemoryMapDB.j
 
 ## 6. 现行分母的使用规则
 
-1. **写债务/进度一律用 928**，并写明「36 文件」。写法：
-   `C2 577（历史口径，见 DA224）/现行 928`。
+1. **写债务/进度一律用现行绝对数**，并写明「36 文件」：校准点是 928，**DA225 之后现行读数是 857**。写法：
+   `C2 577（历史口径，见 DA224）/现行 928→857（DA225）`。
 2. **禁止**：
    - 用 `928 - 577` 或 `928 / 577` 得出「增长/进度」；
    - 把 `573` 当命中数（它是键数；命中数求和仍是 928）；
@@ -269,6 +273,7 @@ BY_FILE JavaMemBlockStructureOracle.java=33 MemoryBlockDB.java=193 MemoryMapDB.j
   1. `staleEntries=3`（C2-06/07/09 因 `*Base.java` 改名失效）——豁免表没跟上重构，属登记漂移，需 owner 决定重键或删行。
   2. `registerEntries=4` 只抵 1 条，豁免表对现行树的覆盖率极低；「零债务」声明在现有登记下不成立。
   3. Ratchet 基线与现行树一致（new=0/grown=0/stale=0），**本单未刷新基线**。
+  4. **`test.slow` 盲区（DA225）**：`src/test.slow/java` 不参与四项 check 的编译/执行，`MemoryManagerTest` 等类在门禁里既不红也不绿。补法是按需 workflow `.github/workflows/slow-subset.yml`（只挂 `workflow_dispatch`，`xvfb-run -a` 跑 `:Base:integrationTest --tests 'ghidra.program.database.mem.MemoryManagerTest'`）——**按需运行，不阻断 PR**，不计入任何分母。
 
 ---
 
