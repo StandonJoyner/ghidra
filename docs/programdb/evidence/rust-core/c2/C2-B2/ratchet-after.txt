@@ -1,0 +1,23 @@
+  [new] MemoryBlockDBBase.java|walkInto|R2 x1
+  [new] MemoryBlockDBBase.java|readFault|R1 x1
+  [new] MemoryBlockDBBase.java|routeFailure|R7 x1
+  [new] MemoryBlockDBBase.java|readFault|R3 x1
+  [new] MemoryBlockDBBase.java|probeRoute|R3 x1
+  [new] MemoryBlockDBBase.java|routeFailure|R3 x1
+  [new] MemoryBlockDBBase.java|probeRoute|R1 x7
+  [new] MemoryBlockDBBase.java|imageFailure|R3 x1
+  [new] MemoryBlockDBBase.java|imageFailure|R1 x1
+  [stale] MemoryBlockDBBase.java|isNativeReadAvailable|R7 baseline 3 has no current hit
+  [stale] MemoryBlockDBBase.java|getByteBody|R7 baseline 1 has no current hit
+  [stale] MemoryBlockDBBase.java|canRouteToNative|R2 baseline 1 has no current hit
+  [stale] MemoryBlockDBBase.java|pushNativeProjectionKeys|R1 baseline 1 has no current hit
+  [stale] MemoryBlockDBBase.java|readNative|R7 baseline 1 has no current hit
+  [stale] MemoryBlockDBBase.java|pushNativeProjectionKeys|R2 baseline 1 has no current hit
+  [stale] MemoryBlockDBBase.java|getBytesBody|R2 baseline 1 has no current hit
+  [stale] MemoryBlockDBBase.java|canRouteToNative|R1 baseline 3 has no current hit
+  [stale] MemoryBlockDBBase.java|canRouteToNative|R7 baseline 3 has no current hit
+  [stale] MemoryBlockDBBase.java|isNativeReadAvailable|R1 baseline 3 has no current hit
+  [stale] MemoryBlockDBBase.java|readNative|R3 baseline 4 has no current hit
+  [stale] MemoryBlockDBBase.java|getBytesBody|R7 baseline 1 has no current hit
+  [stale] MemoryBlockDBBase.java|getByteBody|R1 baseline 2 has no current hit
+RESULT RATCHET: new=9 grown=0 stale=13 unexempted=873 roleMarked=48 (baseline 560) scopeA=0

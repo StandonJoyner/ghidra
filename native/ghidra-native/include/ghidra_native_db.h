@@ -3090,6 +3090,91 @@ GN_API int32_t gn_mem_get_multibyte(gn_handle bm, uint32_t space_id, int64_t sta
                                     void *out, int64_t out_cap,
                                     gn_mem_multibyte_res *res);
 
+/* ------------------------------------------------------------------ *
+ * C2-B2 (K01/K05): read routing probe and span projection
+ * ------------------------------------------------------------------ */
+
+/* `gn_mem_route_probe` verdicts. `SERVED` is the only one that means "the
+ * kernel answers these bytes"; every other value names who answers instead.
+ *
+ * The four meanings `gn_mem_get_into`'s -12 merges are kept apart here, so the
+ * shell never has to re-derive them from its own sub-block list:
+ *   UNINITIALIZED      the range touches an uninitialized span (Java walk owns
+ *                      the "Attempted to read from uninitialized block" text)
+ *   MAPPED_UNSUPPORTED the range touches a mapped span with no registered side
+ *                      state
+ *   NO_WINDOW          the range touches a FileBytes span the shell could name
+ *                      no chain window for (the image tiles it as unrouted)
+ *   NOT_SERVED         everything else the kernel will not serve right now: a
+ *                      chain recorded as unopenable at attach (-13), a chain
+ *                      offset past 32 bits, a written FileBytes layer with no
+ *                      layered-chain record. Java falls back to its walk, which
+ *                      is what those cases did before. */
+#define GN_MEM_ROUTE_SERVED             0u
+#define GN_MEM_ROUTE_UNINITIALIZED      1u
+#define GN_MEM_ROUTE_MAPPED_UNSUPPORTED 2u
+#define GN_MEM_ROUTE_NO_WINDOW          3u
+#define GN_MEM_ROUTE_NOT_SERVED         4u
+
+/* Decide how a block-relative read must be served, without reading a byte.
+ *
+ * The image must already be attached (`-2` otherwise): the shell pushes before
+ * it probes. `offset`/`len` are >= 0 and resolve with the same clamp every read
+ * uses, so `offset >= block_len` is a SERVED verdict over an empty span set.
+ *
+ * The first decisive span in block-offset order decides the verdict, which is
+ * the order the shell's old Java walk visited sub-blocks in.
+ *
+ * `out_status` receives GN_MEM_ROUTE_*; `out_span_end` the end of the servable
+ * prefix (block-relative, `offset + len` when SERVED, otherwise the block offset
+ * of the span that decided). A verdict is a result: every one of them is 0.
+ *
+ * Errors: -1 bad handle, -2 bad argument / block not attached, -101 panic. */
+GN_API int32_t gn_mem_route_probe(gn_handle bm, int32_t block_id, int64_t offset, int64_t len,
+                                  uint32_t *out_status, int64_t *out_span_end);
+
+/* One span-projection push's outcome. 24 bytes, 8-byte aligned; `size` >= 24. */
+typedef struct gn_mem_span_res {
+    uint32_t size;        /* offset  0: sizeof(gn_mem_span_res) = 24 */
+    uint32_t status;      /* offset  4: GN_MEM_SPAN_* */
+    int64_t  need_offset; /* offset  8: NEEDS_BASE only: block offset needing a base */
+    int64_t  reserved;    /* offset 16: always 0 */
+} gn_mem_span_res;   /* sizeof 24, alignof 8 */
+
+#define GN_MEM_SPAN_STORED     0u  /* block_addr + span_keys written, generation +1 */
+#define GN_MEM_SPAN_NEEDS_BASE 1u  /* a boundary's 4 GiB key window has no base */
+#define GN_MEM_SPAN_NO_KEY     2u  /* address not encodable / no snapshot bound */
+#define GN_MEM_SPAN_SIZE      24u  /* sizeof(gn_mem_span_res) */
+
+/* Derive and push one block's initialized projection.
+ *
+ * For every image entry with block offset `bo` and length `n`:
+ *   key_lo = key(base + bo)
+ *   key_hi = key(base + bo + n - 1) + 1
+ * where `key` is `address_map::Store::encode_relative(OP_CREATE)` over the
+ * snapshot the shell bound with `gn_mem_bind_sources`. `OP_CREATE` is the
+ * probing form of Java's `AddressMapDB.getKey(addr, true)` (it answers
+ * `NeedCreate` where `OP_MATCH` would say "invalid", and the same key wherever
+ * the base exists); nothing is created here, this only reports.
+ *
+ * `can_read`/`can_write`/`can_execute` are the shell's record permission bits
+ * (0/1); the wire `perm` is composed here (`read=1 | write=2 | execute=4`), so no
+ * shell-side bit encoding is needed. `base_offset` is the block's first byte as a
+ * space offset and must be >= 0.
+ *
+ * All-or-nothing: either `out->status == GN_MEM_SPAN_STORED` with the facts and
+ * keys written, or NEEDS_BASE / NO_KEY with nothing stored. NEEDS_BASE means the
+ * shell must persist the base for `need_offset` (`AddressMapDB.getKey(addr,
+ * true)`), re-bind the snapshot and push again; the kernel never creates a base
+ * and never persists.
+ *
+ * Returns 0 for both outcomes, -1 bad handle, -2 bad argument / block not
+ * attached, -101 panic. */
+GN_API int32_t gn_mem_set_span_projection(gn_handle bm, int32_t block_id, uint32_t space_id,
+                                          int64_t base_offset, uint32_t can_read,
+                                          uint32_t can_write, uint32_t can_execute,
+                                          gn_mem_span_res *out);
+
 #if defined(__cplusplus)
 static_assert(sizeof(gn_mem_search_range) == 24,
               "gn_mem_search_range must be 24 bytes");
@@ -3105,6 +3190,14 @@ static_assert(sizeof(gn_mem_multibyte_res) == 24,
               "gn_mem_multibyte_res must be 24 bytes");
 static_assert(offsetof(gn_mem_multibyte_res, end_addr) == 16,
               "gn_mem_multibyte_res.end_addr must be at offset 16");
+static_assert(sizeof(gn_mem_span_res) == 24,
+              "gn_mem_span_res must be 24 bytes");
+static_assert(offsetof(gn_mem_span_res, status) == 4,
+              "gn_mem_span_res.status must be at offset 4");
+static_assert(offsetof(gn_mem_span_res, need_offset) == 8,
+              "gn_mem_span_res.need_offset must be at offset 8");
+static_assert(offsetof(gn_mem_span_res, reserved) == 16,
+              "gn_mem_span_res.reserved must be at offset 16");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(gn_mem_search_range) == 24,
                "gn_mem_search_range must be 24 bytes");
@@ -3120,6 +3213,14 @@ _Static_assert(sizeof(gn_mem_multibyte_res) == 24,
                "gn_mem_multibyte_res must be 24 bytes");
 _Static_assert(offsetof(gn_mem_multibyte_res, end_addr) == 16,
                "gn_mem_multibyte_res.end_addr must be at offset 16");
+_Static_assert(sizeof(gn_mem_span_res) == 24,
+               "gn_mem_span_res must be 24 bytes");
+_Static_assert(offsetof(gn_mem_span_res, status) == 4,
+               "gn_mem_span_res.status must be at offset 4");
+_Static_assert(offsetof(gn_mem_span_res, need_offset) == 8,
+               "gn_mem_span_res.need_offset must be at offset 8");
+_Static_assert(offsetof(gn_mem_span_res, reserved) == 16,
+               "gn_mem_span_res.reserved must be at offset 16");
 #endif
 
 #ifdef __cplusplus

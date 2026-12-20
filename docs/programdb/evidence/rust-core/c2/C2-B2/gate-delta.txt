@@ -1,0 +1,71 @@
+C2-B2 gate delta (docs/programdb/tools/check-thin-shell.ps1, -Mode Full)
+baseline: master fe9199b9 (clean worktree at /tmp/b2/base)   after: c2/b2 (CI fixes: typed failures,
+cargo fmt, gn_mem_route_probe descriptor back to the C prototype)
+
+SUMMARY
+  total               941 ->    922   (-19)
+  exempted              1 ->      1   (+0)
+  roleMarked           48 ->     48   (+0)
+  unexempted          892 ->    873   (-19)
+  staleRoleMarkers      0 ->      0   (+0)
+  budget: unexempted <= 892 (B2 acceptance) -> PASS
+
+PER-OWNER DELTA (unexempted hits)
+  file                      owner                          before  after  delta
+  MemoryBlockDBBase.java    canRouteToNative                    7      0     -7
+  MemoryBlockDBBase.java    getByteBody                         3      0     -3
+  MemoryBlockDBBase.java    getBytesBody                        6      2     -4
+  MemoryBlockDBBase.java    imageFailure                        0      2     +2
+  MemoryBlockDBBase.java    isNativeReadAvailable               6      0     -6
+  MemoryBlockDBBase.java    probeRoute                          0      8     +8
+  MemoryBlockDBBase.java    pushNativeProjectionKeys            5      1     -4
+  MemoryBlockDBBase.java    readFault                           0      2     +2
+  MemoryBlockDBBase.java    readNative                         11      1    -10
+  MemoryBlockDBBase.java    routeFailure                        0      2     +2
+  MemoryBlockDBBase.java    walkInto                            0      1     +1
+                            NET                               892    873    -19
+
+NEW HITS (16 hits = the 9 ratchet `new` keys). NOT every one is a line this batch invented:
+  [moved-rename] the same statement, owner changed because the method was split/renamed -- net 0
+  [moved-text]   an error-branch statement that already existed in readNative, now in a new helper
+  [changed]      an existing line whose text changed (the projection signature lost a parameter)
+  [added]        a statement that did not exist anywhere before this batch
+    734 MemoryBlockDBBase.java   walkInto                   R2 [moved-rename] :: while (totalCopied < len) {
+    770 MemoryBlockDBBase.java   probeRoute                 R1 [moved-rename] :: if (!isInitializedBody() && !isMappedBody()) {
+    775 MemoryBlockDBBase.java   probeRoute                 R1 [moved-rename] :: if (isMappedBody() && MemoryMapDB.isMappedOracleForTests()) {
+    779 MemoryBlockDBBase.java   probeRoute                 R3 [added]        :: NativeMemoryView view = getNativeView();
+    781 MemoryBlockDBBase.java   probeRoute                 R1 [added]        :: if (view == null || mgr == 0) {
+    786 MemoryBlockDBBase.java   probeRoute                 R1 [added]        :: if (!pushed) {
+    793 MemoryBlockDBBase.java   probeRoute                 R1 [added]        :: if (hasMappedSubBlocks()) {
+    796 MemoryBlockDBBase.java   probeRoute                 R1 [added]        :: if (!mappedReady) {
+    800 MemoryBlockDBBase.java   probeRoute                 R1 [added]        :: if (routeFails(route)) {
+    817 MemoryBlockDBBase.java   imageFailure               R1 [moved-text]   :: if (isMappedBody()) {
+    822 MemoryBlockDBBase.java   imageFailure               R3 [moved-text]   :: NativeMemoryView.describe(code) +    );
+    853 MemoryBlockDBBase.java   routeFailure               R3 [moved-text]   :: return mappedFailure(      , NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+    853 MemoryBlockDBBase.java   routeFailure               R7 [moved-text]   :: return mappedFailure(      , NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+    929 MemoryBlockDBBase.java   readFault                  R1 [moved-text]   :: if (isMappedBody()) {
+    934 MemoryBlockDBBase.java   readFault                  R3 [moved-text]   :: NativeMemoryView.describe(code) +    );
+   1150 MemoryBlockDBBase.java   pushNativeProjectionKeys   R3 [changed]      :: private void pushNativeProjectionKeys(NativeMemoryView view, long mgr, int blo
+
+  The three pure key migrations, spelled out (old owner:line -> new owner:line):
+    686 getBytesBody R2          -> 734 walkInto R2    :: while (totalCopied < len) {
+    714 isNativeReadAvailable R1 -> 770 probeRoute R1  :: if (!isInitializedBody() && !isMappedBody()) {
+    717 isNativeReadAvailable R1 -> 775 probeRoute R1  :: if (isMappedBody() && MemoryMapDB.isMappedOracleForTests()) {
+  Those two statements now live in the renamed/split methods (the walk moved into walkInto, the
+  block-level gates into probeRoute), so their keys move between owners and the net for them is 0.
+  They are listed here only so the ratchet diff is readable, not as new debt.
+
+  The six [moved-text] lines are readNative's old failure texts (was :808/:813/:820/:823/:842/:847,
+  all now stale) re-homed into imageFailure / routeFailure / readFault: same product messages, new
+  method shells (the shells exist because the three call sites now need the exception typed).
+  The seven [added] lines are probeRoute's dispatch: block gates, view/mgr resolve, image push,
+  mapped-source images, and the verdict call. The [changed] line is the projection signature at
+  1059/1060 (two R3 lines) merged into one after `NativeMemoryView.SubSpec[] subs` was dropped.
+
+REMOVED OWNERS (the routing decision itself)
+  canRouteToNative               7 ->   0
+  isNativeReadAvailable          6 ->   0
+  readNative                    11 ->   1
+  getByteBody                    3 ->   0
+  getBytesBody                  18 ->  14
+  pushNativeProjectionKeys       5 ->   1

@@ -219,6 +219,14 @@ impl Store {
         self.spaces.iter().find(|s| s.rank == rank)
     }
 
+    /// The Java address-space type of one rank, or `None` when the rank is not
+    /// in the snapshot. C2-B2/K05 reads it to build the same [`AddrDesc`] the
+    /// shell's `describe(addr)` builds, so a key derived here and a key derived
+    /// by `gn_addr_map_encode` cannot drift.
+    pub fn space_type(&self, rank: i32) -> Option<i32> {
+        self.space(rank).map(|space| space.type_)
+    }
+
     fn cmp_base(&self, a: BaseEntry, b: BaseEntry) -> Ordering {
         if a.rank != b.rank {
             return a.rank.cmp(&b.rank);
