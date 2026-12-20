@@ -11,7 +11,8 @@
 > **状态：`M0` 准入补齐（docs-only，2026-12-20）；`LS-6` 仍是「候选」，未立项、`M1` 未开工。**
 > 六条进入判据中 ②③ 满足、⑥ 本单落字、④ 部分闭（三类清单已落盘、契约 §10.7 仍是草案）、
 > ①⑤ **未闭**（无 `LS-6` 立目的逐表 digest 差分对；`Thunk Functions#0` 只有 LS-4 `M1` **之前**的
-> `reader=unsupported` 快照；shell32 语料版本与 sha256 未 pin）。详见 §2。
+> `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226，exe 87,428,936 B /
+> `f691be79…ca825`），但该轮是 `LS-8`/`A12` 口径的 19 表对拍，不是本片立目复跑）。详见 §2。
 > 本单**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；
 > 交付物是设计、契约草案、盘点、台账回填与补丁，`M1` 等 ①④⑤⑥ 闭后再开。
 
@@ -151,7 +152,7 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 
 | # | 判据 | 现状 | 判定 | 依据 |
 |---|---|---|---|---|
-| ① | 存储侧先就位 + 差分/一致性证据 | 主表两语料 `reader=ok`、行数 8,351/32,134；但**没有 `LS-6` 立目的逐表 digest 差分对**；`Thunk Functions#0` 只有 LS-4 `M1` **之前**的 `reader=unsupported` 快照；shell32 语料版本/sha 未 pin | **未闭** | §2.2；盘点 §3/§4 |
+| ① | 存储侧先就位 + 差分/一致性证据 | 主表两语料 `reader=ok`、行数 8,351/32,134；但**没有 `LS-6` 立目的逐表 digest 差分对**；`Thunk Functions#0` 只有 LS-4 `M1` **之前**的 `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：`Function Data` 64,891 行 MATCH，但非本片立目复跑） | **未闭** | §2.2；盘点 §3/§4 |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
 | ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点以 `M1` 动工前复跑为准（本次 `d125fc99` 实测 DB `638/6/0/30`、SM `1196/0/0/4`） | **满足** | DA65、DA214、DA215、DA219 |
 | ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.7 **仍是草案**（本单） | **部分闭** | 本文件；契约 §10.7 |
@@ -168,11 +169,11 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 | G1：无 `LS-6` 立目的 digest 差分对 | 既有 `evidence/l2-mem/20261209-n8/*/summary.txt` 只覆盖 `ADDRESS MAP` / `File Bytes` 两张表（`tables=2`），**不含 Function 域**；`Function Data` 唯一的 digest 证据是全分析库 9,423 行（Java=Rust，`keyfnv=85e5d615f7c91aae` / `bodyfnv=e4d32a3c767b325d`），语料口径与 `-noanalysis`（8,351 行）不同、且不是 `LS-6` 立目 | `npp-n9/summary.txt:3-6`；`evidence/l1-tables/20261208-0224-table-report-scale/analysis.md:28` |
 | G2：`Thunk Functions#0` 证据过期 | 两语料清单都是 `key=51` + `reader=unsupported` + `rows=-`，该快照早于 LS-4 `M1`（`reader_can_open` 改由 `key_shape` 判定） | `npp-n9/tables.txt:18`；`shell32-n1/tables.txt:19` |
 | G3：npp 侧 `Thunk Functions` 零行 | 主表 `root=-1`、`rows=0`，索引兄弟 `root=-1`；零行不能证明行编解码 | `npp-n9/tables.txt:17-18` |
-| G4：shell32 语料未 pin | 只记 `bytes=8306176`，版本与 sha256 未 pin；这是 `A12` 缺口的一部分（DA210 搁置） | `shell32-n1/summary.txt:1`；DA210 |
+| G4：第二语料 pin | 原 shell32 只记 `bytes=8306176`、版本与 sha256 未 pin（`A12`，DA210 搁置）；**已由 `node.exe` 替代并 pin（DA226：zip 35,732,120 B / `4263b6f7…e3366`，exe 87,428,936 B / `f691be79…ca825`，与官方 `SHASUMS256.txt` 一致）** | `shell32-n1/summary.txt:1`；DA210；DA226 |
 | G5：标签两表两语料 absent | `Function Tags` / `Function Tag Map` 在 npp/shell32 清单里都不存在（惰性建表），行等价只能靠构造负载 | 盘点 §4；§2.4 |
 
 ⇒ ① **仍判未闭**：npp 单侧可先做预演（`Function Data` 8,351 行是主锚点），但**不得关账**；
-shell32 缺 pin 时只能记「未取证」，与 `LS-8` 现状同形。
+第二语料（`node.exe`）未按本片立目取证时只能记「未取证」，与 `LS-8` 现状同形。
 
 > **2026-12-20 DA222 回填（npp 腿闭、① 整条仍未闭）**：在 npp v8.9.8.1（exe 8,546,288 B /
 > `c52c9ed2…b3cf`，与 DA218 pin 一致）上跑 `LS-6` 立目的逐表差分对——CI run `50604385648` **PASS**、
@@ -189,15 +190,21 @@ shell32 缺 pin 时只能记「未取证」，与 `LS-8` 现状同形。
 > 已按 `0x33` 复跑，0 行 EMPTY）；**G3 保持**（npp 零行，不作行等价证据）、**G4 保持**（shell32 未 pin）、
 > **G5 保持**（标签两表 absent，待构造负载）。⇒ ① **只闭 npp 腿，整条仍判未闭**；`LS-6` 不立项、`M1` 不开工。
 
+> **2026-12-21 DA226 回填（第二语料换为 `node.exe`）**：`LS-8` 的 `A12` 线以 Node.js v22.24.0 win-x64 的
+> `node.exe` 替代 shell32 作第二语料（run `50663181408` success、artifact `a12-digest-pair` 3,429,490 B）：
+> 19 表全 MATCH（`rows_compared=173323`、`row_diffs=0`、`RESULT: PASS`），其中 `Function Data` **64,891** 行；
+> `dbdump --verify` **25 PASS / 0 FAIL**。**该轮是读路径对，且不是 `LS-6` 立目复跑** ⇒ G4 由「shell32 未 pin」
+> 改记为「第二语料＝`node.exe`，待本片立目复跑」；**① 判定不变**（上面 G1–G5 与 DA222 段保留为历史）。
+
 ### 2.3 ① 未闭时能做什么、必须等什么
 
 | 里程碑（DA67 口径） | ① 未闭时能否开工 | 硬依赖 | 说明 |
 |---|---|---|---|
 | `M0` 盘点 / 设计 / 契约草案 | **可以** | 无（只读代码与既有证据） | 本文件 + 盘点 + §10.7 草案 + 停车条件；不改存储路径 |
-| `M1` 只读路径（npp 单语料预演） | **可以开工，不能关账** | npp 语料 pin（v8.9.8.1）+ `dbdump` + JDK 25 | 只写「npp 已判」，不得推及 shell32；`M1` 关账仍要求两语料 |
-| `M1` 关账（双语料） | **不可以** | ① 双语料闭 + shell32 语料 pin | 判据 ⑤ 的双语料口径 |
+| `M1` 只读路径（npp 单语料预演） | **可以开工，不能关账** | npp 语料 pin（v8.9.8.1）+ `dbdump` + JDK 25 | 只写「npp 已判」，不得推及第二语料（`node.exe`，DA226）；`M1` 关账仍要求两语料 |
+| `M1` 关账（双语料） | **不可以** | ① 双语料闭 + 第二语料 pin（`node.exe`，DA226） | 判据 ⑤ 的双语料口径 |
 | `M2` 写路径（行级） | **不可以** | ① 闭 + `M1` 关账 | 写后读回必须在与判据同口径的语料上判；删除只做**行级**（§1.6） |
-| `M3` 出口取证 | **不可以** | `M2` 关账 + shell32 基线库（`A12`） | 出口含两语料 digest 差分对与构造负载；shell32 库不存在即无法出数 |
+| `M3` 出口取证 | **不可以** | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | 出口含两语料 digest 差分对与构造负载；基线库不存在即无法出数 |
 
 一句话：**`M0` 全做、`M1` 只能做 npp 预演，`M2`/`M3` 必须等**。任何「`M1` 已合入」都不得替代 ① 或记为该片完成
 （`STAGE-INDEX.md:121-122`）。
@@ -370,7 +377,7 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 | `M0` | 准入补齐：四表盘点（§1）、六条判据现状（§2.1）、边界裁定（§2.4/§2.5/§2.6）、停车与回滚（§5）、契约 §10.7 草案、开关骨架设计（§3.8）、基线钉死步骤（§6.2） | ① 本文件；② 盘点 `evidence/ls6-m0/20261220-inventory/report.md`；③ 契约 §10.7 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关骨架（**待批次 2 合并后落**） | 无（只读） | **本单完成（docs-only，2026-12-20）**；开关骨架待落 |
 | `M1` | 只读路径取证：npp 先跑 `dbdump --digest Function Data` vs Java `TableDigest.java`；`Thunk Functions` 空表形状 + 索引兄弟 `TableRawDigest.java -StoredKeys` 复跑；`Function Tags`/`Function Tag Map` 构造负载建表后读回 | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭或 npp 预演许可；npp pin v8.9.8.1；`dbdump`；JDK 25 | **未开工** |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（`Flags` 八位组合、`Return Storage` null/非 null、`Calling Convention ID` 0/2/255、thunk 正反向、标签+映射增删）、索引维护写、跨引擎互读、undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 | **未开工** |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls6-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + shell32 基线库（`A12`） | **未开工** |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls6-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
 
 ### 4.2 验收判据（`M3` 出口，五条）
 
@@ -391,7 +398,7 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 
 ### 4.3 证据落盘口径
 
-- 目录：`docs/programdb/evidence/ls6-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|shell32`，`<leg>`=`java|native`；
+- 目录：`docs/programdb/evidence/ls6-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|node|shell32`，`<leg>`=`java|native`；
   `M3` 用 `<YYYYMMDD>-m3/`，按 `legA-<tag>/`、`legB-<tag>/` 分腿（沿用 `evidence/ls5b-leaf-digest/20261214-m3/`）。
 - 每腿必交：`verify.txt`（带 provenance 头：tag / source-project / database / db-sha256 / db-bytes / corpus /
   tables / dbdump / command / oracle kept+dropped / exit）、`report.md`（PASS/FAIL + 差异）、`store-manifest.json`、
@@ -414,7 +421,7 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 4. **索引与主表两条写路径不同源**：见 §3.5 风险，`M2` 必须断言索引行数 == 主表行数。
 5. **`Thunk Functions#0` 只有过期快照**：`reader=unsupported` 是 LS-4 `M1` 之前的口径，不能当现状。
    `M1` 必须用 LS-4 `M1` 之后的 `reader_can_open`（`key_shape`）复跑，并给 `rows`/digest。
-6. **shell32 语料未 pin**：只记 `bytes=8306176`；版本与 sha256 未 pin 就不能声称「两语料等价」。
+6. **第二语料 pin**：shell32 只记 `bytes=8306176`、版本与 sha256 未 pin；现由 `node.exe` 替代并 pin（DA226：exe 87,428,936 B / `f691be79…ca825`）。仍未按本片立目复跑，不能声称「两语料等价」。
 7. **`0x30`/`0x80` Byte 分量债务**（DA213 §7.1.3）：本片两索引兄弟都是 `0x33`，不触发；但若将来给
    `Function Data.Flags`（ByteField）或 `Function Data.Calling Convention ID`（ByteField）建索引，
    会立刻落在该债务上——届时不得把带界定位当作已等价（§5.2 停车条件 6）。
@@ -430,7 +437,7 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 5. 实测发现 `Function Tags` / `Function Tag Map` 的建表/毁表/句柄刷新无法在既有 `Table` 生命周期内等价 ⇒ 停，重裁是否出片（§2.4）。
 6. 遇到 `0x30`/`0x80` 的 Byte 索引分量时，不得把带界索引定位当作已等价；要么先按 DA213 口径把 `KeyOrder` 改有符号，
    要么只做无界叶链顺序读。
-7. shell32 语料在 `A12` 完成前无法 pin/取证，却要求「双语料通过」⇒ 停并报数，不得用 npp 单语料外推。
+7. 第二语料（`node.exe`，DA226）未按本片立目复跑，却要求「双语料通过」⇒ 停并报数，不得用 npp 单语料外推。
 8. 需要翻任何开关默认（含 `nativeFunctionRowCodec`、全局三开关）⇒ 停，另立单（DA215）。
 9. 任何要求改事件产生位置以「配合」本片的方案 ⇒ 停（§3.6 已裁定「行写下沉、事件留壳」，偏差留待 T2）。
 
@@ -449,7 +456,7 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 5. 构造负载形态（`Flags` 位组合分布、`Return Storage` null 比例、同址多函数、thunk 环）——由 `M2` 定。
 6. 升级库（V0–V2 `Function Data`）在本片开关下的可读性——本片出片，未测。
 7. 事件序列（E1–E11）在 native 行写下是否逐条同序——`M2` 才做（本片不改事件）。
-8. shell32 的 `Function Data` / `Thunk Functions` 在 M1 之后是否有表清单变化——`A12` 搁置，未测。
+8. 第二语料（`node.exe`）的 `Function Data` / `Thunk Functions` 表清单与行数——DA226 的 19 表对拍按 `LS-8`/`A12` 口径，不构成本片表清单复核，未测。
 9. 开关骨架与单测——本单未落（§3.8，待批次 2 合并后）。
 
 ## 6 交付形态、基线钉死与批次 2 串行
@@ -477,9 +484,10 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
    （takes/failures/errors/skipped，DA219 记录）。失败集 **`new=0 gone=0`**，新测试只增加 `takes`。若复跑数字变化 ⇒
    **先重钉基线**，再跑 `LS-6` 的 digest，禁止把批次的测试变化误记成 `LS-6` 的退化。
 6. **pin 语料**：npp 沿用 `LS-8` 已 pin 的 **v8.9.8.1**（exe 8,546,288 B / `c52c9ed2…b3cf`，DA218）；
-   shell32 现有证据只记 `bytes=8306176`，**版本与 sha256 未 pin** ⇒ 先 pin，拿不到就按 `A12` 未就绪处理并记「未闭」。
+   第二语料用 **`node.exe`**（Node.js **v22.24.0 win-x64**：zip 35,732,120 B / `4263b6f7…e3366`，
+   exe 87,428,936 B / `f691be79…ca825`，均与官方 `SHASUMS256.txt` 一致，DA226）；shell32 线已 STOP，不再作第二语料。
 7. **跑 `LS-6` 取证**：npp 先跑（`Function Data` 为主锚点，`Thunk Functions` 空表形状 + 索引兄弟复跑），
-   shell32 可用再跑；证据目录与头形态按 §4.3。
+   第二语料（`node.exe`）可用再跑；证据目录与头形态按 §4.3。
 8. **文档复检**：按 §6.3 清单逐项复检后合入文档补丁；DA 号在 master 发（批次 2 可能已占用 DA219+）。
 
 ### 6.3 批次 2/3 合并后的复检记录与后续复检清单

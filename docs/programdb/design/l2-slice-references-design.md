@@ -10,7 +10,8 @@
 > **状态：`M0` 准入补齐（docs-only，2026-12-20，基线 `84238e0d`）；`LS-7` 仍是「候选」，未立项、`M1` 未开工。**
 > 六条进入判据中 ②③ 满足、⑥ 本单落字、④ 部分闭（三类清单已落盘、契约 §10.8 仍是草案）、
 > ①⑤ **未闭**（无 `LS-7` 立目的逐表 digest 差分对；`BigRefList_*#0` 只有 LS-4 `M1` **之前**的
-> `reader=unsupported` 快照；shell32 语料版本与 sha256 未 pin）。详见 §2.1。
+> `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226，exe 87,428,936 B /
+> `f691be79…ca825`），但该轮是 `LS-8`/`A12` 口径的 19 表对拍，不是本片立目复跑）。详见 §2.1。
 > 本单**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；
 > 开关只给建议（§6），不落骨架。
 >
@@ -160,11 +161,11 @@ DA148 记「事件面 9 类最宽」，按代码逐条落位（全部在 `Refere
 
 | # | 判据 | 现状 | 判定 | 依据 |
 |---|---|---|---|---|
-| ① | 存储侧先就位 + 差分/一致性证据 | `FROM REFS`/`TO REFS`/`BigRefList_*` 两语料 `reader=ok`；三开关全开时它们已在 `engine=native`（§2.2）；但**没有 `LS-7` 立目的逐表 digest 差分对**，`BigRefList_*#0` 只有 LS-4 `M1` **之前**的 `unsupported` 快照，shell32 未 pin | **未闭** | §2.2；盘点 §2/§3 |
+| ① | 存储侧先就位 + 差分/一致性证据 | `FROM REFS`/`TO REFS`/`BigRefList_*` 两语料 `reader=ok`；三开关全开时它们已在 `engine=native`（§2.2）；但**没有 `LS-7` 立目的逐表 digest 差分对**，`BigRefList_*#0` 只有 LS-4 `M1` **之前**的 `unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：run `50663181408` 19 表全 MATCH、7 张 `BigRefList` 合计 25,368 键，但非本片立目复跑） | **未闭** | §2.2；盘点 §2/§3 |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
 | ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点**以 `M1` 动工前复跑为准**（`84238e0d` 口径 DB `641/0/0/30`、SM `1196/0/0/3`，DA220） | **满足** | DA65、DA220 |
 | ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.8 **仍是草案**（本单） | **部分闭** | 本文件；契约 §10.8 |
-| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | 两语料均有行（合计 52,688 / 127,855）；但（a）只有 `-noanalysis` 导入期行，（b）无 digest 对，（c）**`BigRefList_*` 张数随语料变（1 vs 5）**，枚举必须写死 | **部分（未闭）** | §1.1、§2.2 |
+| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | 两语料均有行（快照合计 52,688 / 127,855）；第二语料＝`node.exe`（DA226：7 张 `BigRefList` 合计 25,368 键）；但（a）只有 `-noanalysis` 导入期行，（b）无 digest 对，（c）**`BigRefList_*` 张数随语料变（1 / 5 / 7）**，枚举必须写死 | **部分（未闭）** | §1.1、§2.2 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.3/§5.4 数值化 | **满足（本单落字）** | 本文件 |
 
 ⇒ `M1` 不开工：①⑤ 未闭（§2.4 动态表所有权已由 DA221 裁定为 A，不再是阻塞）。
@@ -264,7 +265,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 | `M0` | 准入补齐：三族表盘点（§1）、六条判据现状（§2.1）、既有证据与缺口（§2.2）、台账缺口（§2.3）、动态表所有权选项（§2.4）、读取路径（§3）、边界与停车（§5）、契约 §10.8 草案、开关建议（§6） | ① 本文件；② 盘点 `evidence/ls7-m0/20261220-inventory/report.md`；③ 契约 §10.8 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关**建议**（不落代码） | 无（只读） | **本单完成（docs-only，2026-12-20）** |
 | `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭或 npp 预演许可；npp pin v8.9.8.1；`dbdump`；JDK 25 | **未开工** |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 | **未开工** |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + shell32 基线库（`A12`） | **未开工** |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
 
 ### 4.2 `M1` 判据草案（**草案，不作开工授权**）
 
@@ -273,7 +274,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 1. **行等价（主表）**：`FROM REFS` / `TO REFS` 两语料 `count`/`keyfnv`/`bodyfnv` 在 Java 腿与内核腿逐字节同
    （主表用 `TableDigest.java` vs `dbdump --digest`）。
 2. **行等价（大列表）**：每张 `BigRefList_<hex>` 主表同判；表名按 `dbdump --list` 的实际出现枚举，
-   **不得**写死 npp 的 1 张或 shell32 的 5 张。
+   **不得**写死 npp 的 1 张、shell32 的 5 张或 `node.exe` 的 7 张（DA226）。
 3. **索引兄弟**：每张 `BigRefList_<hex>#0` 用 `TableRawDigest.java -StoredKeys` vs `dbdump --verify`；
    键多重集 == 主表 `Address` 列编码值多重集；索引行数 == 主表行数。
 4. **哨兵形态**：`Ref Data` 为 NULL 的主行必须落在"有对应动态表"一侧；`Ref Data` 非空的主行不得有同名动态表
@@ -289,7 +290,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 
 ### 4.3 证据落盘口径
 
-- 目录：`docs/programdb/evidence/ls7-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|shell32`，`<leg>`=`java|native`；
+- 目录：`docs/programdb/evidence/ls7-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|node|shell32`，`<leg>`=`java|native`；
   `M3` 用 `<YYYYMMDD>-m3/`，按 `legA-<tag>/`、`legB-<tag>/` 分腿（沿用 `evidence/ls5b-leaf-digest/20261214-m3/`）。
 - 每腿必交：`verify.txt`（provenance 头：tag / source-project / database / db-sha256 / db-bytes / corpus /
   tables / dbdump / command / oracle kept+dropped / exit）、`report.md`（PASS/FAIL + 差异）、
@@ -316,7 +317,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 
 1. **把 `Ref Data = NULL` 当空列表**：会导致大列表主行被写成"空"，真引用留在动态表里永久失联。
    规避：§0 事实 2、§1.5 哨兵行、§4.2 判据 4 的形态计数。
-2. **动态表名写死/按固定名枚举**：npp 1 张、shell32 5 张，名字含地址键、长度可变（§1.1）。
+2. **动态表名写死/按固定名枚举**：npp 1 张、shell32 5 张、`node.exe` 7 张（DA226），名字含地址键、长度可变（§1.1）。
    规避：按 `dbdump --list` 实际出现枚举；判据只对"实际出现的表"判。
 3. **键被内核重编号**：K1/K2 都是"给定键原值往返"，一旦内核自行分配，`AddressMap` 与动态表名会错位。
    规避：§1.2、§5.3 停车条件 2。
@@ -324,7 +325,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
    规避：§1.6 第 1 项、§5.3 停车条件 3。
 5. **`#0` 的 `unsupported` 快照被当现状**：那是 LS-4 `M1` 之前的 `reader_can_open` 口径。
    规避：§3.3；`M1` 必须复跑。
-6. **shell32 语料未 pin**：只记 `bytes=8306176`；版本与 sha256 未 pin 就不能声称"两语料等价"（§5.5 第 1 项）。
+6. **第二语料 pin**：shell32 只记 `bytes=8306176`、版本与 sha256 未 pin；现由 `node.exe` 替代并 pin（DA226：exe 87,428,936 B / `f691be79…ca825`）。仍未按本片立目复跑，不能声称"两语料等价"（§5.5 第 1 项）。
 7. **`0x30`/`0x80` Byte 分量债务**（DA213 §7.1.3）：本片 `#0` 是 `0x33`（Long,Long），不触发；
    但若将来给 `Flags`/`OpIndex`（Byte）建索引，会立刻落在该债务上（§5.3 停车条件 5）。
 8. **事件跨域**：9 类里 4 类不属于本域；按事件归属拆片会与 `LS-3` 撞车。规避：§1.4 裁定"行下山、事件留壳"。
@@ -337,7 +338,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 4. **动态表所有权（§2.4）未裁定就要下沉建/毁表** ⇒ 停。
 5. 遇到 `0x30`/`0x80` 的 Byte 索引分量时，不得把带界定位当作已等价（DA213 §7.1.3）；
    要么先按该口径改 `KeyOrder`，要么只做无界叶链顺序读。
-6. shell32 语料在 `A12` 完成前无法 pin/取证，却要求"双语料通过" ⇒ 停并报数，不得用 npp 单语料外推。
+6. 第二语料（`node.exe`，DA226）未按本片立目复跑，却要求"双语料通过" ⇒ 停并报数，不得用 npp 单语料外推。
 7. `LS-6` 未关账就先开 `LS-7` `M1` ⇒ 停（DA148 的排序依赖）。
 8. 需要新增内核导出、改既有导出签名或 bump `GN_ABI_VERSION`（含"顺手扩键形状语义"）⇒ 停。
 9. 需要翻任何开关默认（含本片开关、全局三开关）⇒ 停，另立单（DA215）。
@@ -351,7 +352,9 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 ### 5.5 未验证项（截至本单）
 
 1. **语料 pin**：npp 已 pin v8.9.8.1（exe **8,546,288 B** / sha256 `C52C9ED2…B3CF`，DA218/DA214 引用）；
-   **shell32 只知 `bytes=8306176`，版本与 sha256 未 pin ⇒ 未取证**。2026-12-09 快照所用 npp 版本未单独 pin，
+   **第二语料已由 shell32 改为 `node.exe`**（Node.js **v22.24.0 win-x64**：zip **35,732,120 B** /
+   sha256 `4263b6f7…e3366`，exe **87,428,936 B** / `f691be79…ca825`，均与官方 `SHASUMS256.txt` 一致；DA226）；
+   shell32 只知 `bytes=8306176`，按 STOP 处理、不再作第二语料。2026-12-09 快照所用 npp 版本未单独 pin，
    故 §1.1 的行数只能作"快照读数"，`M1` 必须在 pin 后复跑。
 2. `FROM REFS`/`TO REFS` 的 `-noanalysis` digest 差分对——未跑（全分析口径只有 `FROM REFS`，§2.2）。
 3. `BigRefList_*` 主表与 `#0` 的 digest / 键摘要——未跑。
@@ -361,7 +364,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 7. 构造负载形态（≥1700 触发阈值、from/to 两侧各一、删除到空）——由 `M2` 定。
 8. 升级库（`Stack References`、`Memory References`、`_SharedTable` 旧库）在本片开关下的可读性——本片出片，未测。
 9. 事件 9 类在 native 行写下是否逐条同序——`M2` 才做（本片不改事件）。
-10. shell32 的 References 域在 LS-4 `M1` 之后是否有表清单变化——`A12` 搁置，未测。
+10. 第二语料（`node.exe`）的 References 域表清单与行数——DA226 的 19 表对拍按 `LS-8`/`A12` 口径，不构成本片表清单复核，未测。
 11. 开关骨架与单测——本单未落（§6，只给建议）。
 
 ## 6 开关骨架建议（**本单不落代码**）
@@ -406,9 +409,10 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
    `:SoftwareModeling:test` **1196/0/0/3**（DA220）。失败集 **`new=0 gone=0`**，新测试只增加 `takes`。
    若复跑数字变化 ⇒ **先重钉基线**，再跑 `LS-7` 的 digest，禁止把批次的测试变化误记成 `LS-7` 的退化。
 6. **pin 语料**：npp 沿用 `LS-8` 已 pin 的 **v8.9.8.1**（exe 8,546,288 B / `C52C9ED2…B3CF`，DA218）；
-   shell32 现有证据只记 `bytes=8306176`，**版本与 sha256 未 pin** ⇒ 先 pin，拿不到就按 `A12` 未就绪处理并记"未闭"。
+   第二语料用 **`node.exe`**（Node.js **v22.24.0 win-x64**：zip 35,732,120 B / `4263b6f7…e3366`，
+   exe 87,428,936 B / `f691be79…ca825`，均与官方 `SHASUMS256.txt` 一致，DA226）；shell32 线已 STOP，不再作第二语料。
 7. **跑 `LS-7` 取证**：npp 先跑（`FROM REFS`/`TO REFS` 为主锚点，`BigRefList_*` 按实际出现枚举 + `#0` 复跑），
-   shell32 可用再跑；证据目录与头形态按 §4.3。
+   第二语料（`node.exe`）可用再跑；证据目录与头形态按 §4.3。
 8. **文档复检**：`STAGE-INDEX` 的 §4 第 6 行与 §4.1 `LS-7` 行、契约 §10.8 追加位置（§10.7 末尾之后）、
    `decision-log-da153-slices.md` 尾部（若已有新条目则排在其后）、`decision-log.md` 的未发号条目标段。
    DA 号在 master 发（本单用 `DA-待定-ls7`；当前最大正式号 `DA220`，首个空闲 `DA221`）。
