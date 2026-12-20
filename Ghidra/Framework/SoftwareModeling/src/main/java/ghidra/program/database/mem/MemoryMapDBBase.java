@@ -1664,7 +1664,7 @@ class MemoryMapDBBase {
 				// range the shell used to delete from its own set before intersecting.
 				int fit = getNativeView().structFit(getNativeBufferMgrHandleBody(),
 					newStartAddr.getAddressSpace().getSpaceID(), newStartAddr.getOffset(),
-					newEndAddr.getOffset(), (int) block.getID());
+					newEndAddr.getOffset(), (int) memBlock.getID());
 				if (fit == FIT_OVERLAP) {
 					throw new MemoryConflictException(
 						"Block move conflicts with another existing memory block");
