@@ -767,8 +767,9 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 3. **构造负载**：`DBHandle.saveAs` 产真实落盘 `.gbf`，覆盖 `Flags` 位组合、`Return Storage` null/非 null、
    `Calling Convention ID` 原值、thunk 正反向、标签 + 映射增删；两腿逐字节同。
 4. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump` 同值。
-5. **非退化**：native 口径 `:DB:test` 638/6/0/30、`:SoftwareModeling:test` 1196/0/0/4（本次 `d125fc99` 实测，DA219；
-   **以 `M1` 动工前复跑为准**），失败集 `new=0 gone=0`，新测试只增加 `takes`。
+5. **非退化**：native 口径 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/0/0/3**（本次 `d0665be6` 实测，DA220；
+   **以 `M1` 动工前复跑为准**），失败集 `new=0 gone=0`（本片自身变化口径），新测试只增加 `takes`。
+   历史：DA219 时点（`d125fc99`）为 `638/6/0/30` / `1196/0/0/4`；DB 46 条 native 残项已由 DB 批次 1–6（PR #14–#20）归零（DA220）。
 
 **停车条件**
 
