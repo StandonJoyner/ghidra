@@ -174,6 +174,21 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 ⇒ ① **仍判未闭**：npp 单侧可先做预演（`Function Data` 8,351 行是主锚点），但**不得关账**；
 shell32 缺 pin 时只能记「未取证」，与 `LS-8` 现状同形。
 
+> **2026-12-20 DA222 回填（npp 腿闭、① 整条仍未闭）**：在 npp v8.9.8.1（exe 8,546,288 B /
+> `c52c9ed2…b3cf`，与 DA218 pin 一致）上跑 `LS-6` 立目的逐表差分对——CI run `50604385648` **PASS**、
+> pair 退出码 **0**、artifact `ls6-npp-pair` **10,752,001 B**：
+> - `Function Data`：两腿（Java / native）各 **8,351 行**，`keyfnv=34bf8c80711cc210`、
+>   `bodyfnv=c4853941df22c443` 两侧相同，逐行 `compared=8351` / **`diffs=0`**；`dbdump --verify` **PASS**。
+> - `Thunk Functions` / `Thunk Functions#0`：两腿各 **0 行**（**EMPTY**，按契约 §10.7 证据口径第 2 条
+>   只验空表形状，不作行等价证据）。
+> - `Function Tags` / `Function Tag Map` / `Function Tag Map#0`：两腿均 **absent**（§2.4 的惰性建表未触发）。
+> - SUMMARY：`tables=6 match=1 empty=2 absent=3 diff=0 presence_diff=0 no_leg=0`；
+>   产物 `.gbf` 20,250,624 B / `c0b9e2ed…d95f`。
+>
+> 缺口对账：**G1 只在 npp 侧关闭**（shell32 仍无 `LS-6` 立目 digest 对）、**G2 关闭**（`Thunk Functions#0`
+> 已按 `0x33` 复跑，0 行 EMPTY）；**G3 保持**（npp 零行，不作行等价证据）、**G4 保持**（shell32 未 pin）、
+> **G5 保持**（标签两表 absent，待构造负载）。⇒ ① **只闭 npp 腿，整条仍判未闭**；`LS-6` 不立项、`M1` 不开工。
+
 ### 2.3 ① 未闭时能做什么、必须等什么
 
 | 里程碑（DA67 口径） | ① 未闭时能否开工 | 硬依赖 | 说明 |
@@ -477,6 +492,14 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 native 口径实测 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/0/0/3**（run `50551039309`，head `861bbfcc`）。
 下表「基线锚点」行已改；§0、§2.1 ③、§4.2 第 5 条、§6.2 第 5 步的 `638/6/0/30`、`1196/0/0/4` 是 DA219 时点（`d125fc99`）的历史记录，
 按「不覆盖已有条目正文」保留，**引用锚点一律以下表与 DA220 为准**。
+
+**2026-12-20 `LS-6` ① npp 腿复检（DA222，基线 `0326d493`）**：按 §6.2 第 6/7 步在 npp v8.9.8.1 上跑
+`LS-6` 立目差分对，逐表读数见 §2.2 末回填段（`Function Data` 8,351 行两腿同、`compared=8351`/`diffs=0`；
+`Thunk Functions` 两腿 0 行 EMPTY；标签三表 absent；SUMMARY `tables=6 match=1 empty=2 absent=3 diff=0`）。
+产物 `.gbf` **20,250,624 B** / `c0b9e2ed4c74289f364980c301301a14b74032fca44052a9d8fd91b33e10495f`，
+`dbdump` 二进制 sha256 `5b9904732178b8d679b63e109d857a11373cd3f987cf8d990cf39c8cc24f928f`。
+§6.2 第 5 步的两套件锚点本单**未复跑**，仍以 DA220 的 `641/0/0/30` / `1196/0/0/3` 为准；
+① 只闭 npp 腿，shell32 腿与 ⑤ 未闭（G4/G5 保持），**`M1` 仍不开工**。
 
 | 文件 | 复检点 | 冲突风险 |
 |---|---|---|

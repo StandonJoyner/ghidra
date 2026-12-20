@@ -1,0 +1,21 @@
+# ls6_pair_diff — LS-6 逐表 digest 差分对
+# 判据: MATCH=两侧 count>0 且 count/keyfnv/bodyfnv 全等；EMPTY/ABSENT 只记形状，不作行等价证据
+# tables=6
+TABLE Function Data java=digest native=digest count_java=8351 count_native=8351 keyfnv_java=34bf8c80711cc210 keyfnv_native=34bf8c80711cc210 bodyfnv_java=c4853941df22c443 bodyfnv_native=c4853941df22c443 verdict=MATCH
+ROWS Function Data mode=compared compared=8351 diffs=0
+TABLE Thunk Functions java=digest native=digest count_java=0 count_native=0 keyfnv_java=cbf29ce484222325 keyfnv_native=cbf29ce484222325 bodyfnv_java=cbf29ce484222325 bodyfnv_native=cbf29ce484222325 verdict=EMPTY
+ROWS Thunk Functions mode=off diffs=na
+TABLE Thunk Functions#0 java=digest native=digest count_java=0 count_native=0 keyfnv_java=cbf29ce484222325 keyfnv_native=cbf29ce484222325 bodyfnv_java=cbf29ce484222325 bodyfnv_native=cbf29ce484222325 verdict=EMPTY
+ROWS Thunk Functions#0 mode=off diffs=na
+TABLE Function Tags java=absent native=absent count_java=- count_native=- keyfnv_java=- keyfnv_native=- bodyfnv_java=- bodyfnv_native=- verdict=ABSENT
+ABSENT Function Tags java=explicit native=list
+ROWS Function Tags mode=off diffs=na
+TABLE Function Tag Map java=absent native=absent count_java=- count_native=- keyfnv_java=- keyfnv_native=- bodyfnv_java=- bodyfnv_native=- verdict=ABSENT
+ABSENT Function Tag Map java=explicit native=list
+ROWS Function Tag Map mode=off diffs=na
+TABLE Function Tag Map#0 java=absent native=absent count_java=- count_native=- keyfnv_java=- keyfnv_native=- bodyfnv_java=- bodyfnv_native=- verdict=ABSENT
+ABSENT Function Tag Map#0 java=derived_from_Function Tag Map native=list
+ROWS Function Tag Map#0 mode=off diffs=na
+SUMMARY tables=6 match=1 empty=2 absent=3 diff=0 presence_diff=0 no_leg=0 rows_compared=8351 row_diffs=0 expect_drift=0
+JUDGE match_requires=count_equal_and_positive_and_keyfnv_bodyfnv_equal empty_proves_nothing=1 absent_proves_nothing=1
+RESULT: PASS
