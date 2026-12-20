@@ -262,11 +262,11 @@
    逐体 `bodyfnv`** 四层 digest，**不再使用整文件 sha/FNV 作门禁**（DA218：`.gbf` 无字节级确定性，见 §4.3 指纹条）；
    整文件指纹只作同一次运行内两腿配对的标识。
 5. **非退化（native 口径，与基线同口径对比）**：
-   - `:DB:test` **takes 630 / failures 46 / errors 0 / skipped 30**；
-   - `:SoftwareModeling:test` **1189 / 0 / 3**；
-   - 失败集 **`new=0 gone=0`**（DB 46 条＝`DBFixedKeyIndexedTableTest` 22 + `DBIndexedTableTest` 22 +
-     `DBFixedKeySparseIndexedTableTest#testFixedKeySparseIndex` 1 + `NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 1；
-     SM 0 条，`UnionDBTest#testDeleteMany` 已由 DA214 修绿）；
+   - `:DB:test` **takes 641 / failures 0 / errors 0 / skipped 30**；
+   - `:SoftwareModeling:test` **1196 / 0 / 0 / 3**；
+   - 失败集 **`new=0 gone=0`**（DA220：DB 46 条残项已归零；历史构成为 `DBFixedKeyIndexedTableTest` 22 + `DBIndexedTableTest` 22 +
+     `DBFixedKeySparseIndexedTableTest#testFixedKeySparseIndex` 1 + `NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 1，
+     SM 0 条、`UnionDBTest#testDeleteMany` 已由 DA214 修绿；旧读数 630/46/30、1189/0/3 作历史保留，DA221 订正）；
    - 口径：`cargo build --release` + 模块 `ghidra_native.dll` + `native-mem.init.gradle` + `native-table-module.init.gradle`；
      **换口径须先重钉基线**（DA213 §五、DA214 §五、DA215 §二）。
    - 裸口径（无 DLL）读数不作基线（失败集为环境缺失）。

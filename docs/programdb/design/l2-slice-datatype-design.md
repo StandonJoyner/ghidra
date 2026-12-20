@@ -49,7 +49,7 @@ DataType 脊梁六表（Composite / Component / DT_PARENT_CHILD / Categories / A
   SourceArchive（`:85/:103/:118/:123`，本地记录 `:78-79` 键 `LOCAL_ARCHIVE_KEY`）。
 
 **出片（本片不碰）**：b 叶类型（Typedef/Pointer/Array/Enum(+Values)/Built-in）、c 签名簇
-（FuncDef/FuncParam/Calling Conventions）、Settings 四表（归属未定，单列）、
+（FuncDef/FuncParam/Calling Conventions）、Settings 四表（单列 `LS-5d`，DA221）、
 merge/Transformer/IDConverter/Utilities、`dtarchive` 归属文件（11 个，glob 口径摸底稿 §1）。
 `Built-in datatypes` 表归 b 子片；但 BUILT_IN 种类（=0）参与 datatype_id 合成（§6），其分配/解析在本片钉死，
 表行编解码归 b。
@@ -160,7 +160,7 @@ M1 若需量化须运行时插桩（摸底稿 §10）。
 ## 7 本提案要求的三处登记（立项时同步完成）
 
 1. `STAGE-INDEX.md` §2 消歧表 `:50` LS-5 行：状态改「已立项（DA157；a 脊梁先行，b/c 后续各自发号）」；
-   §4 第 4 行：范围更正为物理 19 张表口径（脊梁六表/本片、叶类型五表、签名簇三表、Settings 四表待定）、
+   §4 第 4 行：范围更正为物理 19 张表口径（脊梁六表/本片、叶类型五表、签名簇三表、Settings 四表单列 `LS-5d`（DA221））、
    前置六项按 §3 回填、验收口径按 §5；§4.1 `:203` LS-5 行：同口径回填。
 2. `rust-core-boundary-contract.md` §5 新增 LS-5 行（状态：已立项 DA157，a 脊梁；不变量见 §10.3）；
    新增 §10.3 条款（本片对内核的义务与不变量）。

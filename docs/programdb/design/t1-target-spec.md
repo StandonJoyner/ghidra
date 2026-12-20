@@ -172,14 +172,14 @@ proxy 由工具链**全量生成**，不手写签名镜像的方法体：
 
 **缺口（T1 必须补齐）**：
 
-| 缺口 | 证据 | T1 目标 |
-|---|---|---|
-| 字段键表（非长键）写路径 | **已部分落地**：`native/ghidra-native/src/db/ffi_table.rs:889`（`gn_table_put_fieldkey`）、`:944`（`gn_table_delete_fieldkey`）、`native/ghidra-native/src/db/btree/engine.rs:1091`（`fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32>`），DA131–DA136 已对拍双向互读；**未覆盖**就地改写、chained 体写与分裂——`ffi_table.rs:883-885` 原文「splits, updates and chained bodies refuse for now」（盘点 `A02`=`R?`）**【2026-12-15 回填：T1 G7 已收口，`A02` 已转 `R`（更新就地改写与 chained 体写已对拍），本行「未覆盖」为 DA173 时快照；证据见 `docs/programdb/evidence/rust-core/g7/CONTRACT.md`】** | 补齐 `A02`：更新就地改写与 chained 体写形态，与 Java 逐字节对拍（地基单元 `G7`） |
-| 跨调用事务 | `native/ghidra-native/src/db/btree/cursor.rs:6-7`：游标不跨 ABI 调用保留 pin，只有操作级 `OpJournal` | 引擎自持事务（开始/提交/回滚/同线程重入计数），不依赖 Java 侧 pin |
-| 崩溃恢复 | `native/ghidra-native/src/db/recovery.rs:1-3`：实现的是 `.grf` 恢复快照 | **已裁决（DA174，理由经 DA175 改写）**：以 `.grf` 快照为准，A/B 选取与逐页应用编排下沉 Rust，**不引入 WAL**（Java 无 WAL，且恢复点粒度不在可观察集）；口径须与 Java 引擎一致（O4/O5）；地基单元 `G4` |
-| 记录号分配（C2-b） | 契约 §1.4 第 1 条、`uc-c2-record-keys.md` §8 | 引擎自持 master 表与记录号计数器 |
-| 复合键比较（C5） | **已覆盖**（盘点 `A08`=`R`，不再列为缺口）：`native/ghidra-native/src/db/table.rs:90-149` 按列符号与 Java `String` 顺序编码键分量；契约 §10.1 第 5 条记 34 张索引表逐字节对拍 PASS（`docs/programdb/rust-core-boundary-contract.md:284-295`） | 不重做、不重新取证 |
-| 游标失效（C6） | 分页迭代靠 `last_key` 续读（`native/ghidra-native/src/db/table.rs:239-249`、`:683-685`，导出 `native/ghidra-native/src/db/ffi_table.rs:1545` `gn_table_last_key_in_range`），无 Java `modCount` 等价代际（盘点 `A10`=`J`） | 引擎侧游标失效代际（地基单元 `G2`） |
+| 缺口 | 证据 | T1 目标 | 已闭（2026-12-20，DA221） |
+|---|---|---|---|
+| 字段键表（非长键）写路径 | **已部分落地**：`native/ghidra-native/src/db/ffi_table.rs:889`（`gn_table_put_fieldkey`）、`:944`（`gn_table_delete_fieldkey`）、`native/ghidra-native/src/db/btree/engine.rs:1091`（`fn fieldkey_write(table: u64, key: &[u8], body: Option<&[u8]>) -> Result<(i32, bool), i32>`），DA131–DA136 已对拍双向互读；**未覆盖**就地改写、chained 体写与分裂——`ffi_table.rs:883-885` 原文「splits, updates and chained bodies refuse for now」（盘点 `A02`=`R?`）**【2026-12-15 回填：T1 G7 已收口，`A02` 已转 `R`（更新就地改写与 chained 体写已对拍），本行「未覆盖」为 DA173 时快照；证据见 `docs/programdb/evidence/rust-core/g7/CONTRACT.md`】** | 补齐 `A02`：更新就地改写与 chained 体写形态，与 Java 逐字节对拍（地基单元 `G7`） | **已闭**（`G7`；DA173 订正后 `A02`→`R`） |
+| 跨调用事务 | `native/ghidra-native/src/db/btree/cursor.rs:6-7`：游标不跨 ABI 调用保留 pin，只有操作级 `OpJournal` | 引擎自持事务（开始/提交/回滚/同线程重入计数），不依赖 Java 侧 pin | **已闭**（`G2`） |
+| 崩溃恢复 | `native/ghidra-native/src/db/recovery.rs:1-3`：实现的是 `.grf` 恢复快照 | **已裁决（DA174，理由经 DA175 改写）**：以 `.grf` 快照为准，A/B 选取与逐页应用编排下沉 Rust，**不引入 WAL**（Java 无 WAL，且恢复点粒度不在可观察集）；口径须与 Java 引擎一致（O4/O5）；地基单元 `G4` | **已闭**（`G4`；DA174/DA175） |
+| 记录号分配（C2-b） | 契约 §1.4 第 1 条、`uc-c2-record-keys.md` §8 | 引擎自持 master 表与记录号计数器 | **已闭**（`G1`） |
+| 复合键比较（C5） | **已覆盖**（盘点 `A08`=`R`，不再列为缺口）：`native/ghidra-native/src/db/table.rs:90-149` 按列符号与 Java `String` 顺序编码键分量；契约 §10.1 第 5 条记 34 张索引表逐字节对拍 PASS（`docs/programdb/rust-core-boundary-contract.md:284-295`） | 不重做、不重新取证 | **已闭**（A08=`R`，本就不算缺口） |
+| 游标失效（C6） | 分页迭代靠 `last_key` 续读（`native/ghidra-native/src/db/table.rs:239-249`、`:683-685`，导出 `native/ghidra-native/src/db/ffi_table.rs:1545` `gn_table_last_key_in_range`），无 Java `modCount` 等价代际（盘点 `A10`=`J`） | 引擎侧游标失效代际（地基单元 `G2`） | **已闭**（`G2`） |
 
 > **订正（2026-12-14，DA173）**：①「写路径未实现」原以 `native/ghidra-native/src/db/btree/fieldnode.rs:21-22`、`fieldkey.rs:23-24` 的模块注释为证据，该注释已过期——写路径主体（insert/delete）已落地并对拍，剩余只是就地改写/chained 体/分裂（见 #1 行）；⑤ 复合键比较已由 `table.rs:90-149` 覆盖。两项订正依据 `../inventory/2026-12-14-SUMMARY.md` §4 第 1–2 行与 `../inventory/2026-12-14-storage-kernel.md`。⑥ 原措辞「只有操作级 `OpJournal`」按实测改为「靠 `last_key` 续读」，缺口本身成立。
 
@@ -195,15 +195,15 @@ proxy 由工具链**全量生成**，不手写签名镜像的方法体：
 
 | 域 | `program.database` 子包 | 规模（子代理实测，未逐项复核） | 语义归属后的要点 |
 |---|---|---|---|
-| 内存 | `mem` | 22 文件 / 8,167 行 | 块字节平面与地址映射归 Rust（`LS-1` 已完成 M3） |
+| 内存 | `mem` | 22 文件 / 8,167 行 | 块字节平面与地址映射归 Rust；`LS-1` 只记**片收口（DA202）**，内存域完成单列挂在 C2i–C2m 上，不随片收口记域完成（DA221） |
 | Listing / 代码单元 | `code` | 33 文件 / 12,351 行 | 指令/数据/注释语义归 Rust（`LS-2` / `LS-2b`） |
 | 符号 | `symbol` | 45 文件 / 12,551 行 | 符号/命名空间/历史/equate（`LS-3`） |
-| 函数 | `function` | 23 文件 / 7,691 行 | `LS-6`（候选） |
-| 数据类型 | `data` + `dtarchive` | 94 文件 / 29,159 行 + 11 文件 / 3,187 行 | `LS-5a/b/c`，含版本迁移 adapter |
-| 引用 | `references` | 22 文件 / 5,498 行 | `LS-7`（候选） |
+| 函数 | `function` | 23 文件 / 7,691 行 | `LS-6`（候选；不立项，① npp 腿已在另一单执行，只欠 shell32 腿，DA221） |
+| 数据类型 | `data` + `dtarchive` | 94 文件 / 29,159 行 + 11 文件 / 3,187 行 | `LS-5a/b/c` + Settings 单列 `LS-5d`（DA221），含版本迁移 adapter |
+| 引用 | `references` | 22 文件 / 5,498 行 | `LS-7`（候选；`FromBigRefList_*` 入片、动态表所有权选 A（行下沉、建毁表留 Java、不扩 ABI），DA221） |
 | 地址映射 | `map` | 13 文件 / 4,370 行 | `LS-4` |
-| 模块 / 树 | `module` | 13 文件 / 3,453 行 | `LS-10`（候选） |
-| 书签 / 重定位 / 源映射 / 属性 / 外部 / 寄存器 | `bookmark` / `reloc` / `sourcemap` / `properties` / `external` / `register` | 14 / 9 / 10 / 11 / 4 / 6 文件 | `LS-8` / `LS-9` / `LS-11` 等 |
+| 模块 / 树 | `module` | 13 文件 / 3,453 行 | `LS-10`（并入 `LS-2` 后续扩展，DA221） |
+| 书签 / 重定位 / 源映射 / 属性 / 外部 / 寄存器 | `bookmark` / `reloc` / `sourcemap` / `properties` / `external` / `register` | 14 / 9 / 10 / 11 / 4 / 6 文件 | `LS-8` / `LS-9`（候选，排 `LS-8` 之后）/ `LS-11`（补 DWARF/PDB 语料后再定）；DA221 |
 
 **三条域级硬要求**：
 
@@ -394,6 +394,14 @@ owner 对 `t1-ls1-closeout-spec.md` 的实施单元 C7–C10 逐条裁决并落�
 | **C8** 恢复 mapped 子块创建 | mapped 建块回到上游形态：删掉 `MemoryMapDBAdapterV3.createBlock/createMappedBlock` 两处 `isMappedOracleForTests()` 守卫，恢复 `updateAddressMapForAllAddresses(startAddress, length)` 与 `createBitMappedBlock`/`createByteMappedBlock` 委托 | `mappedOracleForTests` 不再控制创建，只保留「强制 Java 读」（C7 后写 Java 路径已删）；建块行写仍由 Java，登记 §9.2.1 A02（终态 `gn_mem_struct_add_block`，后续 C11） |
 | **C7** 产品默认切原生、删除 switch-on Java 回退 | 开关退休：`ghidra.db.nativeMem.enabled` 常量名保留，显式 `false` 在构造期抛 `UnsupportedOperationException`（compatibility mode removed）；`manager==0 \|\| view==null` 抛 `UnsupportedOperationException`（native memory runtime unavailable） | `getBytesJava` / `setBytesJava` / `tryNativeStructure` / `getBlockDBNative` / `putByteJava` / `putBytesJava` / `nativeMemEnabled` 采样在产品源码中为 0；`tryNativeStructure` → `runStructure(op)`（void，成功返回/失败抛）；Java 结构算法与读写 Java 语义移入测试树（`JavaMemBlockStructureOracle` / `JavaMemoryWalk`）；读路径同样不得静默回退 |
 | **C9** 双层门禁 + CI | 扫描集合目录级（`mem/**/*.java` + 3 个 DB 桥类，另加 `db.Table` 仅供 R8/Scope-A）；角色 proxy/marshalling/value/evidence/l0-guard，未分类新文件直接 FAIL；Scope-A 符号白名单恒 0，Scope-B 用 `thin-shell-baseline.json` 棘轮（新命中/同键增长/条目失效均 FAIL） | `.github/workflows/thin-shell-gate.yml` 串起 `cargo fmt --check` → `cargo test --offline` → `check-header-exports.ps1` → `check-thin-shell.ps1 -Mode Ratchet` → C10 R8 扫描，并设为 required check；跨平台路径改为正斜杠，避免 Linux 下扫描集合为空假 PASS |
+
+#### 9.2.4 T1 例外统一登记：跨域事件「行写下沉、事件留壳」（DA221）
+
+按约束 5（§1.1 第 5 条），T1 阶段仍留 Java 的语义项在本节统一登记；跨域事件只登记这一条，**不逐片重复登记**（owner 2026-12-20 已批）。
+
+| 项 | 涉及片 | 已批处置 | 终态归属 / 解除条件 |
+|---|---|---|---|
+| `SYMBOL_ASSOCIATION_ADDED` / `SYMBOL_ASSOCIATION_REMOVED` / `EXTERNAL_ENTRY_ADDED` / `EXTERNAL_ENTRY_REMOVED`（4 类跨域事件） | `LS-7`；并沿用 `LS-2` / `LS-3` / `LS-5a`–`LS-5c` / `LS-6` / `LS-8` 的同一已知偏差 | **行写下沉内核；事件类型、顺序、参数与发出位置仍留壳侧**，沿用既有做法，不新增第三种 | 终态＝事件产生规则归 Rust（O6）；解除＝T2 按事件模型片统一收口并取证。T1 内不逐片登记。 |
 
 ---
 

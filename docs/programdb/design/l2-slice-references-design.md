@@ -18,6 +18,10 @@
 > ② 动态 `BigRefList_*` 的建表/毁表所有权在 DA148 里明写「须先裁定」（§2.4）；
 > ③ DA148 记「事件面 9 类」，其中 4 类是跨域事件（`SYMBOL_ASSOCIATION_*` / `EXTERNAL_ENTRY_*`，§1.4）。
 > 三条均不阻断本单（`M0` 只做文档面），但都是 `M1`/`M2` 的前置。
+>
+> **owner 已批（DA221，2026-12-20）**：① `FromBigRefList_*` **入片**；② 动态 `BigRefList_*` 所有权选 **A**
+> （行下沉内核、建表/毁表留 Java、不扩 ABI）；③ 4 类跨域事件沿用「行写下沉、事件留壳」，
+> 并在 `t1-target-spec.md` §9.2.4 统一登记一条 T1 例外（不逐片登记）。
 
 ## 0 一句话
 
@@ -30,7 +34,7 @@ References 域的**行存储已经在既有缝里**（`FROM REFS` / `TO REFS` �
    `BigRefList_<hex>`（TO 侧）/ `FromBigRefList_<hex>`（FROM 侧），阈值 `BIG_REFLIST_THRESHOLD = 1700`。
 
 所以本片是「**证成片 + 边界片**」：行等价证明不难（行体对内核是原值），难点全在
-**blob 编码归属**（留 Java）与**动态表生命周期**（待裁定）。三条域内事实必须在 `M1` 之前钉住：
+**blob 编码归属**（留 Java）与**动态表生命周期**（DA221 选 A：行下沉、建毁表留 Java）。三条域内事实必须在 `M1` 之前钉住：
 
 1. **键有三种来源**：`FROM REFS`/`TO REFS` = `AddressMap` 地址长键；`BigRefList_*` = `table.getMaxKey()+1`；
    blob 内的 `symbolID` 是他表引用。内核只能保证「给定键的字节原值往返」（§1.2）。
@@ -52,7 +56,7 @@ References 域的**行存储已经在既有缝里**（`FROM REFS` / `TO REFS` �
 | `TO REFS` | 1 | `0x03` `LongField`（键名 `To Address`） | `2,5,0`（Int,Binary,Byte） | **18,111 / 43,416** | `ok` / `ok` | 同上 `:33` / `:34` |
 | `BigRefList_<hex>` | 1 | `0x03` `LongField`（键名 `RefID`） | `3,0,0,0,3,3` | npp **1 张 / 1,707 行**；shell32 **5 张**：2,594 / 2,522 / 2,089 / 1,948 / 1,730 | `ok` / `ok` | 同上 `:99` / `:100,102,104,106,108` |
 | `BigRefList_<hex>#0` | 0 | `0x33` `IndexField(Long,Long)` | 无列（索引 backing table） | `rows=-`（快照不读索引行） | `unsupported` / `unsupported`（**该快照早于 LS-4 `M1`**） | 同上 `:100` / `:101,103,105,107,109` |
-| `FromBigRefList_<hex>` | 1（同 schema） | `0x03` | `3,0,0,0,3,3` | **两语料 absent**（代码路径存在，见 §2.3） | — | 无该行；`BigRefListV0.java:122-125` |
+| `FromBigRefList_<hex>` | 1（同 schema） | `0x03` | `3,0,0,0,3,3` | **两语料 absent**（代码路径存在，见 §2.3）；**DA221 已批入片** | — | 无该行；`BigRefListV0.java:122-125` |
 
 - 两语料表数：npp **100** 张、shell32 **108** 张（分布见 `evidence/ls6-m0/.../report.md` §3.1）。
   References 域在两语料合计 **4 / 12 个条目**（`FROM REFS`、`TO REFS`、每张 `BigRefList_*` 及其 `#0`）。
@@ -137,7 +141,7 @@ DA148 记「事件面 9 类最宽」，按代码逐条落位（全部在 `Refere
 1. **blob 编解码**：`RefListV0.encode`/`decode`（`:533-613`）与 `RefListFlagsV0` 位域语义留 Java；
    内核只存/取 `Ref Data` 原字节，不得按位解释、不得重组。
 2. **动态表生命周期**：1700 阈值的建表/改写主行（`RefList.java:94-105`）、清空时的 `deleteAll` + `deleteTable`
-   （`BigRefListV0.java:337-343`）**未裁定前留 Java**（§2.4），`M1` 只读、不建表。
+   （`BigRefListV0.java:337-343`）**按 DA221 选 A 留 Java**（§2.4），`M1` 只读、不建表。
 3. **`Reference` 对象族与语义层**：`MemReferenceDB` 及 offset/shift/stack/external/entry-point 子类、
    `RefTypeFactory`、符号解析、`isExternalBlockAddress` 等留壳侧。
 4. **变量引用 API**：`getReferencedVariable`、`getReferencesTo(Variable)`、`variablesCache`（`:49`、`:660-711`）
@@ -163,7 +167,7 @@ DA148 记「事件面 9 类最宽」，按代码逐条落位（全部在 `Refere
 | ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | 两语料均有行（合计 52,688 / 127,855）；但（a）只有 `-noanalysis` 导入期行，（b）无 digest 对，（c）**`BigRefList_*` 张数随语料变（1 vs 5）**，枚举必须写死 | **部分（未闭）** | §1.1、§2.2 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.3/§5.4 数值化 | **满足（本单落字）** | 本文件 |
 
-⇒ `M1` 不开工：①⑤ 未闭，且 §2.4 的动态表所有权未裁定。
+⇒ `M1` 不开工：①⑤ 未闭（§2.4 动态表所有权已由 DA221 裁定为 A，不再是阻塞）。
 
 ### 2.2 既有证据（**不是** `LS-7` 立目，口径也不同）
 
@@ -184,9 +188,9 @@ DA148 记「事件面 9 类最宽」，按代码逐条落位（全部在 `Refere
   （2026-12-20 `grep`），两语料清单里也**没有任何** `FromBigRefList_*` 条目。
 - 本单的处理：**只登记事实**——代码路径存在、语料未出现、台账未点名；`M1` 取证必须按
   "from 侧动态表存在就先枚举、不存在就记 absent"处理，不得因为台账没写就当作不存在。
-  是否把它写进 §4 范围列，由 owner 在立项时定。
+  是否把它写进 §4 范围列，由 owner 在立项时定。**DA221 已批：入片**（`STAGE-INDEX.md` §4/§4.1 与本文件 §1.1 已按此登记）。
 
-### 2.4 动态表所有权：待裁定（选项，不在本单选）
+### 2.4 动态表所有权：已裁定选 A（DA221；选项表保留）
 
 DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只把选项与影响列清：
 
@@ -196,8 +200,10 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 | **B** | 建表/毁表也下沉内核 | 需要内核暴露"按名建/毁表 + 表名派生"能力 | 与契约 §10 共同不变量 1（不改 `.gbf` 布局）与 3（不引第二写者）边界最近；ABI 必然扩张 |
 | **C** | `BigRefList_*` 整族出片，本片只做 `FROM REFS`/`TO REFS` | 范围最小、可先关账 | 大列表语料（npp 1 张 1,707 行、shell32 5 张 10,883 行）留在 Java，等价结论不覆盖 |
 
-**未裁定前**：`M2` 不得下沉动态表建/毁；`M1` 只读（不触发建表）；`M3` 的"行等价"结论必须显式标注
-覆盖到哪一形态（小列表 / 大列表 / 两者）。本单**不选**，交 owner。
+**裁定（DA221，owner 已批）：选 A。** 行下沉内核；建表/毁表/名字生成/哨兵改写留 Java；不扩 ABI。
+
+**执行口径（DA221 选 A）**：`M2` 只下沉**已存在**动态表的行写，不下沉建/毁表；`M1` 只读（不触发建表）；
+`M3` 的「行等价」结论必须显式标注覆盖到哪一形态（小列表 / 大列表 / 两者）。
 
 ### 2.5 与 `LS-6` 的排序依赖
 
