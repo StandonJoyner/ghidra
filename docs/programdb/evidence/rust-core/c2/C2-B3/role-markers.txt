@@ -1,0 +1,19 @@
+C2 B3 角色标记清单
+
+结论：本批新增行 **0 条** `c2-role` 标记。
+
+核对方式：
+  git diff e38b7799 -- Ghidra/ | grep -c "^+.*c2-role"  =>  0
+  -Mode Full 的 roleMarked：基线 48 -> 本批 48（未变）
+  staleRoleMarkers：0 -> 0
+
+为什么没有：
+1. 本批不再新增任何"壳侧兜底/走 Java"的路径。K02/K03/K07 的改动是**移除**壳的判定
+   （`touchesUninitialized` 删除、端序分支删除、状态词表本地化），不是保留一条 Java
+   兜底，因此没有需要标记的 proxy 行。
+2. 新增的 `NativeMemoryView.putMultibyte` / `writeProbe` 是 marshalling 角色的纯绑定
+   方法，按既有约定不加逐行标记（B2 的 `routeProbe` / `setSpanProjection` 同样未加）。
+3. `MemoryMapDBBase` 的新 helper（`beginNativeWrite` / `finishWrite` / `setElementBody`）
+   承接的是原 `setBytesBody` 的同一批行，原行本就无标记，搬迁后也不加。
+
+逐条清单：（空）

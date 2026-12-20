@@ -1,0 +1,371 @@
+THIN-SHELL STATIC SCAN (C2 / LS-1 closeout)
+Mode: Full
+Root: /workspace/ghidra-k7cw8izi
+Sources: 36 files (mem/**/*.java + NativeMemoryView.java + NativeMemBindings.java)
+  [value] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/AddressSourceInfo.java (138 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/BitMappedSubMemoryBlock.java (196 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/BufferSubMemoryBlock.java (133 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/ByteMappedSubMemoryBlock.java (221 lines)
+  [value] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/ByteMappingScheme.java (358 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytes.java (466 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesAdapter.java (175 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesAdapterNoTable.java (67 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesAdapterV0.java (252 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/FileBytesSubMemoryBlock.java (183 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockDB.java (226 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockDBBase.java (1503 lines)
+  [marshalling] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockDBWire.java (188 lines)
+  [marshalling] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockHandle.java (38 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockInputStream.java (124 lines)
+  [value] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockSourceInfoDB.java (134 lines)
+  [marshalling] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapAdapterHandle.java (16 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java (501 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapter.java (363 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV0.java (282 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV1.java (52 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV2.java (237 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3.java (25 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3Base.java (774 lines)
+  [marshalling] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3Wire.java (35 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBBase.java (3175 lines)
+  [marshalling] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBWire.java (439 lines)
+  [marshalling] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapHandle.java (21 lines)
+  [evidence] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemSliceOracle.java (501 lines)
+  [l0-guard] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/NativeImageSources.java (66 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/SubMemoryBlock.java (324 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/UninitializedSubMemoryBlock.java (97 lines)
+  [marshalling] Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java (3881 lines)
+  [marshalling] Ghidra/Framework/DB/src/main/java/db/NativeMemBindings.java (153 lines)
+  [proxy] Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/NativeEventDispatcher.java (513 lines)
+  [db-bridge(r8-only)] Ghidra/Framework/DB/src/main/java/db/Table.java (5078 lines)
+Register: docs/programdb/tools/thin-shell-exemptions.md (4 entries)
+Rules: R1 semantic-branch  R2 loop  R3 db.*  R4 schema-constant  R5 mutable-state  R6 cache-policy-class  R7 java-fallback  R8 public-oracle-hook
+Role markers: cursor-driver[R1R2R3R7] (explicit line markers; counted, never exempted)
+
+SCOPE-A symbols=9 unexempted_A=0
+
+SUMMARY total=908 exempted=1 roleMarked=48 unexempted=859 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=0
+BY_RULE R1=276 R2=74 R3=209 R4=97 R5=76 R7=176
+BY_FILE AddressSourceInfo.java=3 BitMappedSubMemoryBlock.java=9 BufferSubMemoryBlock.java=7 ByteMappedSubMemoryBlock.java=9 ByteMappingScheme.java=15 FileBytes.java=15 FileBytesAdapter.java=21 FileBytesAdapterNoTable.java=4 FileBytesAdapterV0.java=27 FileBytesSubMemoryBlock.java=10 MemoryBlockDB.java=4 MemoryBlockDBBase.java=126 MemoryBlockInputStream.java=4 MemoryBlockSourceInfoDB.java=6 MemoryMapDB.java=3 MemoryMapDBAdapter.java=31 MemoryMapDBAdapterV0.java=24 MemoryMapDBAdapterV1.java=2 MemoryMapDBAdapterV2.java=17 MemoryMapDBAdapterV3.java=2 MemoryMapDBAdapterV3Base.java=48 MemoryMapDBAdapterV3Wire.java=2 MemoryMapDBBase.java=246 MemoryMapDBWire.java=1 MemSliceOracle.java=12 NativeEventDispatcher.java=70 NativeImageSources.java=4 NativeMemBindings.java=1 NativeMemoryView.java=173 SubMemoryBlock.java=7 UninitializedSubMemoryBlock.java=5
+JSON: /tmp/b3/gate-after.json
+
+EXEMPTIONS USED (id x hits):
+  C2-08  x1  landing=DA187 D-4 白名单 3/4：地址索引代际记账（push/invalidate 写 nativeAddrIndexGeneration）与原生句柄映射（DBHandle→manager/view 句柄，视图懒加载）  terminal=终态保留：代际与句柄记账，属薄壳必要状态；不含读写/结构语义分支  release=内核直接持有代际与句柄（壳侧无本地代际/视图字段）后复扫无此符号命中
+STALE EXEMPTIONS (no matching hit; review register drift):
+  C2-06  lastBlock  :168
+  C2-07  ensureNativeReadImages,ensureMappedSourceImages  2061-2123
+  C2-09  ensureNativeImage,pushNativeImage,buildNativeImage,releaseNativeImage,markNativeImageDirty,nativeImageAttached,nativeImageHandle,nativeImageStale,nativeView,nativeViewResolved  :51-:57;962-970;986-1015;1076-1093;1212-1217;1243-1253
+
+ROLE-MARKED HITS (48) - counted, not exempted; every line is listed so the role can be audited:
+  [R3] MemoryMapDBBase.java:1851 owner=searchNativeBody role=cursor-driver :: NativeMemoryView view = getNativeView();
+  [R2] MemoryMapDBBase.java:1858 owner=searchNativeBody role=cursor-driver :: while (candidates.hasNext() && count < capacity) {
+  [R1] MemoryMapDBBase.java:1864 owner=searchNativeBody role=cursor-driver :: if (forward) {
+  [R1] MemoryMapDBBase.java:1865 owner=searchNativeBody role=cursor-driver :: if (lo.compareTo(start) < 0) {
+  [R1] MemoryMapDBBase.java:1868 owner=searchNativeBody role=cursor-driver :: if (end != null && hi.compareTo(end) > 0) {
+  [R1] MemoryMapDBBase.java:1873 owner=searchNativeBody role=cursor-driver :: if (hi.compareTo(start) > 0) {
+  [R1] MemoryMapDBBase.java:1876 owner=searchNativeBody role=cursor-driver :: if (end != null && lo.compareTo(end) < 0) {
+  [R1] MemoryMapDBBase.java:1880 owner=searchNativeBody role=cursor-driver :: if (lo.compareTo(hi) > 0) {
+  [R2] MemoryMapDBBase.java:1894 owner=searchNativeBody role=cursor-driver :: while (!monitor.isCancelled()) {
+  [R3] MemoryMapDBBase.java:1895 owner=searchNativeBody role=cursor-driver :: NativeMemoryView.SearchStep step = view.searchStep(manager, cursor,
+  [R3] MemoryMapDBBase.java:1900 owner=searchNativeBody role=cursor-driver :: if (step.status() == NativeMemoryView.GN_MEM_SEARCH_FOUND) {
+  [R7] MemoryMapDBBase.java:1900 owner=searchNativeBody role=cursor-driver :: if (step.status() == NativeMemoryView.GN_MEM_SEARCH_FOUND) {
+  [R3] MemoryMapDBBase.java:1904 owner=searchNativeBody role=cursor-driver :: if (step.status() == NativeMemoryView.GN_MEM_SEARCH_EXHAUSTED) {
+  [R7] MemoryMapDBBase.java:1904 owner=searchNativeBody role=cursor-driver :: if (step.status() == NativeMemoryView.GN_MEM_SEARCH_EXHAUSTED) {
+  [R2] MemoryMapDBBase.java:1934 owner=primeSearchImages role=cursor-driver :: for (MemoryBlockDB block : snapshot) {
+  [R1] MemoryMapDBBase.java:1935 owner=primeSearchImages role=cursor-driver :: if (!block.ensureNativeImage()) {
+  [R1] MemoryMapDBBase.java:1938 owner=primeSearchImages role=cursor-driver :: if (block.hasMappedSubBlocks()) {
+  [R1] MemoryMapDBBase.java:2216 owner=ensureMultibyteImages role=cursor-driver :: if (!ensureNativeReadImages(addr, (int) Math.min(window, Integer.MAX_VALUE))) {
+  [R3] MemoryMapDBBase.java:2245 owner=readShorts role=cursor-driver :: NativeMemoryView view = getNativeView();
+  [R3] MemoryMapDBBase.java:2246 owner=readShorts role=cursor-driver :: NativeMemoryView.MultibyteResult result = view.getShorts(manager,
+  [R3] MemoryMapDBBase.java:2270 owner=readInts role=cursor-driver :: NativeMemoryView view = getNativeView();
+  [R3] MemoryMapDBBase.java:2271 owner=readInts role=cursor-driver :: NativeMemoryView.MultibyteResult result = view.getInts(manager,
+  [R3] MemoryMapDBBase.java:2295 owner=readLongs role=cursor-driver :: NativeMemoryView view = getNativeView();
+  [R3] MemoryMapDBBase.java:2296 owner=readLongs role=cursor-driver :: NativeMemoryView.MultibyteResult result = view.getLongs(manager,
+  [R3] MemoryMapDBBase.java:2318 owner=requireMultibyte role=cursor-driver :: private int requireMultibyte(Address addr, NativeMemoryView.MultibyteResult result,
+  [R3] MemoryMapDBBase.java:2325 owner=requireMultibyte role=cursor-driver :: case NativeMemoryView.GN_CROSS_READ_OK:
+  [R1] MemoryMapDBBase.java:2326 owner=requireMultibyte role=cursor-driver :: if (result.count() == 0) {
+  [R3] MemoryMapDBBase.java:2330 owner=requireMultibyte role=cursor-driver :: case NativeMemoryView.GN_CROSS_READ_NO_BYTES:
+  [R3] MemoryMapDBBase.java:2333 owner=requireMultibyte role=cursor-driver :: case NativeMemoryView.GN_CROSS_READ_UNINITIALIZED:
+  [R3] MemoryMapDBBase.java:2335 owner=requireMultibyte role=cursor-driver :: case NativeMemoryView.GN_CROSS_READ_NOT_SERVED:
+  [R7] MemoryMapDBBase.java:2335 owner=requireMultibyte role=cursor-driver :: case NativeMemoryView.GN_CROSS_READ_NOT_SERVED:
+  [R3] MemoryMapDBBase.java:2356 owner=requireNativeReadManager role=cursor-driver :: long manager = dbHandle.getNativeBufferMgrHandle();
+  [R3] MemoryMapDBBase.java:2357 owner=requireNativeReadManager role=cursor-driver :: NativeMemoryView view = getNativeView();
+  [R1] MemoryMapDBBase.java:2358 owner=requireNativeReadManager role=cursor-driver :: if (manager == 0 || view == null || nativeAddrIndexGeneration < 0) {
+  [R1] MemoryMapDBBase.java:2362 owner=requireNativeReadManager role=cursor-driver :: if (view.addrIndexGeneration(manager) != nativeAddrIndexGeneration) {
+  [R7] NativeMemoryView.java:442 owner=field:GN_MEM_SEARCH_FOUND role=cursor-driver :: public static final int GN_MEM_SEARCH_FOUND = 0;
+  [R7] NativeMemoryView.java:444 owner=field:GN_MEM_SEARCH_EXHAUSTED role=cursor-driver :: public static final int GN_MEM_SEARCH_EXHAUSTED = 1;
+  [R7] NativeMemoryView.java:446 owner=field:GN_MEM_SEARCH_BUDGET role=cursor-driver :: public static final int GN_MEM_SEARCH_BUDGET = 2;
+  [R7] NativeMemoryView.java:2101 owner=searchOpen role=cursor-driver :: failLocally(GN_MEM_ILLEGAL_ARG);
+  [R7] NativeMemoryView.java:2135 owner=searchOpen role=cursor-driver :: failLocally(GN_MEM_INTERNAL);
+  [R7] NativeMemoryView.java:2143 owner=searchOpen role=cursor-driver :: failLocally(GN_MEM_INTERNAL);
+  [R7] NativeMemoryView.java:2157 owner=searchStep role=cursor-driver :: failLocally(GN_MEM_ILLEGAL_ARG);
+  [R7] NativeMemoryView.java:2169 owner=searchStep role=cursor-driver :: failLocally(GN_MEM_INTERNAL);
+  [R7] NativeMemoryView.java:2180 owner=searchStep role=cursor-driver :: failLocally(GN_MEM_INTERNAL);
+  [R7] NativeMemoryView.java:2204 owner=searchClose role=cursor-driver :: failLocally(GN_MEM_INTERNAL);
+  [R7] NativeMemoryView.java:2286 owner=multibyte role=cursor-driver :: failLocally(GN_MEM_ILLEGAL_ARG);
+  [R7] NativeMemoryView.java:2307 owner=multibyte role=cursor-driver :: failLocally(GN_MEM_INTERNAL);
+  [R7] NativeMemoryView.java:2319 owner=multibyte role=cursor-driver :: failLocally(GN_MEM_INTERNAL);
+
+UNCLASSIFIED FILES (0) - hard fail, the role table must learn the file:
+
+R8 PUBLIC ORACLE HOOKS (0) - hard fail, never exemptible:
+
+UNEXEMPTED HITS (859):
+  [R2] AddressSourceInfo.java:116 owner=getContainingInfo role=value :: R2 loop x1 :: for (MemoryBlockSourceInfo info : sourceInfos) {
+  [R1] AddressSourceInfo.java:117 owner=getContainingInfo role=value :: R1 cond=info.contains(address) :: if (info.contains(address)) {
+  [R1] AddressSourceInfo.java:119 owner=getContainingInfo role=value :: R1 cond=mappedRangeOptional.isPresent() :: if (mappedRangeOptional.isPresent()) {
+  [R3] BitMappedSubMemoryBlock.java:20 owner=<class> role=proxy :: R3 db.DBRecord :: import db.DBRecord;
+  [R5] BitMappedSubMemoryBlock.java:32 owner=field:ioPending role=proxy :: R5 mutable ioPending :: private boolean ioPending;
+  [R3] BitMappedSubMemoryBlock.java:34 owner=BitMappedSubMemoryBlock role=proxy :: R3 unqualified DBRecord :: BitMappedSubMemoryBlock(MemoryMapDBAdapter adapter, DBRecord record) {
+  [R1] BitMappedSubMemoryBlock.java:55 owner=getByte role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R1] BitMappedSubMemoryBlock.java:86 owner=getBytes role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R2] BitMappedSubMemoryBlock.java:91 owner=getBytes role=proxy :: R2 loop x1 :: for (int i = 0; i < len; i++) {
+  [R1] BitMappedSubMemoryBlock.java:108 owner=putByte role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R1] BitMappedSubMemoryBlock.java:131 owner=putBytes role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R2] BitMappedSubMemoryBlock.java:135 owner=putBytes role=proxy :: R2 loop x1 :: for (int i = 0; i < len; i++) {
+  [R3] BufferSubMemoryBlock.java:20 owner=<class> role=proxy :: R3 db.DBBuffer :: import db.DBBuffer;
+  [R3] BufferSubMemoryBlock.java:21 owner=<class> role=proxy :: R3 db.DBRecord :: import db.DBRecord;
+  [R3] BufferSubMemoryBlock.java:29 owner=field:buf role=proxy :: R3 unqualified DBBuffer :: final DBBuffer buf;
+  [R3] BufferSubMemoryBlock.java:31 owner=BufferSubMemoryBlock role=proxy :: R3 unqualified DBRecord :: BufferSubMemoryBlock(MemoryMapDBAdapter adapter, DBRecord record) throws IOException {
+  [R1] BufferSubMemoryBlock.java:93 owner=join role=proxy :: R1 cond=!(block instanceof BufferSubMemoryBlock) :: if (!(block instanceof BufferSubMemoryBlock)) {
+  [R3] BufferSubMemoryBlock.java:120 owner=split role=proxy :: R3 unqualified DBBuffer :: DBBuffer split = buf.split(offset);
+  [R3] BufferSubMemoryBlock.java:122 owner=split role=proxy :: R3 unqualified DBRecord :: DBRecord newSubRecord = adapter.createSubBlockRecord(0, 0, newLength,
+  [R3] ByteMappedSubMemoryBlock.java:20 owner=<class> role=proxy :: R3 db.DBRecord :: import db.DBRecord;
+  [R5] ByteMappedSubMemoryBlock.java:35 owner=field:ioPending role=proxy :: R5 mutable ioPending :: private boolean ioPending;
+  [R3] ByteMappedSubMemoryBlock.java:37 owner=ByteMappedSubMemoryBlock role=proxy :: R3 unqualified DBRecord :: ByteMappedSubMemoryBlock(MemoryMapDBAdapter adapter, DBRecord record) {
+  [R1] ByteMappedSubMemoryBlock.java:75 owner=getByte role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R1] ByteMappedSubMemoryBlock.java:99 owner=getBytes role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R1] ByteMappedSubMemoryBlock.java:118 owner=putByte role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R1] ByteMappedSubMemoryBlock.java:142 owner=putBytes role=proxy :: R1 cond=ioPending :: if (ioPending) {
+  [R1] ByteMappedSubMemoryBlock.java:191 owner=split role=proxy :: R1 cond=!byteMappingScheme.isOneToOneMapping() :: if (!byteMappingScheme.isOneToOneMapping()) {
+  [R3] ByteMappedSubMemoryBlock.java:209 owner=split role=proxy :: R3 unqualified DBRecord :: DBRecord newSubRecord = adapter.createSubBlockRecord(0, 0, newLength,
+  [R1] ByteMappingScheme.java:103 owner=toString role=value :: R1 cond=!isOneToOneMapping() :: if (!isOneToOneMapping()) {
+  [R1] ByteMappingScheme.java:114 owner=getEncodedMappingScheme role=value :: R1 cond=isOneToOneMapping() :: if (isOneToOneMapping()) {
+  [R1] ByteMappingScheme.java:134 owner=getMappedByteCount role=value :: R1 cond=isOneToOneMapping() :: if (isOneToOneMapping()) {
+  [R1] ByteMappingScheme.java:145 owner=getMappedSourceByteCount role=value :: R1 cond=isOneToOneMapping() :: if (isOneToOneMapping()) {
+  [R1] ByteMappingScheme.java:166 owner=getMappedSourceAddress role=value :: R1 cond=!isOneToOneMapping() :: if (!isOneToOneMapping()) {
+  [R1] ByteMappingScheme.java:192 owner=getMappedAddress role=value :: R1 cond=!isOneToOneMapping() :: if (!isOneToOneMapping()) {
+  [R1] ByteMappingScheme.java:199 owner=getMappedAddress role=value :: R1 cond=!skipBack :: else if (!skipBack) {
+  [R1] ByteMappingScheme.java:224 owner=getBytes role=value :: R1 cond=isOneToOneMapping() :: if (isOneToOneMapping()) {
+  [R2] ByteMappingScheme.java:244 owner=getBytes role=value :: R2 loop x1 :: while (bufIndex < bufCnt && cnt < len) {
+  [R1] ByteMappingScheme.java:245 owner=getBytes role=value :: R1 cond=!skip :: if (!skip) {
+  [R1] ByteMappingScheme.java:248 owner=getBytes role=value :: R1 cond=--i == 0 :: if (--i == 0) {
+  [R1] ByteMappingScheme.java:253 owner=getBytes role=value :: R1 cond=--i == 0 :: else if (--i == 0) {
+  [R1] ByteMappingScheme.java:277 owner=setBytes role=value :: R1 cond=isOneToOneMapping() :: if (isOneToOneMapping()) {
+  [R2] ByteMappingScheme.java:291 owner=setBytes role=value :: R2 loop x1 :: while (cnt < len) {
+  [R1] ByteMappingScheme.java:308 owner=validateMappingScheme role=value :: R1 cond=schemeDestByteCount <= 0 || schemeDestByteCount > 0x7F || schemeSrcByteCount <= 0 || :: if (schemeDestByteCount <= 0 || schemeDestByteCount > 0x7F || schemeSrcByteCount <= 0 ||
+  [R3] FileBytes.java:23 owner=<class> role=l0-guard :: R3 import db.* :: import db.*;
+  [R5] FileBytes.java:38 owner=field:originalBuffers role=l0-guard :: R5 mutable originalBuffers :: private DBBuffer[] originalBuffers;
+  [R5] FileBytes.java:39 owner=field:layeredBuffers role=l0-guard :: R5 mutable layeredBuffers :: private DBBuffer[] layeredBuffers;
+  [R5] FileBytes.java:40 owner=field:invalid role=l0-guard :: R5 mutable invalid :: private boolean invalid = false;
+  [R1] FileBytes.java:56 owner=refresh role=l0-guard :: R1 cond=offset != fileOffset || sz != size || !Strings.CS.equals(f, filename) :: if (offset != fileOffset || sz != size || !Strings.CS.equals(f, filename)) {
+  [R2] FileBytes.java:64 owner=refresh role=l0-guard :: R2 loop x1 :: for (int i = 0; i < bufferIds.length; i++) {
+  [R2] FileBytes.java:71 owner=refresh role=l0-guard :: R2 loop x1 :: for (int i = 0; i < bufferIds.length; i++) {
+  [R1] FileBytes.java:266 owner=checkValid role=l0-guard :: R1 cond=invalid :: if (invalid) {
+  [R1] FileBytes.java:289 owner=putByte role=l0-guard :: R1 cond=offset < 0 || offset >= size :: if (offset < 0 || offset >= size) {
+  [R1] FileBytes.java:340 owner=putBytes role=l0-guard :: R1 cond=off < 0 || length < 0 || length > b.length - off :: else if (off < 0 || length < 0 || length > b.length - off) {
+  [R2] FileBytes.java:361 owner=putBytes role=l0-guard :: R2 loop x1 :: while (n > 0) {
+  [R1] FileBytes.java:379 owner=getByte role=l0-guard :: R1 cond=offset < 0 || offset >= size :: if (offset < 0 || offset >= size) {
+  [R1] FileBytes.java:398 owner=getBytes role=l0-guard :: R1 cond=off < 0 || length < 0 || length > b.length - off :: if (off < 0 || length < 0 || length > b.length - off) {
+  [R2] FileBytes.java:419 owner=getBytes role=l0-guard :: R2 loop x1 :: while (n > 0) {
+  [R1] FileBytes.java:449 owner=equals role=l0-guard :: R1 cond=getClass() != obj.getClass() :: if (getClass() != obj.getClass()) {
+  [R3] FileBytesAdapter.java:22 owner=<class> role=l0-guard :: R3 db.DBBuffer :: import db.DBBuffer;
+  [R3] FileBytesAdapter.java:23 owner=<class> role=l0-guard :: R3 db.DBHandle :: import db.DBHandle;
+  [R4] FileBytesAdapter.java:36 owner=field:FILENAME_COL role=l0-guard :: R4 const FILENAME_COL :: public static final int FILENAME_COL = FileBytesAdapterV0.V0_FILENAME_COL;
+  [R4] FileBytesAdapter.java:37 owner=field:OFFSET_COL role=l0-guard :: R4 const OFFSET_COL :: public static final int OFFSET_COL = FileBytesAdapterV0.V0_OFFSET_COL;
+  [R4] FileBytesAdapter.java:38 owner=field:SIZE_COL role=l0-guard :: R4 const SIZE_COL :: public static final int SIZE_COL = FileBytesAdapterV0.V0_SIZE_COL;
+  [R4] FileBytesAdapter.java:39 owner=field:BUF_IDS_COL role=l0-guard :: R4 const BUF_IDS_COL :: public static final int BUF_IDS_COL = FileBytesAdapterV0.V0_BUF_IDS_COL;
+  [R4] FileBytesAdapter.java:40 owner=field:LAYERED_BUF_IDS_COL role=l0-guard :: R4 const LAYERED_BUF_IDS_COL :: public static final int LAYERED_BUF_IDS_COL = FileBytesAdapterV0.V0_LAYERED_BUF_IDS_COL;
+  [R3] FileBytesAdapter.java:42 owner=field:handle role=l0-guard :: R3 unqualified DBHandle :: protected DBHandle handle;
+  [R5] FileBytesAdapter.java:42 owner=field:handle role=l0-guard :: R5 mutable handle :: protected DBHandle handle;
+  [R5] FileBytesAdapter.java:43 owner=field:maxBufSize role=l0-guard :: R5 mutable maxBufSize :: private static int maxBufSize = MAX_BUF_SIZE;
+  [R5] FileBytesAdapter.java:45 owner=field:memMap role=l0-guard :: R5 mutable memMap :: protected MemoryMapDB memMap;
+  [R3] FileBytesAdapter.java:47 owner=FileBytesAdapter role=l0-guard :: R3 unqualified DBHandle :: FileBytesAdapter(DBHandle handle) {
+  [R3] FileBytesAdapter.java:51 owner=getAdapter role=l0-guard :: R3 unqualified DBHandle :: static FileBytesAdapter getAdapter(DBHandle handle, OpenMode openMode, TaskMonitor monitor)
+  [R1] FileBytesAdapter.java:61 owner=getAdapter role=l0-guard :: R1 cond=!e.isUpgradable() || openMode == OpenMode.UPDATE :: if (!e.isUpgradable() || openMode == OpenMode.UPDATE) {
+  [R3] FileBytesAdapter.java:73 owner=findReadOnlyAdapter role=l0-guard :: R3 unqualified DBHandle :: private static FileBytesAdapter findReadOnlyAdapter(DBHandle handle) {
+  [R3] FileBytesAdapter.java:77 owner=upgrade role=l0-guard :: R3 unqualified DBHandle :: private static FileBytesAdapter upgrade(DBHandle handle, FileBytesAdapter oldAdapter,
+  [R3] FileBytesAdapter.java:104 owner=getBuffer role=l0-guard :: R3 unqualified DBBuffer :: DBBuffer getBuffer(int bufferID) throws IOException {
+  [R3] FileBytesAdapter.java:119 owner=getBuffer role=l0-guard :: R3 unqualified DBBuffer :: DBBuffer getBuffer(int bufferID, DBBuffer shadowBuffer) throws IOException {
+  [R5] FileBytesAdapter.java:146 owner=field:IOException role=l0-guard :: R5 mutable IOException :: abstract void refresh() throws IOException;
+  [R5] FileBytesAdapter.java:148 owner=field:IOException role=l0-guard :: R5 mutable IOException :: abstract boolean deleteFileBytes(FileBytes fileBytes) throws IOException;
+  [R5] FileBytesAdapter.java:172 owner=field:IOException role=l0-guard :: R5 mutable IOException :: abstract void refreshFileBytesAfterNativeWrite(FileBytes fileBytes) throws IOException;
+  [R3] FileBytesAdapterNoTable.java:22 owner=<class> role=l0-guard :: R3 db.DBBuffer :: import db.DBBuffer;
+  [R3] FileBytesAdapterNoTable.java:23 owner=<class> role=l0-guard :: R3 db.DBHandle :: import db.DBHandle;
+  [R3] FileBytesAdapterNoTable.java:31 owner=FileBytesAdapterNoTable role=l0-guard :: R3 unqualified DBHandle :: public FileBytesAdapterNoTable(DBHandle handle) {
+  [R3] FileBytesAdapterNoTable.java:42 owner=getBuffer role=l0-guard :: R3 unqualified DBBuffer :: DBBuffer getBuffer(int i) {
+  [R3] FileBytesAdapterV0.java:22 owner=<class> role=l0-guard :: R3 import db.* :: import db.*;
+  [R4] FileBytesAdapterV0.java:32 owner=field:TABLE_NAME role=l0-guard :: R4 const TABLE_NAME :: static final String TABLE_NAME =             ;
+  [R4] FileBytesAdapterV0.java:35 owner=field:V0_FILENAME_COL role=l0-guard :: R4 const V0_FILENAME_COL :: public static final int V0_FILENAME_COL = 0;
+  [R4] FileBytesAdapterV0.java:36 owner=field:V0_OFFSET_COL role=l0-guard :: R4 const V0_OFFSET_COL :: public static final int V0_OFFSET_COL = 1;
+  [R4] FileBytesAdapterV0.java:37 owner=field:V0_SIZE_COL role=l0-guard :: R4 const V0_SIZE_COL :: public static final int V0_SIZE_COL = 2;
+  [R4] FileBytesAdapterV0.java:38 owner=field:V0_BUF_IDS_COL role=l0-guard :: R4 const V0_BUF_IDS_COL :: public static final int V0_BUF_IDS_COL = 3;
+  [R4] FileBytesAdapterV0.java:39 owner=field:V0_LAYERED_BUF_IDS_COL role=l0-guard :: R4 const V0_LAYERED_BUF_IDS_COL :: public static final int V0_LAYERED_BUF_IDS_COL = 4;
+  [R5] FileBytesAdapterV0.java:47 owner=field:table role=l0-guard :: R5 mutable table :: private Table table;
+  [R1] FileBytesAdapterV0.java:51 owner=getNativeTableRoot role=l0-guard :: R1 cond=return table == null :: return table == null ? -1 : table.getRootBufferIdForNative();
+  [R5] FileBytesAdapterV0.java:53 owner=field:fileBytesList role=l0-guard :: R5 mutable fileBytesList :: private List<FileBytes> fileBytesList = new ArrayList<>();
+  [R1] FileBytesAdapterV0.java:58 owner=FileBytesAdapterV0 role=l0-guard :: R1 cond=create :: if (create) {
+  [R1] FileBytesAdapterV0.java:66 owner=FileBytesAdapterV0 role=l0-guard :: R1 cond=table.getSchema().getVersion() != VERSION :: if (table.getSchema().getVersion() != VERSION) {
+  [R2] FileBytesAdapterV0.java:73 owner=FileBytesAdapterV0 role=l0-guard :: R2 loop x1 :: while (iterator.hasNext()) {
+  [R1] FileBytesAdapterV0.java:89 owner=createFileBytes role=l0-guard :: R1 cond=NativeA13Write.isRequested() :: if (NativeA13Write.isRequested()) {
+  [R2] FileBytesAdapterV0.java:126 owner=refresh role=l0-guard :: R2 loop x1 :: for (FileBytes fileBytes : fileBytesList) {
+  [R2] FileBytesAdapterV0.java:131 owner=refresh role=l0-guard :: R2 loop x1 :: while (iterator.hasNext()) {
+  [R1] FileBytesAdapterV0.java:135 owner=refresh role=l0-guard :: R1 cond=!fileBytes.refresh(record) :: if (!fileBytes.refresh(record)) {
+  [R2] FileBytesAdapterV0.java:148 owner=refresh role=l0-guard :: R2 loop x1 :: for (FileBytes fileBytes : map.values()) {
+  [R1] FileBytesAdapterV0.java:157 owner=refreshFileBytesAfterNativeWrite role=l0-guard :: R1 cond=record == null || !fileBytes.refresh(record) :: if (record == null || !fileBytes.refresh(record)) {
+  [R1] FileBytesAdapterV0.java:164 owner=deleteFileBytes role=l0-guard :: R1 cond=fileBytesList.remove(fileBytes) :: if (fileBytesList.remove(fileBytes)) {
+  [R2] FileBytesAdapterV0.java:175 owner=getIds role=l0-guard :: R2 loop x1 :: for (int i = 0; i < ids.length; i++) {
+  [R2] FileBytesAdapterV0.java:183 owner=createLayeredBuffers role=l0-guard :: R2 loop x1 :: for (int i = 0; i < buffers.length; i++) {
+  [R1] FileBytesAdapterV0.java:197 owner=createBuffers role=l0-guard :: R1 cond=is instanceof MonitoredInputStream :: if (is instanceof MonitoredInputStream) {
+  [R2] FileBytesAdapterV0.java:223 owner=createBuffers role=l0-guard :: R2 loop x1 :: for (int i = 0; i < bufCount - 1; i++) {
+  [R2] FileBytesAdapterV0.java:229 owner=createBuffers role=l0-guard :: R2 loop x1 :: for (DBBuffer buffer : buffers) {
+  [R1] FileBytesAdapterV0.java:234 owner=createBuffers role=l0-guard :: R1 cond=mis.cleanupOnCancel() :: if (mis.cleanupOnCancel()) {
+  [R2] FileBytesAdapterV0.java:240 owner=createBuffers role=l0-guard :: R2 loop x1 :: for (DBBuffer buffer : buffers) {
+  [R3] FileBytesSubMemoryBlock.java:22 owner=<class> role=proxy :: R3 db.DBRecord :: import db.DBRecord;
+  [R3] FileBytesSubMemoryBlock.java:23 owner=<class> role=proxy :: R3 db.NativeMemoryView :: import db.NativeMemoryView;
+  [R3] FileBytesSubMemoryBlock.java:33 owner=FileBytesSubMemoryBlock role=proxy :: R3 unqualified DBRecord :: FileBytesSubMemoryBlock(MemoryMapDBAdapter adapter, DBRecord record) throws IOException {
+  [R1] FileBytesSubMemoryBlock.java:70 owner=getNativeSegments role=proxy :: R1 cond=layerCount <= 0 || layerSize <= 0 || fileBytesOffset < 0 :: if (layerCount <= 0 || layerSize <= 0 || fileBytesOffset < 0) {
+  [R1] FileBytesSubMemoryBlock.java:73 owner=getNativeSegments role=proxy :: R1 cond=fileBytesOffset + subBlockLength > fileBytes.getSize() :: if (fileBytesOffset + subBlockLength > fileBytes.getSize()) {
+  [R2] FileBytesSubMemoryBlock.java:81 owner=getNativeSegments role=proxy :: R2 loop x1 :: while (remaining > 0) {
+  [R1] FileBytesSubMemoryBlock.java:83 owner=getNativeSegments role=proxy :: R1 cond=layer < 0 || layer >= layerCount :: if (layer < 0 || layer >= layerCount) {
+  [R3] FileBytesSubMemoryBlock.java:90 owner=getNativeSegments role=proxy :: R3 unqualified NativeMemoryView :: : NativeMemoryView.SUB_KIND_FILE_BYTES_LIVE;
+  [R1] FileBytesSubMemoryBlock.java:130 owner=join role=proxy :: R1 cond=!(block instanceof FileBytesSubMemoryBlock) :: if (!(block instanceof FileBytesSubMemoryBlock)) {
+  [R3] FileBytesSubMemoryBlock.java:165 owner=split role=proxy :: R3 unqualified DBRecord :: DBRecord newSubRecord = adapter.createSubBlockRecord(0, 0, newLength,
+  [R5] MemoryBlockDB.java:8 owner=field:memMap role=l0-guard :: R5 mutable memMap :: protected ghidra.program.database.mem.MemoryMapDB memMap;
+  [R3] MemoryBlockDB.java:10 owner=field:record role=l0-guard :: R3 db.DBRecord :: protected db.DBRecord record;
+  [R5] MemoryBlockDB.java:10 owner=field:record role=l0-guard :: R5 mutable record :: protected db.DBRecord record;
+  [R3] MemoryBlockDB.java:12 owner=MemoryBlockDB role=l0-guard :: R3 db.DBRecord :: MemoryBlockDB(ghidra.program.database.mem.MemoryMapDBAdapter adapter, db.DBRecord record, java.util.List subBlocks) {
+  [R3] MemoryBlockDBBase.java:24 owner=<class> role=l0-guard :: R3 db.DBBuffer :: import db.DBBuffer;
+  [R3] MemoryBlockDBBase.java:25 owner=<class> role=l0-guard :: R3 db.DBRecord :: import db.DBRecord;
+  [R3] MemoryBlockDBBase.java:26 owner=<class> role=l0-guard :: R3 db.NativeMemoryView :: import db.NativeMemoryView;
+  [R5] MemoryBlockDBBase.java:39 owner=field:adapter role=l0-guard :: R5 mutable adapter :: private MemoryMapDBAdapter adapter;
+  [R3] MemoryBlockDBBase.java:41 owner=field:authorityRecord role=l0-guard :: R3 unqualified DBRecord :: private DBRecord authorityRecord;
+  [R5] MemoryBlockDBBase.java:41 owner=field:authorityRecord role=l0-guard :: R5 mutable authorityRecord :: private DBRecord authorityRecord;
+  [R5] MemoryBlockDBBase.java:43 owner=field:startAddress role=l0-guard :: R5 mutable startAddress :: private Address startAddress;
+  [R5] MemoryBlockDBBase.java:45 owner=field:length role=l0-guard :: R5 mutable length :: private long length;
+  [R5] MemoryBlockDBBase.java:47 owner=field:subBlocks role=l0-guard :: R5 mutable subBlocks :: private List<SubMemoryBlock> subBlocks;
+  [R5] MemoryBlockDBBase.java:49 owner=field:authorityMemMap role=l0-guard :: R5 mutable authorityMemMap :: private MemoryMapDB authorityMemMap;
+  [R5] MemoryBlockDBBase.java:51 owner=field:invalid role=l0-guard :: R5 mutable invalid :: private volatile boolean invalid;
+  [R5] MemoryBlockDBBase.java:53 owner=field:id role=l0-guard :: R5 mutable id :: private long id;
+  [R5] MemoryBlockDBBase.java:55 owner=field:lastSubBlock role=l0-guard :: R5 mutable lastSubBlock :: private SubMemoryBlock lastSubBlock;
+  [R5] MemoryBlockDBBase.java:61 owner=field:nativeImageStale role=l0-guard :: R5 mutable nativeImageStale :: private volatile boolean nativeImageStale = true;
+  [R5] MemoryBlockDBBase.java:63 owner=field:nativeImageAttached role=l0-guard :: R5 mutable nativeImageAttached :: private volatile boolean nativeImageAttached;
+  [R5] MemoryBlockDBBase.java:65 owner=field:nativeImageHandle role=l0-guard :: R5 mutable nativeImageHandle :: private volatile long nativeImageHandle;
+  [R3] MemoryBlockDBBase.java:67 owner=field:nativeView role=l0-guard :: R3 unqualified NativeMemoryView :: private static volatile NativeMemoryView nativeView;
+  [R5] MemoryBlockDBBase.java:67 owner=field:nativeView role=l0-guard :: R5 mutable nativeView :: private static volatile NativeMemoryView nativeView;
+  [R5] MemoryBlockDBBase.java:69 owner=field:nativeViewResolved role=l0-guard :: R5 mutable nativeViewResolved :: private static volatile boolean nativeViewResolved;
+  [R5] MemoryBlockDBBase.java:127 owner=field:mappedBlocks role=l0-guard :: R5 mutable mappedBlocks :: private List<MemoryBlockDB> mappedBlocks;
+  [R3] MemoryBlockDBBase.java:132 owner=MemoryBlockDBBase role=l0-guard :: R3 unqualified DBRecord :: MemoryBlockDBBase(MemoryMapDBAdapter adapter, DBRecord record, List<SubMemoryBlock> subBlocks) {
+  [R3] MemoryBlockDBBase.java:219 owner=refresh role=l0-guard :: R3 unqualified DBRecord :: void refresh(DBRecord lRecord, List<SubMemoryBlock> list) {
+  [R1] MemoryBlockDBBase.java:220 owner=refresh role=l0-guard :: R1 cond=id != lRecord.getKey() :: if (id != lRecord.getKey()) {
+  [R1] MemoryBlockDBBase.java:228 owner=refresh role=l0-guard :: R1 cond=startAddress instanceof SegmentedAddress :: if (startAddress instanceof SegmentedAddress) {
+  [R1] MemoryBlockDBBase.java:292 owner=containsBody role=l0-guard :: R1 cond=addr.hasSameAddressSpace(startAddress) :: if (addr.hasSameAddressSpace(startAddress)) {
+  [R1] MemoryBlockDBBase.java:343 owner=setNameBody role=l0-guard :: R1 cond=oldName.equals(name) :: if (oldName.equals(name)) {
+  [R1] MemoryBlockDBBase.java:387 owner=setReadBody role=l0-guard :: R1 cond=setFlagBit(MemoryBlock.READ, r) :: if (setFlagBit(MemoryBlock.READ, r)) {
+  [R1] MemoryBlockDBBase.java:402 owner=setWriteBody role=l0-guard :: R1 cond=setFlagBit(MemoryBlock.WRITE, w) :: if (setFlagBit(MemoryBlock.WRITE, w)) {
+  [R1] MemoryBlockDBBase.java:417 owner=setExecuteBody role=l0-guard :: R1 cond=setFlagBit(MemoryBlock.EXECUTE, x) :: if (setFlagBit(MemoryBlock.EXECUTE, x)) {
+  [R1] MemoryBlockDBBase.java:431 owner=setPermissionsBody role=l0-guard :: R1 cond=changed :: if (changed) {
+  [R1] MemoryBlockDBBase.java:447 owner=setVolatileBody role=l0-guard :: R1 cond=setFlagBit(MemoryBlock.VOLATILE, v) :: if (setFlagBit(MemoryBlock.VOLATILE, v)) {
+  [R1] MemoryBlockDBBase.java:462 owner=setArtificialBody role=l0-guard :: R1 cond=setFlagBit(MemoryBlock.ARTIFICIAL, a) :: if (setFlagBit(MemoryBlock.ARTIFICIAL, a)) {
+  [R1] MemoryBlockDBBase.java:515 owner=putByteBody role=l0-guard :: R1 cond=putByte(offset, b) :: if (putByte(offset, b)) {
+  [R1] MemoryBlockDBBase.java:542 owner=putBytesBody role=l0-guard :: R1 cond=nativeServed[0] :: if (nativeServed[0]) {
+  [R2] MemoryBlockDBBase.java:575 owner=hasMappedSubBlocks role=l0-guard :: R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+  [R1] MemoryBlockDBBase.java:576 owner=hasMappedSubBlocks role=l0-guard :: R1 cond=subBlock.isMapped() :: if (subBlock.isMapped()) {
+  [R1] MemoryBlockDBBase.java:604 owner=rejectMappedSideState role=l0-guard :: R1 cond=!isMappedBody() || MemoryMapDB.isMappedOracleForTests() :: if (!isMappedBody() || MemoryMapDB.isMappedOracleForTests()) {
+  [R1] MemoryBlockDBBase.java:607 owner=rejectMappedSideState role=l0-guard :: R1 cond=authorityMemMap.getNativeBufferMgrHandle() == 0 || getNativeView() == null :: if (authorityMemMap.getNativeBufferMgrHandle() == 0 || getNativeView() == null) {
+  [R3] MemoryBlockDBBase.java:608 owner=rejectMappedSideState role=l0-guard :: R3 unqualified NativeMemoryView :: throw mappedFailure(op, NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+  [R7] MemoryBlockDBBase.java:608 owner=rejectMappedSideState role=l0-guard :: R7 gn_mem_ :: throw mappedFailure(op, NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+  [R3] MemoryBlockDBBase.java:616 owner=mappedFailure role=l0-guard :: R3 unqualified NativeMemoryView :: + NativeMemoryView.describe(code) +    );
+  [R1] MemoryBlockDBBase.java:626 owner=checkValid role=l0-guard :: R1 cond=invalid :: if (invalid) {
+  [R1] MemoryBlockDBBase.java:634 owner=setFlagBit role=l0-guard :: R1 cond=enable :: if (enable) {
+  [R1] MemoryBlockDBBase.java:684 owner=getBytesBody role=l0-guard :: R1 cond=off < 0 || off + len > b.length :: if (off < 0 || off + len > b.length) {
+  [R1] MemoryBlockDBBase.java:687 owner=getBytesBody role=l0-guard :: R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+  [R2] MemoryBlockDBBase.java:744 owner=walkInto role=l0-guard :: R2 loop x1 :: while (totalCopied < len) {
+  [R1] MemoryBlockDBBase.java:780 owner=probeRoute role=l0-guard :: R1 cond=!isInitializedBody() && !isMappedBody() :: if (!isInitializedBody() && !isMappedBody()) {
+  [R1] MemoryBlockDBBase.java:785 owner=probeRoute role=l0-guard :: R1 cond=isMappedBody() && MemoryMapDB.isMappedOracleForTests() :: if (isMappedBody() && MemoryMapDB.isMappedOracleForTests()) {
+  [R3] MemoryBlockDBBase.java:789 owner=probeRoute role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView view = getNativeView();
+  [R1] MemoryBlockDBBase.java:791 owner=probeRoute role=l0-guard :: R1 cond=view == null || mgr == 0 :: if (view == null || mgr == 0) {
+  [R1] MemoryBlockDBBase.java:796 owner=probeRoute role=l0-guard :: R1 cond=!pushed :: if (!pushed) {
+  [R1] MemoryBlockDBBase.java:803 owner=probeRoute role=l0-guard :: R1 cond=hasMappedSubBlocks() :: if (hasMappedSubBlocks()) {
+  [R1] MemoryBlockDBBase.java:806 owner=probeRoute role=l0-guard :: R1 cond=!mappedReady :: if (!mappedReady) {
+  [R1] MemoryBlockDBBase.java:810 owner=probeRoute role=l0-guard :: R1 cond=routeFails(route) :: if (routeFails(route)) {
+  [R1] MemoryBlockDBBase.java:827 owner=imageFailure role=l0-guard :: R1 cond=isMappedBody() :: if (isMappedBody()) {
+  [R3] MemoryBlockDBBase.java:832 owner=imageFailure role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.describe(code) +    );
+  [R3] MemoryBlockDBBase.java:863 owner=routeFailure role=l0-guard :: R3 unqualified NativeMemoryView :: return mappedFailure(      , NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+  [R7] MemoryBlockDBBase.java:863 owner=routeFailure role=l0-guard :: R7 gn_mem_ :: return mappedFailure(      , NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+  [R2] MemoryBlockDBBase.java:877 owner=indexOfSubBlockAt role=l0-guard :: R2 loop x1 :: while (min <= max) {
+  [R1] MemoryBlockDBBase.java:880 owner=indexOfSubBlockAt role=l0-guard :: R1 cond=subBlock.contains(offset) :: if (subBlock.contains(offset)) {
+  [R1] MemoryBlockDBBase.java:883 owner=indexOfSubBlockAt role=l0-guard :: R1 cond=offset < subBlock.getStartingOffset() :: if (offset < subBlock.getStartingOffset()) {
+  [R1] MemoryBlockDBBase.java:922 owner=readNative role=l0-guard :: R1 cond=hasMappedSubBlocks() :: if (hasMappedSubBlocks()) {
+  [R1] MemoryBlockDBBase.java:939 owner=readFault role=l0-guard :: R1 cond=isMappedBody() :: if (isMappedBody()) {
+  [R3] MemoryBlockDBBase.java:944 owner=readFault role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.describe(code) +    );
+  [R3] MemoryBlockDBBase.java:967 owner=nativeOutcome role=l0-guard :: R3 unqualified NativeMemoryView :: if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
+  [R7] MemoryBlockDBBase.java:967 owner=nativeOutcome role=l0-guard :: R7 GN_MEM_NOT_IN_BLOCK,gn_mem_ :: if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
+  [R3] MemoryBlockDBBase.java:996 owner=storeSingleBlockNative role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView view = getNativeView();
+  [R1] MemoryBlockDBBase.java:997 owner=storeSingleBlockNative role=l0-guard :: R1 cond=view == null || mgr == 0 :: if (view == null || mgr == 0) {
+  [R1] MemoryBlockDBBase.java:999 owner=storeSingleBlockNative role=l0-guard :: R1 cond=isMappedBody() :: if (isMappedBody()) {
+  [R1] MemoryBlockDBBase.java:1005 owner=storeSingleBlockNative role=l0-guard :: R1 cond=!pushNativeImage(view, mgr, blockId) :: if (!pushNativeImage(view, mgr, blockId)) {
+  [R1] MemoryBlockDBBase.java:1007 owner=storeSingleBlockNative role=l0-guard :: R1 cond=isMappedBody() :: if (isMappedBody()) {
+  [R3] MemoryBlockDBBase.java:1012 owner=storeSingleBlockNative role=l0-guard :: R3 unqualified NativeMemoryView :: + NativeMemoryView.describe(code) +    );
+  [R1] MemoryBlockDBBase.java:1014 owner=storeSingleBlockNative role=l0-guard :: R1 cond=hasMappedSubBlocks() && !authorityMemMap.ensureMappedSourceImages((MemoryBlockDB) this) :: if (hasMappedSubBlocks() && !authorityMemMap.ensureMappedSourceImages((MemoryBlockDB) this)) {
+  [R3] MemoryBlockDBBase.java:1040 owner=storeSingleBlockNative role=l0-guard :: R3 unqualified NativeMemoryView :: +                  + count +      + NativeMemoryView.describe(count) +    );
+  [R1] MemoryBlockDBBase.java:1042 owner=storeSingleBlockNative role=l0-guard :: R1 cond=isMappedBody() :: if (isMappedBody()) {
+  [R3] MemoryBlockDBBase.java:1049 owner=storeSingleBlockNative role=l0-guard :: R3 unqualified NativeMemoryView :: + count +      + NativeMemoryView.describe(count) +    );
+  [R1] MemoryBlockDBBase.java:1063 owner=releaseNativeImage role=l0-guard :: R1 cond=!nativeImageAttached || nativeImageHandle == 0 :: if (!nativeImageAttached || nativeImageHandle == 0) {
+  [R3] MemoryBlockDBBase.java:1066 owner=releaseNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView view = getNativeView();
+  [R3] MemoryBlockDBBase.java:1087 owner=pushNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: private boolean pushNativeImage(NativeMemoryView view, long mgr, int blockId) {
+  [R1] MemoryBlockDBBase.java:1090 owner=pushNativeImage role=l0-guard :: R1 cond=sameManager && !nativeImageStale :: if (sameManager && !nativeImageStale) {
+  [R3] MemoryBlockDBBase.java:1093 owner=pushNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.SubSpec[] subs = buildNativeImage();
+  [R1] MemoryBlockDBBase.java:1102 owner=pushNativeImage role=l0-guard :: R1 cond=pushed :: if (pushed) {
+  [R3] MemoryBlockDBBase.java:1142 owner=pushNativeProjectionKeys role=l0-guard :: R3 unqualified NativeMemoryView :: private void pushNativeProjectionKeys(NativeMemoryView view, long mgr, int blockId) {
+  [R3] MemoryBlockDBBase.java:1178 owner=buildNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: private NativeMemoryView.SubSpec[] buildNativeImage() {
+  [R3] MemoryBlockDBBase.java:1179 owner=buildNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: List<NativeMemoryView.SubSpec> subs = new ArrayList<>();
+  [R2] MemoryBlockDBBase.java:1180 owner=buildNativeImage role=l0-guard :: R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+  [R3] MemoryBlockDBBase.java:1186 owner=buildNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: new SubMemoryBlock.SubNativeSegment(NativeMemoryView.SUB_KIND_UNROUTED,
+  [R2] MemoryBlockDBBase.java:1189 owner=buildNativeImage role=l0-guard :: R2 loop x1 :: for (SubMemoryBlock.SubNativeSegment segment : segments) {
+  [R3] MemoryBlockDBBase.java:1190 owner=buildNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: subs.add(new NativeMemoryView.SubSpec(segment.kind(), segment.chainId(),
+  [R3] MemoryBlockDBBase.java:1194 owner=buildNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: return subs.toArray(new NativeMemoryView.SubSpec[0]);
+  [R3] MemoryBlockDBBase.java:1229 owner=getNativeView role=l0-guard :: R3 unqualified NativeMemoryView :: private static NativeMemoryView getNativeView() {
+  [R1] MemoryBlockDBBase.java:1230 owner=getNativeView role=l0-guard :: R1 cond=!nativeViewResolved :: if (!nativeViewResolved) {
+  [R3] MemoryBlockDBBase.java:1231 owner=getNativeView role=l0-guard :: R3 unqualified NativeMemoryView :: nativeView = NativeMemoryView.tryLoad();
+  [R3] MemoryBlockDBBase.java:1246 owner=ensureNativeImage role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView view = getNativeView();
+  [R1] MemoryBlockDBBase.java:1248 owner=ensureNativeImage role=l0-guard :: R1 cond=view == null || mgr == 0 :: if (view == null || mgr == 0) {
+  [R7] MemoryBlockDBBase.java:1249 owner=ensureNativeImage role=l0-guard :: R7 native-return-fallback :: return false;
+  [R1] MemoryBlockDBBase.java:1256 owner=getBlockOffsetBody role=l0-guard :: R1 cond=!addr.hasSameAddressSpace(startAddress) :: if (!addr.hasSameAddressSpace(startAddress)) {
+  [R1] MemoryBlockDBBase.java:1260 owner=getBlockOffsetBody role=l0-guard :: R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+  [R1] MemoryBlockDBBase.java:1281 owner=putBytes role=l0-guard :: R1 cond=off < 0 || off + len > b.length :: if (off < 0 || off + len > b.length) {
+  [R1] MemoryBlockDBBase.java:1284 owner=putBytes role=l0-guard :: R1 cond=offset < 0 || offset >= length :: if (offset < 0 || offset >= length) {
+  [R1] MemoryBlockDBBase.java:1302 owner=getSubBlock role=l0-guard :: R1 cond=last != null && last.contains(offset) :: if (last != null && last.contains(offset)) {
+  [R1] MemoryBlockDBBase.java:1318 owner=findBlock role=l0-guard :: R1 cond=block.contains(offset) :: if (block.contains(offset)) {
+  [R3] MemoryBlockDBBase.java:1342 owner=getStructureRecord role=l0-guard :: R3 unqualified DBRecord :: DBRecord getStructureRecord() {
+  [R3] MemoryBlockDBBase.java:1395 owner=delete role=l0-guard :: R3 unqualified NativeMemoryView :: authorityMemMap.runStructure(new NativeMemoryView.StructOp(
+  [R3] MemoryBlockDBBase.java:1396 owner=delete role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0));
+  [R7] MemoryBlockDBBase.java:1396 owner=delete role=l0-guard :: R7 gn_mem_ :: NativeMemoryView.GN_MEM_STRUCT_REMOVE, (int) id, -1, 0, (byte) 0, 0));
+  [R1] MemoryBlockDBBase.java:1413 owner=setStartAddress role=l0-guard :: R1 cond=newStartAddr instanceof SegmentedAddress :: if (newStartAddr instanceof SegmentedAddress) {
+  [R3] MemoryBlockDBBase.java:1428 owner=split role=l0-guard :: R3 unqualified NativeMemoryView :: authorityMemMap.runStructure(new NativeMemoryView.StructOp(
+  [R3] MemoryBlockDBBase.java:1429 owner=split role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
+  [R7] MemoryBlockDBBase.java:1429 owner=split role=l0-guard :: R7 gn_mem_ :: NativeMemoryView.GN_MEM_STRUCT_SPLIT, (int) id, -1,
+  [R3] MemoryBlockDBBase.java:1435 owner=initializeBlock role=l0-guard :: R3 unqualified NativeMemoryView :: authorityMemMap.runStructure(new NativeMemoryView.StructOp(
+  [R3] MemoryBlockDBBase.java:1436 owner=initializeBlock role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0));
+  [R7] MemoryBlockDBBase.java:1436 owner=initializeBlock role=l0-guard :: R7 gn_mem_ :: NativeMemoryView.GN_MEM_STRUCT_TO_INITIALIZED, (int) id, -1, 0, initialValue, 0));
+  [R3] MemoryBlockDBBase.java:1441 owner=join role=l0-guard :: R3 unqualified NativeMemoryView :: authorityMemMap.runStructure(new NativeMemoryView.StructOp(
+  [R3] MemoryBlockDBBase.java:1442 owner=join role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.getID(), 0, (byte) 0, 0));
+  [R7] MemoryBlockDBBase.java:1442 owner=join role=l0-guard :: R7 gn_mem_ :: NativeMemoryView.GN_MEM_STRUCT_JOIN, (int) id, (int) memBlock2.getID(), 0, (byte) 0, 0));
+  [R3] MemoryBlockDBBase.java:1447 owner=uninitializeBlock role=l0-guard :: R3 unqualified NativeMemoryView :: authorityMemMap.runStructure(new NativeMemoryView.StructOp(
+  [R3] MemoryBlockDBBase.java:1448 owner=uninitializeBlock role=l0-guard :: R3 unqualified NativeMemoryView :: NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0));
+  [R7] MemoryBlockDBBase.java:1448 owner=uninitializeBlock role=l0-guard :: R7 gn_mem_ :: NativeMemoryView.GN_MEM_STRUCT_TO_UNINITIALIZED, (int) id, -1, 0, (byte) 0, 0));
+  [R3] MemoryBlockDBBase.java:1453 owner=getBuffer role=l0-guard :: R3 unqualified DBBuffer :: DBBuffer getBuffer() {
+  [R1] MemoryBlockDBBase.java:1454 owner=getBuffer role=l0-guard :: R1 cond=subBlocks.size() > 1 :: if (subBlocks.size() > 1) {
+  [R1] MemoryBlockDBBase.java:1459 owner=getBuffer role=l0-guard :: R1 cond=subMemoryBlock instanceof BufferSubMemoryBlock :: if (subMemoryBlock instanceof BufferSubMemoryBlock) {
+  [R2] MemoryBlockDBBase.java:1469 owner=getSourceInfosBody role=l0-guard :: R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+  [R2] MemoryBlockDBBase.java:1477 owner=uses role=l0-guard :: R2 loop x1 :: for (SubMemoryBlock subBlock : subBlocks) {
+  [R1] MemoryBlockDBBase.java:1478 owner=uses role=l0-guard :: R1 cond=subBlock.uses(fileBytes) :: if (subBlock.uses(fileBytes)) {
+  [R1] MemoryBlockDBBase.java:1495 owner=toStringBody role=l0-guard :: R1 cond=space instanceof OverlayAddressSpace os :: if (space instanceof OverlayAddressSpace os) {
+  ... 609 more hits omitted; see -ReportPath for the summary counts.
+
+REGISTER C2-06 | file=MemoryMapDB.java | symbols=lastBlock | rules=R5 | lines=:168 | landing=DA187 D-4 白名单 1：getBlockDB 的 lastBlock 身份缓存（命中即返回同一 Java 对象） | terminal=终态保留：薄壳身份缓存，不承载读写/结构语义 | release=getBlockDB 移除身份缓存、改由内核索引直接给出 Java 对象后复扫无此符号命中
+REGISTER C2-07 | file=MemoryMapDB.java | symbols=ensureNativeReadImages,ensureMappedSourceImages | rules=ALL | lines=2061-2123 | landing=DA187 D-4 白名单 2：跨块读前镜像预挂载（逐块 ensureNativeImage；mapped 源块递归预挂载，visited 防环） | terminal=终态保留：镜像预挂载簿记；字节裁定与循环结果仍在内核 | release=内核在一次调用内自行 attach 所需镜像（或预挂载由内核完成）后删除这两个方法并复扫无此符号命中
+REGISTER C2-08 | file=MemoryMapDB.java | symbols=pushNativeAddrIndex,invalidateNativeAddrIndex,getNativeBufferMgrHandle,getNativeViewHandle,nativeView,nativeViewResolved | rules=ALL | lines=:66;:67;310-333;500-515;597-636 | landing=DA187 D-4 白名单 3/4：地址索引代际记账（push/invalidate 写 nativeAddrIndexGeneration）与原生句柄映射（DBHandle→manager/view 句柄，视图懒加载） | terminal=终态保留：代际与句柄记账，属薄壳必要状态；不含读写/结构语义分支 | release=内核直接持有代际与句柄（壳侧无本地代际/视图字段）后复扫无此符号命中
+REGISTER C2-09 | file=MemoryBlockDB.java | symbols=ensureNativeImage,pushNativeImage,buildNativeImage,releaseNativeImage,markNativeImageDirty,nativeImageAttached,nativeImageHandle,nativeImageStale,nativeView,nativeViewResolved | rules=ALL | lines=:51-:57;962-970;986-1015;1076-1093;1212-1217;1243-1253 | landing=DA187 D-4 白名单 2/4：块镜像预挂载（ensureNativeImage/pushNativeImage/buildNativeImage）与镜像句柄记账（attach/reload/detach 状态、nativeImage* 与视图字段） | terminal=终态保留：镜像 pre-mount 与句柄记账；块内字节语义在内核 | release=内核自行 attach 所需镜像且壳侧不再记录镜像句柄后删除相关方法与字段并复扫无此符号命中
+
+RESULT FAIL: scopeA=0 unexempted=859 roleMarked=48 r8=0 unclassified=0 staleRoleMarkers=0; no silent exemption.

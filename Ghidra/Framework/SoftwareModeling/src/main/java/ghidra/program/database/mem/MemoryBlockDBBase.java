@@ -114,6 +114,16 @@ class MemoryBlockDBBase {
 	private static final int ROUTE_NO_NATIVE = 5;
 
 
+	// C2 B3 (K02): the kernel's write-refusal verdicts, mirroring the header's
+	// GN_MEM_WRITE_PROBE_* (native/ghidra-native/include/ghidra_native_db.h), plus the two
+	// gn_mem_* codes the single-block write branch has to name. Same rule as ROUTE_*: the
+	// values are wire contract, the product messages stay below.
+	private static final int WRITE_PROBE_UNINITIALIZED = 1;
+	private static final int WRITE_PROBE_MAPPED = 2;
+	private static final int WRITE_NOT_IN_BLOCK = -12;
+	private static final int WRITE_MAPPED_UNSUPPORTED = -20;
+
+
 	private List<MemoryBlockDB> mappedBlocks; // list of mapped blocks which map onto this block
 
 	/** Mode B 权威状态；壳声明的 record/memMap 由构造器与 refresh 镜像。 */
@@ -987,7 +997,7 @@ class MemoryBlockDBBase {
 		if (view == null || mgr == 0) {
 			// no native runtime at all: an explicit failure, never a Java rewrite
 			if (isMappedBody()) {
-				throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+				throw mappedFailure("write", WRITE_MAPPED_UNSUPPORTED);
 			}
 			throw new IllegalStateException(
 				"native single-block write unavailable for block " + blockId);
@@ -1002,7 +1012,7 @@ class MemoryBlockDBBase {
 					": " + NativeMemoryView.describe(code) + ")");
 		}
 		if (hasMappedSubBlocks() && !authorityMemMap.ensureMappedSourceImages((MemoryBlockDB) this)) {
-			throw mappedFailure("write", NativeMemoryView.GN_MEM_MAPPED_UNSUPPORTED);
+			throw mappedFailure("write", WRITE_MAPPED_UNSUPPORTED);
 		}
 		int count = view.putInto(mgr, blockId, offset, b, off, len);
 		if (count == len) {
@@ -1011,16 +1021,18 @@ class MemoryBlockDBBase {
 			authorityMemMap.refreshFileBytesAfterNativeWrite((MemoryBlockDB) this);
 			return count;
 		}
-		if (count == NativeMemoryView.GN_MEM_NOT_IN_BLOCK) {
-			// -12: the whole window was refused before anything was stored.  Keep the
-			// oracle's message for the uninitialized case the kernel names; a mapped block
-			// here means the mapped side state is missing (an explicit mapped failure with
-			// the code's meaning), and every other defined refusal (unrouted / FileBytes
-			// without a record) is an explicit not-served failure naming the code.
-			if (touchesUninitialized(offset, len)) {
+		if (count == WRITE_NOT_IN_BLOCK) {
+			// -12: the whole window was refused before anything was stored.  The kernel
+			// publishes which refusal it was (C2 B3/K02), so the historical message is
+			// chosen from a verdict instead of a second walk of this block's sub-blocks:
+			// the oracle's uninitialized text for a hole, an explicit mapped failure for
+			// a mapped block, and the not-served text for every other defined refusal
+			// (unrouted / FileBytes without a record).
+			int verdict = view.writeProbe(mgr, blockId, offset, len);
+			if (verdict == WRITE_PROBE_UNINITIALIZED) {
 				throw new MemoryAccessException("Attempted to write to an uninitialized block");
 			}
-			if (isMappedBody()) {
+			if (verdict == WRITE_PROBE_MAPPED) {
 				throw mappedFailure("write", count);
 			}
 			throw new MemoryAccessException(
@@ -1035,26 +1047,6 @@ class MemoryBlockDBBase {
 		throw new IllegalStateException(
 			"native write failed with status " + count + " for block " + blockId +
 				" (gn_mem code " + count + ": " + NativeMemoryView.describe(count) + ")");
-	}
-
-
-	/**
-	 * Returns whether the block-relative range touches an uninitialized sub-block span;
-	 * used only to keep the single-block kernel refusal message aligned with the
-	 * historical Java message for that case.  It decides no byte and no routing.
-	 */
-	private boolean touchesUninitialized(long offset, int len) {
-		long end = offset + len;
-		for (SubMemoryBlock subBlock : subBlocks) {
-			long start = subBlock.getStartingOffset();
-			if (start >= end) {
-				break;
-			}
-			if (start + subBlock.getLength() > offset && !subBlock.isInitialized()) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 

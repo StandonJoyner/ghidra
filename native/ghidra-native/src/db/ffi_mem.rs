@@ -6299,3 +6299,235 @@ pub extern "C" fn gn_mem_set_span_projection(
         )
     })
 }
+
+/* ------------------------------------------------------------------ *
+ * C2-B3: single-element multi-byte write (K07) and the single-block
+ * write refusal probe (K02)
+ * ------------------------------------------------------------------ *
+ *
+ * K07. The three `setShort`/`setInt`/`setLong(addr, value, isBigEndian)`
+ * shell methods built the element with a Java `DataConverter` and handed
+ * the two/four/eight bytes to the cross-block write. The assembly is the
+ * kernel's job — the read side already does the mirror of it in
+ * `gn_mem_get_multibyte` — so `gn_mem_put_multibyte` takes the *value*
+ * and calls the very same `cross_write_checked` loop. Nothing about the
+ * loop changes: same address resolution, same short write, same
+ * `GN_CROSS_WRITE_*` vocabulary, same per-block `GN_EV_MEM_BYTES_CHANGED`
+ * events.
+ *
+ * K02. `storeSingleBlockNative` still has to pick one of three product
+ * messages after a `-12`, and it did so by walking its own sub-block list
+ * (`touchesUninitialized`) and by asking `isMappedBody()` — the same two
+ * questions `plan_write_prefix` has already answered. `gn_mem_write_probe`
+ * publishes the answer with the priority the shell's messages have:
+ * uninitialized first, then a mapped block head, then every other
+ * defined refusal. It reads nothing and opens no chain.
+ */
+
+/// `gn_mem_put_multibyte` widths: Java's `setShort`/`setInt`/`setLong`.
+///
+/// `1` is deliberately absent: a one-byte write is `gn_mem_put_bytes_at`
+/// with `len == 1`, and giving it a second spelling here would create two
+/// paths that must agree.
+const MULTIBYTE_WRITE_WIDTHS: [u32; 3] = [2, 4, 8];
+
+/// Write-probe verdicts. `OK` is the only one that says the window is
+/// writable through the single-block path; the others name the product
+/// message the shell has to choose.
+pub const GN_MEM_WRITE_PROBE_OK: u32 = 0;
+pub const GN_MEM_WRITE_PROBE_UNINITIALIZED: u32 = 1;
+pub const GN_MEM_WRITE_PROBE_MAPPED: u32 = 2;
+pub const GN_MEM_WRITE_PROBE_NOT_SERVED: u32 = 3;
+
+/// The element `value` in the byte order `big_endian` names, `width` bytes.
+///
+/// `to_le_bytes()` puts the least significant byte first, so its first
+/// `width` bytes are the element regardless of the host's own byte order;
+/// a big-endian target is that slice reversed. Java's
+/// `DataConverter.getBytes(short|int|long, byte[])` produces the same
+/// bytes, which is why this is a move of the assembly and not a change of
+/// the result.
+fn element_bytes(value: u64, width: u32, big_endian: u32) -> [u8; 8] {
+    let le = value.to_le_bytes();
+    let mut element = [0u8; 8];
+    let n = width as usize;
+    element[..n].copy_from_slice(&le[..n]);
+    if big_endian == 1 {
+        element[..n].reverse();
+    }
+    element
+}
+
+/// Body of [`gn_mem_put_multibyte`], inside the panic guard.
+fn put_multibyte_checked(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    width: u32,
+    big_endian: u32,
+    value: u64,
+    result: *mut GnCrossReadResult,
+) -> i32 {
+    // The handle gate runs first, so a dead handle is `-1` even when the
+    // other arguments are illegal too — the order every other write entrance
+    // keeps.
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    let result_align = std::mem::align_of::<GnCrossReadResult>();
+    if result.is_null() || result as usize % result_align != 0 {
+        return illegal_arg("null or misaligned cross-write result");
+    }
+    if !MULTIBYTE_WRITE_WIDTHS.contains(&width) {
+        return illegal_arg(&format!("multibyte write width {} is not 2, 4 or 8", width));
+    }
+    if big_endian > 1 {
+        return illegal_arg(&format!(
+            "multibyte endianness flag {} is not 0 or 1",
+            big_endian
+        ));
+    }
+    let element = element_bytes(value, width, big_endian);
+    // The loop is `gn_mem_put_bytes_at`'s own body, entered with a local
+    // `width`-byte buffer. Reusing it is the contract: a cross-block window,
+    // a hole, an uninitialized span and a half-written prefix must behave
+    // exactly as they do for a byte-array write, and this is the only way to
+    // guarantee it.
+    cross_write_checked(bm, space_id, start_offset, element.as_ptr(), width, result)
+}
+
+/// Write one element of 2, 4 or 8 bytes at `(space_id, start_offset)` in the
+/// caller's byte order (K07 leftover, DA199).
+///
+/// The Java callers are `MemoryMapDB.setShort/setInt/setLong(addr, value,
+/// isBigEndian)`. Both halves of their body move here: the element is
+/// assembled in `width` bytes of the requested order, and the write is the
+/// cross-block loop `gn_mem_put_bytes_at` runs — so a window that crosses a
+/// block seam, a hole, an uninitialized span, an unregistered mapped span or
+/// a FileBytes layer without its chain record stops exactly where a byte-array
+/// write stops, with the same `GN_CROSS_WRITE_*` status and the same written
+/// prefix in `result->count`.
+///
+/// `width` is 2, 4 or 8; `big_endian` is the caller's endianness flag (Java's
+/// `isBigEndian`); `value` is the element, sign-extended by the caller and
+/// read here as the low `width` bytes of the integer — so a `short -1` and a
+/// `long -1` both become `width` bytes of `0xff`, which is the value the
+/// converter produced.
+///
+/// Returns `0` for every loop outcome, `-1` for an invalid handle, `-2` for a
+/// bad width/endianness/result pointer, `-101` for a panic.
+#[no_mangle]
+pub extern "C" fn gn_mem_put_multibyte(
+    bm: u64,
+    space_id: u32,
+    start_offset: i64,
+    width: u32,
+    big_endian: u32,
+    value: u64,
+    result: *mut GnCrossReadResult,
+) -> i32 {
+    ffi_body!({
+        put_multibyte_checked(bm, space_id, start_offset, width, big_endian, value, result)
+    })
+}
+
+/// Body of [`gn_mem_write_probe`], inside the panic guard.
+fn write_probe_checked(bm: u64, block_id: i32, offset: i64, len: i64, out_status: *mut u32) -> i32 {
+    if let Err(code) = check_handle(bm) {
+        return code;
+    }
+    if offset < 0 {
+        return illegal_arg(&format!("negative probe offset {}", offset));
+    }
+    if len < 0 {
+        return illegal_arg(&format!("negative probe length {}", len));
+    }
+    if out_status.is_null() {
+        return illegal_arg("null write-probe result");
+    }
+    // The facts that need the image are copied out inside the lock and the
+    // registry is released before `plan_write_prefix` takes it again: the
+    // store mutex is not reentrant, and the second call is the same one the
+    // write itself makes.
+    let (resolved, uninitialized, head_mapped) = {
+        let registry = stores();
+        let store = match registry.get(&bm) {
+            Some(store) => store,
+            None => return illegal_arg(&format!("block {} is not attached", block_id)),
+        };
+        let image = match store.images.get(&block_id) {
+            Some(image) => image,
+            None => return illegal_arg(&format!("block {} is not attached", block_id)),
+        };
+        // Same clamp as the write: bytes past the block end are dropped, so
+        // `offset >= block_len` resolves to no spans and is a writable no-op.
+        let spans = match image.resolve(offset, len) {
+            Ok(spans) => spans,
+            Err(message) => return illegal_arg(&message),
+        };
+        let resolved: i64 = spans.iter().map(|span| span.len).sum();
+        let uninitialized = spans.iter().any(|span| span.kind == SubKind::Uninitialized);
+        // The block *head*, not the window: this is the oracle's
+        // `subBlocks.get(0)` test (`isMappedBody()`), which chose the mapped
+        // message independently of where the window fell.
+        let head_mapped = matches!(
+            image.sub_blocks().first().map(|sub| sub.kind),
+            Some(SubKind::BitMapped) | Some(SubKind::ByteMapped)
+        );
+        (resolved, uninitialized, head_mapped)
+    };
+    let status = if uninitialized {
+        GN_MEM_WRITE_PROBE_UNINITIALIZED
+    } else if head_mapped {
+        GN_MEM_WRITE_PROBE_MAPPED
+    } else if plan_write_prefix(bm, block_id, offset, len).is_ok_and(|(targets, stop)| {
+        stop.is_none() && targets.iter().map(|target| target.span.len).sum::<i64>() == resolved
+    }) {
+        GN_MEM_WRITE_PROBE_OK
+    } else {
+        // Every other refusal the write path has: an `Unrouted` span, a mapped
+        // span with no registration, a FileBytes layer with no chain record, a
+        // chain recorded as unopenable. `plan_write_prefix` reports them as
+        // codes the shell no longer has to tell apart — the product message is
+        // the same "not served" one for all of them.
+        GN_MEM_WRITE_PROBE_NOT_SERVED
+    };
+    // Safety: `out_status` was checked non-NULL above.
+    unsafe { *out_status = status };
+    GN_OK
+}
+
+/// Decide why a block-relative range cannot be written through the
+/// single-block path, without writing a byte (K02).
+///
+/// The image must already be attached (`-2` otherwise): the shell pushes
+/// before it writes, so an unattached block is a shell bug, not a hole.
+/// `offset`/`len` are >= 0 and resolve with the clamp every write uses.
+///
+/// `out_status` receives, in this priority:
+///
+/// * `GN_MEM_WRITE_PROBE_UNINITIALIZED` — the window touches an uninitialized
+///   span (the oracle's "Attempted to write to an uninitialized block");
+/// * `GN_MEM_WRITE_PROBE_MAPPED` — the block's **first** sub-block is a mapped
+///   kind, i.e. the oracle's `isMappedBody()`;
+/// * `GN_MEM_WRITE_PROBE_NOT_SERVED` — any other refusal the write path has;
+/// * `GN_MEM_WRITE_PROBE_OK` — nothing in the window refuses the write.
+///
+/// The order is the order the shell's three messages were selected in, so the
+/// verdict is a message selector, not a new policy. Nothing is written, no
+/// counter moves and no chain is opened: `plan_write_prefix` resolves spans and
+/// records only.
+///
+/// Returns `0` for every verdict (a verdict is a result, not an error), `-1`
+/// for an invalid handle, `-2` for an argument or attachment refusal, `-101`
+/// for a panic.
+#[no_mangle]
+pub extern "C" fn gn_mem_write_probe(
+    bm: u64,
+    block_id: i32,
+    offset: i64,
+    len: i64,
+    out_status: *mut u32,
+) -> i32 {
+    ffi_body!({ write_probe_checked(bm, block_id, offset, len, out_status) })
+}
