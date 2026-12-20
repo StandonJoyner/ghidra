@@ -1,0 +1,69 @@
+C2-B2 CI 实红修复（两轮，均由 CI 复现，不是误报）
+
+==================================================================
+第一轮（base-tests / mem-regression）
+==================================================================
+
+1) MemoryBlockDBBase.java:818 / :853 / :930
+   incompatible types: MemoryAccessException cannot be converted to RuntimeException
+
+   根因：`mappedFailure(...)` 返回 checked 的 `MemoryAccessException`（老路径一直是
+   `throw mappedFailure(...)`，`:598` 同形），而本批新增的三个辅助方法被声明成
+   `private RuntimeException`，于是 mapped 分支的 `return mappedFailure(...)` 类型不符。
+
+   修法（保住抛出类型，不包装、不改 checked/unchecked、不动 `mappedFailure` 契约）：
+   - `imageFailure()` / `routeFailure()` / `readFault()` 返回类型改为 `MemoryAccessException`；
+   - 三个方法里原本 `return new IllegalStateException(...)` 的分支改成方法内直接 `throw`，
+     两个分支抛出的类型与老路径逐一相同：
+       mapped  -> MemoryAccessException（老 `throw mappedFailure(...)`）
+       其余    -> IllegalStateException（老 `throw new IllegalStateException(...)`）
+   - `probeRoute` 因此加 `throws MemoryAccessException`；它的两个调用方
+     `getByteBody` / `getBytesBody` 本来就有这个声明，`readNative` 也本来就有，均未改动。
+
+2) cargo fmt --check 7 处
+   - `ffi_mem.rs`（原 :6165、:6185）：`gn_mem_span_res` 构造与 `store_span_res` 调用的换行；
+   - `tests/mem_route_projection_no_jvm.rs`（原 :32、:184、:298、:323、:350）：use 列表折行、
+     `assert_eq!` 参数折行。
+   - 处理：`cargo fmt` 后 `cargo fmt --check` 退出码 0（`fmt-check.txt`），语义零改动，
+     `cargo test` 仍 36 suites / 1036 passed / 0 failed。
+
+==================================================================
+第二轮（mem-regression 151/60/0/0，全部同一错）
+==================================================================
+
+3) gn_mem_route_probe failed: WrongMethodTypeException:
+   handle's method type (long,int,long,long,int,MemorySegment,MemorySegment)int
+   but found (long,int,long,long,MemorySegment,MemorySegment)int    (NativeMemoryView.java:2341)
+
+   根因：`memRouteProbe` 的 `FunctionDescriptor`（NativeMemoryView.java:844-847）多写了一个
+   `ValueLayout.JAVA_INT`（7 个参数）。三方对不上：C 头 `ghidra_native_db.h`（6 参数）、
+   Rust `ffi_mem.rs`（6 参数）、调用点 `invokeExact`（6 实参）。`invokeExact` 是严格方法类型，
+   唯一的 int 偏差就直接抛 `WrongMethodTypeException`。
+
+   修法：删掉多余的 `ValueLayout.JAVA_INT`，描述符按 C 原型对齐为
+     (JAVA_INT return, JAVA_LONG, JAVA_INT, JAVA_LONG, JAVA_LONG, ADDRESS, ADDRESS)
+   即 (handle, block id, offset, len, out status, out span end)；并在绑定点写注释说明
+   `out_status` 走指针、不是第二个 int 参数。
+
+==================================================================
+口径更正（写进 javac-syntax.txt 与 REPORT §7/§10）
+==================================================================
+
+上一轮我把"`javac` 307 条错误全是 cannot find symbol / package does not exist"当成
+"没有类型错误"写进了证据。这是错的，两个原因：
+  a) 无 classpath 时未解析的类型会退化成错误类型，assignability 根本不会被判定，
+     `incompatible types` 这类错误不会出现；
+  b) FFM 的 MethodHandle 方法类型是运行期校验，编译期连看都不看。
+
+以后：`javac` 冒烟只有"语法/声明形状"判据的效力；类型与绑定正确性只以 CI 的
+`:SoftwareModeling:compileJava` 与 `mem-regression` 为判据。
+
+==================================================================
+修后复核
+==================================================================
+
+- `cargo fmt --check`：退出码 0。
+- `cargo test`（musl 自包含链接）：36 suites / 1036 passed / 0 failed。
+- 门禁 Full：`unexempted 892 -> 873`，`roleMarked 48`，`staleRoleMarkers 0`。
+- Ratchet（基线未刷新）：`new=9 grown=0 stale=13 unexempted=873`。
+- `check-header-exports`：317=317。

@@ -1,0 +1,24 @@
+Isolated javac syntax check (no classpath: symbol/package resolution cannot succeed outside a full Gradle build).
+command: /tmp/jdk21/bin/javac --enable-preview --release 21 -proc:none -nowarn -Xmaxerrs 10000 -d /tmp/jout <two files>
+files: Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java
+       Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryBlockDBBase.java
+
+total errors reported: 307 (not truncated)
+error classes:
+    294  cannot find symbol
+      4  package SubMemoryBlock does not exist
+      2  package ghidra.util does not exist
+      2  package ghidra.program.database.map does not exist
+      1  package ghidra.framework.store does not exist
+      1  package ghidra.util.Lock does not exist
+      1  package ghidra.util.exception does not exist
+      1  package ghidra.program.model.address does not exist
+      1  package ghidra.program.model.mem does not exist
+
+syntax errors outside missing-symbol/missing-package: 0
+
+This is a parse/shape check only. Without a classpath every unresolved type becomes an error type, so
+javac cannot judge assignability at all: an `incompatible types` error is invisible here. Type
+correctness is judged only by CI's :SoftwareModeling:compileJava -- do NOT read this file as
+"no type errors". (Two CI rounds proved it: the MemoryAccessException/RuntimeException trio, and the
+route-probe MethodHandle descriptor.)
