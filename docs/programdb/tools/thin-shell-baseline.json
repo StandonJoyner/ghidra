@@ -4,7 +4,7 @@
   "generatedAt": "2026-12-18",
   "sourceCommand": "pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -RefreshBaseline",
   "note": "M5 基线重生成：owner=LS-2 收口重建（沙箱回滚后）；reason=重建 C11 建块行写切内核与 E0 drain 修复后新增的壳侧编组面：NativeMemoryView.addBlockNative(R7 x4)；MemoryMapDBAdapterV3Base 的 bindNativeSources/createBlockRowsThroughKernel(R1/R2)/field:lastCreateWentThroughKernel(R5)/field:ADDRESS_MAP_TABLE_NAME(R4)；MemoryMapDBBase.fireBlockAddedAfterCreate(R1)；NativeEventDispatcher 的 kind11 handler(R3 x2)、resolveMaxDrainBatches(R1)、queuedEventCount(R1/R3) 与构造器注册(grown 5→6)；createInitializedBlock R2 由 2 增至 3（内核分支）。均为同包/包内成员，无 public/protected 新增、不进 manifest/ABI。；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数；生成物（docs/programdb/proxy/generated）由 -Mode Generated 零容忍扫描，不入基线。；2026-12-18 LS-4 A13 W2 追加 FileBytesAdapterV0.createFileBytes R1×1，entryCount 572→573（owner=LS-4 A13 W2；reason=A13 写路径壳侧开关守卫；理由与复跑见 docs/programdb/evidence/rust-core/m5/CONTRACT.md「LS-4 A13 基线刷新」）。",
-  "entryCount": 560,
+  "entryCount": 556,
   "entries": [
     {
       "file": "AddressSourceInfo.java",
@@ -848,30 +848,6 @@
     },
     {
       "file": "MemoryBlockDBBase.java",
-      "owner": "canRouteToNative",
-      "rule": "R1",
-      "count": 3,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "canRouteToNative",
-      "rule": "R2",
-      "count": 1,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "canRouteToNative",
-      "rule": "R7",
-      "count": 3,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
       "owner": "checkValid",
       "rule": "R1",
       "count": 1,
@@ -1096,41 +1072,9 @@
     },
     {
       "file": "MemoryBlockDBBase.java",
-      "owner": "getByteBody",
+      "owner": "getBytesBody",
       "rule": "R1",
       "count": 2,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "getByteBody",
-      "rule": "R7",
-      "count": 1,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "getBytesBody",
-      "rule": "R1",
-      "count": 4,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "getBytesBody",
-      "rule": "R2",
-      "count": 1,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "getBytesBody",
-      "rule": "R7",
-      "count": 1,
       "terminal": "",
       "releaseCondition": ""
     },
@@ -1192,6 +1136,22 @@
     },
     {
       "file": "MemoryBlockDBBase.java",
+      "owner": "imageFailure",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "imageFailure",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
       "owner": "indexOfSubBlockAt",
       "rule": "R1",
       "count": 2,
@@ -1219,22 +1179,6 @@
       "owner": "initializeBlock",
       "rule": "R7",
       "count": 1,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "isNativeReadAvailable",
-      "rule": "R1",
-      "count": 3,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "isNativeReadAvailable",
-      "rule": "R7",
-      "count": 3,
       "terminal": "",
       "releaseCondition": ""
     },
@@ -1288,6 +1232,22 @@
     },
     {
       "file": "MemoryBlockDBBase.java",
+      "owner": "probeRoute",
+      "rule": "R1",
+      "count": 7,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "probeRoute",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
       "owner": "pushNativeImage",
       "rule": "R1",
       "count": 2,
@@ -1305,24 +1265,8 @@
     {
       "file": "MemoryBlockDBBase.java",
       "owner": "pushNativeProjectionKeys",
-      "rule": "R1",
-      "count": 1,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "pushNativeProjectionKeys",
-      "rule": "R2",
-      "count": 1,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "pushNativeProjectionKeys",
       "rule": "R3",
-      "count": 3,
+      "count": 1,
       "terminal": "",
       "releaseCondition": ""
     },
@@ -1352,24 +1296,24 @@
     },
     {
       "file": "MemoryBlockDBBase.java",
+      "owner": "readFault",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "readFault",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
       "owner": "readNative",
       "rule": "R1",
-      "count": 6,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "readNative",
-      "rule": "R3",
-      "count": 4,
-      "terminal": "",
-      "releaseCondition": ""
-    },
-    {
-      "file": "MemoryBlockDBBase.java",
-      "owner": "readNative",
-      "rule": "R7",
       "count": 1,
       "terminal": "",
       "releaseCondition": ""
@@ -1426,6 +1370,22 @@
       "file": "MemoryBlockDBBase.java",
       "owner": "releaseNativeImage",
       "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "routeFailure",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "routeFailure",
+      "rule": "R7",
       "count": 1,
       "terminal": "",
       "releaseCondition": ""
@@ -1593,6 +1553,14 @@
     {
       "file": "MemoryBlockDBBase.java",
       "owner": "uses",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "walkInto",
       "rule": "R2",
       "count": 1,
       "terminal": "",
