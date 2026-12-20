@@ -1727,11 +1727,16 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 ### 三、技术债顺序（只排序，不排期）
 
 1. **DBK-1**（DA201：`0x35` Binary indexed key；解除＝24/24 绿）。
-2. **C2 577**（DA202：C2 剩余登记债务）。
+2. **C2 577（历史口径，见 DA224）/现行 928**（DA202：C2 剩余登记债务；现行分母＝薄壳门禁 `unexempted=928` / 36 文件，DA224 校准）。
 3. **DA184**（`LS-2` 残余 8 条后续依赖）。
 
 > **DA223 追记（2026-12-20）**：**DBK-1 已核**——`DBIndexedTableTest` 24/24 绿（run `50610549577`），但为「回退下的绿」，
 > 原生 `0x35` 能力仍缺（见 DA223）；排序文字不变，顺序下一项为 **C2 577**。
+>
+> **DA224 追记（2026-12-20）**：**C2 分母已校准**——`577` 是 C2h 时 **5 个文件**扫描的历史口径（`c907167636`，
+> `total=797 exempted=220 unexempted=577`），**不再作为分母**；现行分母为 `f22b43db` 上 **36 个文件**的 `unexempted=928`
+> （Ratchet 基线条目 573、条目计数和 928）。第二项的排序位置不变，但此后引用一律写「577（历史口径，见 DA224）/现行 928」；
+> 口径与复现命令见 `tools/c2-gate/README.md`。
 
 ### 四、`LS-5c` 边界四项（只登记，不排期）
 
@@ -1894,3 +1899,77 @@ COLUMN dbk1bin#0 reason=key_order_unmapped count=1
 1. 原生 `0x35` 键序与 `BinaryField` 逐字节比较是否单独立项（DBK-1 内核单元）。
 2. scratch 复跑所用临时 push 触发 workflow 的清理时点（不得进 master）。
 3. `C2 577` 的排期（DA221 §三 顺序下一项）。
+
+---
+
+## DA224 C2 门禁分母校准：`577` 只作历史口径，现行分母 `928 / 36 文件`（2026-12-20）
+
+**日期**：2026-12-20　**基线**：`f22b43db0a6ca400ed15db200e618c601d7ffece`（`master`，PR #27 `docs/da223` 合并提交）
+**状态**：docs-only；只校准口径与补复现说明。**不改**门禁脚本、豁免表、Ratchet 基线、产品代码、测试、ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、`.gbf` 布局与任何开关默认；未建分支、未 push。
+**编号**：`DA224`。收号自检（2026-12-20，`f22b43db`）：`decision-log*.md` 内最大正式号为 `DA223`，`DA224` 未被占用；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、结论
+
+1. **现行分母＝`928`**：`f22b43db` 上实跑门禁得 `SUMMARY total=929 exempted=1 unexempted=928 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3`，`RESULT FAIL`，exit 1。连跑 7 次（Full ×5 / Ratchet ×2）读数逐字相同。
+2. **Ratchet 基线条目＝`573`**：`thin-shell-baseline.json` 的 `entryCount=573`、`entries` 573 条、`sum(entries[].count)=928`；`-Mode Ratchet` 输出 `RATCHET new=0 grown=0 stale=0 unexempted=928 baseline=573`，exit 0。**573 是键数，不是命中数。**
+3. **`577` 是历史口径**：C2h 提交 `c907167636` 上 5 个文件的 `total=797 exempted=220 unexempted=577 files=5 registerEntries=10 staleEntries=0`（本单按 §四 复现，与 DA193 记录逐字一致）。**`577` 不再作为分母**，此后只作历史台账号。
+4. **两个数不可相减/相除**：范围 5→36 文件、豁免抵扣 220→1 条、同名 owner 被 Mode B 拆成 `*Base/*Wire/*Handle`；`928` 不是「`577` 长大了」。
+5. `928` 亦**不等于 C2 全量债务**：36 文件含 LS-2/LS-4 邻近面，其中 C2 原始 5 文件同名 owner 家族今天为 **`total=626` / `unexempted=625`**，其余 **303** 条不属 577 的原范围。
+
+### 二、两个分母的定义与差异归因
+
+| 口径 | 读数 | 提交 | 扫描集合 |
+|---|---|---|---|
+| 577 | `total=797 exempted=220 unexempted=577 files=5` | `c907167636` | 5 个写死的源文件 |
+| 928 | `total=929 exempted=1 unexempted=928 files=36` | `f22b43db` | `mem/**/*.java` 32 + 3 个 DB 桥类 + `db.Table`（R8-only） |
+
+差异三条机制（详见 `tools/c2-gate/README.md` §3）：
+
+1. **扫描集合目录级化**：新增文件自动进集合、未分类文件直接 FAIL（脚本 `:79-91`、`:513-521`）；今天是 36 文件，含 adapter/FileBytes/事件/子块等 LS-2/LS-4 邻近面。
+2. **豁免表缩水**：`registerEntries` 10→4（C2-01..C2-05 与 C2-10 已按 C7 收口删除）、`exempted` 220→1（仅 C2-08 抵 1 条）、`staleEntries` 0→3（C2-06/07/09 因 `MemoryMapDB.java`/`MemoryBlockDB.java` 改名到 `*Base.java`、basename 不再匹配而失效）。
+3. **文件拆分**：`MemoryMapDB` 311→`3+253+1`、`MemoryBlockDB` 193→`4+155`、`AdapterV3` 46→`2+48+2`、`NativeMemoryView` 214→158、`JavaMemBlockStructureOracle` 33→0（已移至测试树）。原 4 文件 `total` 764→626 为真实缩小；`unexempted` 577→625 的 +48 来自豁免抵扣消失，不是新增回退。
+
+### 三、台账写法（本单起适用）
+
+- 写 **`C2 577（历史口径，见 DA224）/现行 928`**；不再单独写 `C2 577` 作为进度/债务分母。
+- 禁止：`928 − 577`/`928 ÷ 577` 当增长或进度；把 `573` 当命中数；把 `928` 整体当 C2；用 `577` 的历史分桶派工。
+- 降分母只走「内核下沉 / owner 签字的豁免登记」，不改规则口径、不删豁免行假绿。
+
+### 四、复现
+
+```bash
+# 现行分母（仓库根，exit 1）
+pwsh -NoProfile -File docs/programdb/tools/check-thin-shell.ps1 \
+  -Root /workspace/ghidra-mgtxldfs -ReportPath /tmp/c2gate/run1-full.log
+# exit 1
+# SUMMARY total=929 exempted=1 unexempted=928 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3
+# RATCHET（exit 0，基线条目 573）
+pwsh -NoProfile -File docs/programdb/tools/check-thin-shell.ps1 \
+  -Root /workspace/ghidra-mgtxldfs -Mode Ratchet -ReportPath /tmp/c2gate/ratchet1.log
+# RATCHET new=0 grown=0 stale=0 unexempted=928 baseline=573
+
+# 历史 577（须另克隆上游，工作区为浅克隆；Linux 需按 tools/c2-gate/README.md §5.3 补 basename）
+git -C /tmp/ghidra-up checkout --detach c907167636
+pwsh -NoProfile -File /tmp/c2gate/hist-check.shim.ps1 -Root /tmp/ghidra-up -ReportPath /tmp/c2gate/hist-577-shim.log
+# SUMMARY total=797 exempted=220 unexempted=577 r8PublicOracle=0 unclassified=0 files=5 registerEntries=10 staleEntries=0
+# BY_RULE R1=286 R2=87 R3=104 R4=44 R5=48 R7=228
+```
+
+- 本环境（Linux 沙箱）系统无 `pwsh`，用 PowerShell 7.4.6 官方 tar 包临时执行；tar sha256 `6f601520…e157561`。
+- 历史脚本在 Linux 上按反斜杠全路径取文件名，直接跑会得 `exempted=0 / unexempted=797`；补
+  `$fileName = [System.IO.Path]::GetFileName(($rel -replace '\\','/'))` 后复现 577。**这是脚本跨平台差异，不是产品问题，本次不改仓库脚本。**
+- 脚本/豁免表/基线 sha256、逐文件与逐规则明细、7 次跑的稳定性记录见 `docs/programdb/tools/c2-gate/README.md` §8。
+
+### 五、落点
+
+| 文件 | 改动 |
+|---|---|
+| `docs/programdb/tools/c2-gate/README.md` | 新增：两个分母定义、差异归因、各自复现命令、现行分母判定、`577` 退役结论 |
+| `docs/programdb/decision-log-da153-slices.md` | 本条；DA221 §三 第 2 项改写为「`C2 577（历史口径，见 DA224）/现行 928`」并追加 DA224 追记 |
+| `docs/programdb/decision-log.md` | 全局索引增 `DA224` 行；未发号条目「首个可用号」顺延 `DA225` |
+| `docs/programdb/STAGE-INDEX.md` | §4.1 `LS-1` 状态单元格 C2 落点写法；§4.1 追加 DA224 更新块 |
+
+### 六、不动与未决
+
+- **不动**：`check-thin-shell.ps1`、`thin-shell-exemptions.md`、`thin-shell-baseline.json`（未刷新）、产品代码/测试、ABI、`.gbf` 布局、开关默认；不改 DA193/DA202/DA221/DA223 正文（DA221 §三 按本条要求改写并留追记）。
+- **未决**：① `staleEntries=3` 的重键或删行（须 owner 签字，属豁免表漂移）；② `registerEntries=4` 只抵 1 条的覆盖率问题；③ 现行 928 中 303 条 LS-2/LS-4 邻近面是否单列口径；④ `C2` 债务的排期（DA221 §三 顺序不变）。
