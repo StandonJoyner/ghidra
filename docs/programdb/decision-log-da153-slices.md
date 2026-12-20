@@ -2066,3 +2066,87 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
   4. `K09–K12` 与 K04 余下 7 条（`checkFileBytesRange` 2 / `deleteFileBytes` 1 / `inUse` 2 / `getLayeredFileBytes` 2）未动。
   5. `slow-subset.yml` 的 flaky/超时口径与是否需要固定种子语料（本单只给按需入口，不给门禁承诺）。
   6. Ratchet 基线刷新时点：B1/B2/B3 合并时各刷一次（560/556/555），B4 `new=0` 无需刷新；本单未刷新。
+
+---
+
+## DA-待定-ls5d `LS-5d` DataType Settings 四表 `M0` 准入补齐：片设计 + 契约 §10.9 草案；六条中 ①⑤ 未闭、`M1` 不开工（2026-12-21）
+
+**日期**：2026-12-21　**基线**：`a5998154edffdf3e1d6e6dd5b857da6ac0c8acd1`（`master`）
+**状态**：`LS-5d` 仍是**登记、未立项**（DA221），本单只做 `M0`（docs-only）；`M1` 未开工。**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认、不落开关骨架。**
+**编号**：`DA-待定-ls5d`。收号自检（2026-12-21，`a5998154`）：`decision-log*.md` 内最大正式号为 **`DA225`**（C2 内核 B1–B4 落账单），`DA226` 及以后未被占用；按 `STAGE-INDEX.md` §6.1 规则 1（分支/未推送单先写 `DA-待定-<片>`，合入 master 时统一发号）使用待定号，首个可用号记为 `DA226`。
+
+### 一、依据与边界
+
+1. 依据：DA221（Settings 四表自 `LS-5` 单列为 `LS-5d`，归属 `LS-5` 本片、不另立业务域）、DA148（`LS-5` 登记）、
+   DA157/DA165（`LS-5a`）、DA167/DA169（`LS-5b`）、DA170/DA213（`LS-5c`，§10.5 明写 Settings 不在其义务内）、
+   DA85（可开关回退 + 不改 `.gbf`）、DA158（`nativeL2IndexRow` 默认 `true`）、DA214/DA215（基线口径、本轮不翻默认）、
+   DA220（DB `641/0/0/30`、SM `1196/0/0/3`）、DA222（npp 语料 pin 复核）。
+2. 本单边界（owner 2026-12-21 指令）：**只做 `M0`**——不声明 `M1` 可开工、不写代码、不落开关骨架、
+   不翻任何默认、不动 `LS-8`/`LS-6`/`LS-7` 的台账、不改历史 DA 正文。
+3. **与 DA215 的关系**：DA215 裁「本轮不翻默认」；本片只回答「**能不能开工**」这一准入问题，
+   不碰默认值（含本片建议开关与全局三开关），不改事件产生位置。
+
+### 二、落点
+
+1. `docs/programdb/design/l2-slice-datatype-settings-design.md`：由 43 行桩补成完整片设计——
+   表簇（§1.1）、键语义（§1.2）、manager/adapter 清单（§1.3）、事件/undo 面（§1.4）、记录编码面（§1.5）、
+   非目标（§1.6）、六条判据现状（§2.1）、既有证据（§2.2）、相邻片边界（§2.3）、台账口径（§2.4）、
+   读取路径（§3）、`M0`–`M3`（§4）、边界/风险/停车/回滚/未验证（§5）、开关建议（§6）、交付与基线钉死（§7）。
+2. 契约追加 **§10.9 草案**（`docs/programdb/rust-core-boundary-contract.md`，§10.8 之后）：
+   范围 5 条、不变量 8 条、证据口径 5 条、停车条件 10 条、回退栏。
+3. `STAGE-INDEX.md`：§2 的 `LS-5` 行括注（`LS-5d` `M0` 已完成）、§4.1 `LS-5d` 行状态回填、§4.1 追加更新块。
+   只回填状态与路径，不改判据口径，不改 `LS-6`/`LS-7`/`LS-8` 条目。
+4. 本条追加于 `decision-log-da153-slices.md` 尾部；`decision-log.md` 的「未发号条目」段由 4 条改为 5 条。
+
+### 三、六条判据现状（`STAGE-INDEX.md` §3）
+
+| # | 判据 | 判定 | 缺口 / 依据 |
+|---|---|---|---|
+| ① | 存储侧先就位 + 差分证据 | **未闭** | 四表两语料 `reader=ok`、全分析口径已 `engine=native`，但无 `LS-5d` 立目逐表 digest 对；两张 `#0` 只有 LS-4 `M1` 前 `unsupported` 快照 |
+| ② | `L1′` 删除前提 | 满足 | DA85；可开关回退、不改 `.gbf` |
+| ③ | 门禁有结论 | 满足 | DA65 PASS；锚点以 `M1` 动工前复跑为准（DA220 口径 DB 641/0/0/30、SM 1196/0/0/3） |
+| ④ | 片内三类清单 | **部分闭** | 三类清单已落片设计 §1.3–§1.5；契约 §10.9 仍是草案，`M1` 前定稿 |
+| ⑤ | 大语料判据 | **未闭** | **四表两语料 `-noanalysis` 全 0 行** ⇒ 行等价无真实行可判；全分析读数（2/1/4193/1）不可判；无 digest 对；shell32 未 pin |
+| ⑥ | 回滚与停车条件 | 满足（本单落字） | 片设计 §5.3/§5.4 |
+
+⇒ **`M1` 不具备开工条件**（①⑤ 未闭）。本单不宣布「准予立项/准予开工」。
+
+### 四、域内结构性事实（本单新钉，`M1` 前不得改写）
+
+1. **四表 = 4 主 + 2 索引兄弟，名表无 `#0`**：主表 `createTable(name, V1_SETTINGS_SCHEMA, new int[]{0})`
+   （`SettingsDBAdapterV1.java:66-69`）带 `AssociationID` 索引兄弟；名表 `createTable(name, V1_NAME_TABLE_SCHEMA)`
+   不带索引数组（`:70-71`），语料侧两张名表后也确实没有 `key=51` 条目。本片共 **6 条物理条目**。
+2. **键语义两条**：**K1** 主表行键 = `Table.getKey()`（`maxKey+1`，空表 0，`:99`、`db/Table.java:1049-1074`）；
+   **K2** 名表行键 = `Math.max(1, Table.getKey())` + `(short)` 截断，`1..32766`（`:195`、`:202-203`、`:196-199`），
+   且名表行**只增不删**（`:122-140` 只删主行）。
+3. **`AssociationID` 三源混合**：`datatype_id`（`DataTypeSettingsDB.java:196-209`）、**组件行键**
+   （`DataTypeComponentDB.java:529/538/547/554`，与数据类型设置同一张 `Default Settings`）、
+   地址长键（`ProgramBasedDataTypeManagerDB.java:292`、`:329-331`）。组件行键与 `datatype_id` 数值上可重合，
+   故内核**不得**解释该列、不得加唯一性校验。
+4. **0 行是空 BTree 不是缺表**：四表在 `initializeAdapters` 即建（`DataTypeManagerDB.java:310-422`，Settings 在 `:382`），
+   写入惰性；`Instance Settings` 只在 `addrMap != null` 时附加创建（`ProgramBasedDataTypeManagerDB.java:71-76`）。
+5. **既有证据的口径边界**：`-noanalysis` 两语料 0 行；npp 全分析 62 表 / 57 `engine=native` 中四表为
+   `2 / 1 / 4193 / 1`（`evidence/l1-tables/20261208-0148-table-report-analysis/headless.log:278-279,290-291`）。
+   后者只作「缝已覆盖」的存在性证据，**不可判**（DA27 §4、DA90），不得当行等价判据。
+6. **事件面只有 1 类、2 个发出点**（`DATA_TYPE_SETTING_CHANGED`，`ProgramDataTypeManager.java:87-90`、`:177-184`），
+   是本轮各片中最窄的一个；仍沿用「行写下沉、事件留壳」。
+
+### 五、未闭项与未决
+
+1. **①⑤ 未闭**（§三）：无逐表 digest 对；两张 `#0` 的 `unsupported` 快照早于 LS-4 `M1`；四表 0 行。
+2. **语料 pin**：npp 沿用 v8.9.8.1（exe 8,546,288 B / `c52c9ed2…b3cf`，DA218/DA222）；
+   **shell32 只知 `bytes=8306176`，版本与 sha256 未 pin**；2026-12-09 快照所用 npp 版本未单独 pin，
+   故片设计 §1.1 的 `-noanalysis` 行数只作快照读数，`M1` 必须 pin 后复跑。
+3. **开关骨架与单测**：建议名 `ghidra.db.nativeSettingsRowCodec.enabled`（默认 `false`）只写进片设计 §6 与
+   契约 §10.9 回退栏，分类器/单测由后续实施单提交。
+4. **`LS-5d` 是否立项、何时发号**：本单只做 `M0`；首个可用正式号 `DA226`。条目标题用待定名，合入时发号。
+5. **全分析 4193 行 `Instance Settings` 的 association 分布**（是否全为地址键、有无 `0`/负键）未统计。
+6. **组件 settings 删除后是否残留 association 行**：代码无显式清理路径，未取证（本片不改，仅登记）。
+
+### 六、不动的东西
+
+- 不改产品代码、不建分支、不推送；文档以 patch 交付，基线 `a5998154`，`git apply --check` 通过。
+- 不改 ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、不改 `.gbf` 布局、不改任何开关默认（DA215）。
+- **不落开关骨架**：`ghidra.db.nativeSettingsRowCodec.enabled` 只有建议与命名理由，无代码。
+- 不钉最终基线：DA220 口径 641/0/0/30 与 1196/0/0/3 是本次引用值，**以 `M1` 动工前复跑为准**（片设计 §7.2）。
+- 不碰 `LS-8`/`LS-6`/`LS-7` 的台账条目与历史 DA 正文；不改 `STAGE-INDEX` §4 第 4 行的 19 张表计数口径。

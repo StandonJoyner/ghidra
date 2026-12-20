@@ -867,3 +867,100 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 语义＝**域分类/取证门，不是第二存储路径选择器**：单独开它零行为变化，真正走内核仍要全局三开关同调
 （`NativeTableStorage.java:516-519`）。回退＝测试树内对拍回退（§10 前言注，DA172）；
 关闭时字节不变、产物仍可被纯 Java 引擎打开（共同不变量 1）。
+
+### 10.9 `LS-5d`：DataType Settings 四表（`program.database.data`，自 `LS-5` 单列）
+
+> **草案（2026-12-21，`LS-5d` `M0` 准入补齐；`M1` 开工前定稿）**。依据：DA221（Settings 四表单列 `LS-5d`，
+> 归属 `LS-5` 本片、不另立业务域）、DA85、DA148（`LS-5` 登记）、DA158（`nativeL2IndexRow` 默认 `true`）、
+> DA213 §7.1.3、DA214/DA215（native 基线口径、本轮不翻默认）、DA216–DA218（`LS-8` 的 `M0`/语料 pin 形态）、
+> DA220（native 基线钉正）、DA222（npp 语料 pin 复核）。
+> 片设计：`design/l2-slice-datatype-settings-design.md`。状态：**登记、未立项；`M0` 只落文档，`M1` 未开工**。
+> §10.5 曾明写「Settings 四表归属未定、不在本节义务内」，本条承接该归属。
+> 本条只写义务与不变量，不写实现方案。
+
+**范围（内核可以拿走的）**
+
+1. 四张长键（`0x03`）表的行读写原语（`ver=1`，2026-12-21 源码核对）：
+   `Default Settings` / `Instance Settings`（同形：键名 `SettingsID`，4 列
+   `Long, Short, Long, String` = `AssociationID` / `Settings Name Index` / `Long Value` / `String Value`，
+   `SettingsDBAdapterV1.java:43-49`、`:66-69`）；
+   `Default Settings Names` / `Instance Settings Names`（同形：键名 `NameIndex`，1 列 `String` = `Settings Name`，
+   `:51-53`、`:70-71`）。表名常量 `DataTypeManagerDB.java:104`、`ProgramBasedDataTypeManagerDB.java:44`；
+   名表名由 `tableName + " Names"` 派生（`:65`）。
+2. **索引兄弟只有两张主表有**：`createTable(name, V1_SETTINGS_SCHEMA, new int[] { 0 })` 建出
+   `Default Settings#0` / `Instance Settings#0`（`0x33`，`IndexField(Long,Long)`，索引列 `AssociationID`）；
+   读走 `NativeIndexFieldIterator`、维护写走 `FieldIndexTable.tryNativeMaintain`，不新增索引语义。
+   **两张名表没有 `#0`**（`createTable` 不带索引数组），不得按「每表都有索引兄弟」实现。
+3. **键语义两条，内核不得改写**：
+   - **K1** 主表行键 = `Table.getKey()`（`maxKey+1`，空表 `0`；`SettingsDBAdapterV1.java:99`、
+     `db/Table.java:1049-1074`）；
+   - **K2** 名表行键 = `Math.max(1, Table.getKey())` 且 `(short)` 截断，`1..32766`
+     （`:195`、`:202-203`；上限护栏 `:196-199`），且名表行**只增不删**（`:122-140` 只删主行）。
+   内核只保证「给定键的字节原值往返」，**不得**压缩/复用名索引、不得给主表另立分配器。
+4. **`AssociationID` 三源混合、只存原值**：数据类型设置写 `datatype_id`（`DataTypeSettingsDB.java:196-209`）；
+   组件设置写**组件行键**（`DataTypeComponentDB.java:529/538/547/554`，与数据类型设置同一张 `Default Settings`）；
+   实例设置写 `AddressMap` 地址长键（`ProgramBasedDataTypeManagerDB.java:292`、`:329-331`）。
+   解析（`datatype_id` 高位种类、地址键编解码）、规范化与存在性校验留壳侧。
+5. **建表非惰性、写入惰性**：四表在 `initializeAdapters` 即建（`DataTypeManagerDB.java:310-422`，Settings 在 `:382`；
+   Instance 只在 `addrMap != null` 时附加创建，`ProgramBasedDataTypeManagerDB.java:71-76`），
+   行在首次 `createSettingsRecord` 才写。内核按普通长键表对待，不引入特殊生命周期。
+
+**不变量（内核不得越界）**
+
+1. 不持有、不构造、不缓存 `SettingDB` / `Settings` / `SettingsDefinition` / `DataType` 等 Java 对象；
+   `settingsCache(200)` / `instanceSettingsCache(200)` / 名索引内存 map（`initNameMaps`，`:171-185`）留壳侧。
+2. 不解释跨表/跨域列的值语义：`AssociationID` 只存 long 原值，禁止按 `datatype_id` 高位解码、禁止把地址键
+   当普通行键重编、禁止校验关联对象存在性；`Long Value` / `String Value` 只存原值（`null` 合法）。
+3. **名称 intern 与删除级联都留 Java**：名索引分配（`:187-211`）、名表行的「只增不删」语义、
+   `deleteDataTypeRecord → removeAllSettingsRecords`（`DataTypeManagerDB.java:2635`）、组件 settings 清理
+   （`DataTypeComponentDB.java:580-583`）、`moveAddressRange` 改 association 键（`:228-283`）均不迁。
+   内核只提供行级 `create/update/delete` 原语。
+4. **不得引第二个记录键分配器**（K1/K2）：主表键只能来自 `Table.getKey()`，名索引只能由壳侧 intern 给出。
+5. **两套主表 schema 同形，codec 不得按表名分派**：`Default Settings` 与 `Instance Settings` 的 schema 逐字段相同，
+   `Default Settings Names` 与 `Instance Settings Names` 亦然；任何「按表名前缀猜 Default/Instance」的实现视为越界。
+6. **事件面不改**：`DATA_TYPE_SETTING_CHANGED`（按地址 `ProgramDataTypeManager.java:87-90`、按类型 `:177-184`）
+   的类型、顺序、参数与发出位置在本片不变。按 a/b/c 与 `LS-6`/`LS-7`/`LS-8` 先例，本片沿用「行写下沉、事件留壳」，
+   与共同不变量 2（DA174 订正）的偏差登记为**同一已知偏差**，留待 T2 统一收口，不新增第三种做法。
+7. **零行不冒充通过**：四表在两语料 `-noanalysis` 口径恒 0 行（`root=-1`），`M3` 的行等价只能由**构造负载**背；
+   全分析口径的非空读数（npp `2/1/4193/1`）不可判（DA27 §4、DA90），不得作为判据。
+8. 不改 `.gbf` 字节布局、不改 schema 版本/列序/列类型、不 bump `GN_ABI_VERSION`（现值 `0x0001_0006`）。
+
+**证据口径**
+
+1. **空形状等价 + 构造负载行等价，两套都必须给**：四表两语料 `-noanalysis` 的 `ver` / `root=-1` / `rows=0`
+   逐表一致只证「空表形状相同」；行等价由 `DBHandle.saveAs` 真实落盘 `.gbf` 的构造负载双腿逐字节同证明
+   （负载形状见片设计 §4.3：名索引 1→2、同 association 多 name、跨 association 同 name、
+   `Long` 覆盖 `0/-1/Long.MIN`、`String` 覆盖 `null`/空串/非空、两份主表均非空、区间删一次）。
+2. **逐表 digest 差分对**（两语料，`-noanalysis`）：四表用 `TableDigest.java` vs `dbdump --digest`；
+   判据是表数 / 行数 / 逐键 `keyfnv` / 逐体 `bodyfnv`，**不用整文件 sha 或固定 `bytes`**（DA218）。
+   0 行时该对只输出 `count=0`，结论只能写「空形状 + `count=0`」。
+3. **索引兄弟**：两张 `#0` 用 `TableRawDigest.java -StoredKeys` vs `dbdump --verify`；
+   键多重集 == 主表 `AssociationID` 列编码值多重集；索引行数 == 主表行数（含 0 行时两侧同给）。
+4. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump` 同值。
+5. **非退化**：native 口径 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/0/0/3**
+   （DA220 口径；**以 `M1` 动工前复跑为准**），失败集 `new=0 gone=0`；新测试只增加 `takes`。
+
+**停车条件**
+
+1. 需要改 `.gbf` 布局 / schema / 列序 / 列类型，或需非 append-only 扩 ABI ⇒ 停。
+2. 需要为四表引入内核主键分配或键校验（违反 K1）⇒ 停，另立内核单元。
+3. 需要内核做名称 intern/去重、名索引压缩/复用/删除，或动 `1..32766` 上限（违反 K2）⇒ 停。
+4. 需要内核解释 `AssociationID`（`datatype_id` 高位解码、地址键编解码）或校验其存在性/唯一性 ⇒ 停。
+5. 需要把删除级联或 `moveAddressRange` 改键迁进内核 ⇒ 停（不变量 3）。
+6. 两语料四表 0 行却要求「双语料行等价通过」而不接受构造负载兜底，或用全分析读数外推 ⇒ 停并报数。
+7. shell32 语料在 `A12` 完成前无法 pin/取证，却要求双语料通过 ⇒ 停并报数。
+8. 需要把 `Properties` / `DataTypeManager` 版本表 / Program properties 拉进本条范围 ⇒ 停，另立单元。
+9. 遇到 `0x30`/`0x80` 的 Byte 索引分量时，不得把带界定位当作已等价（DA213 §7.1.3）。
+   （本片 `#0` 是 `0x33`（Long,Long），不触发；保留为适用条件。）
+10. 任何要求翻开关默认、或改事件产生位置以「配合」本片的设计 ⇒ 停（DA215；不变量 6）。
+
+**回退**
+
+独立开关建议名 `-Dghidra.db.nativeSettingsRowCodec.enabled`（默认 `false`，本单只建议、未落代码；与
+§10.3/§10.4/§10.5 的 DT 三开关、§10.1 的 `nativeL2IndexRow`、§10.7 的 `nativeFunctionRowCodec`、
+§10.8 的 `nativeReferenceRowCodec` 相互独立、互不牵连）。语义＝**域分类/取证门，不是第二存储路径选择器**：
+单独开它零行为变化，真正走内核仍要全局三开关同调（`NativeTableStorage.java:516-519`）。
+分类器只按 schema 精确匹配：两张主表同形（键名 `SettingsID` + 4 列）→ 同一 kind，
+两张名表同形（键名 `NameIndex` + 1 列 `String`）→ 同一 kind，**不按表名区分 Default/Instance**。
+回退＝测试树内对拍回退（§10 前言注，DA172）；关闭时字节不变、产物仍可被纯 Java 引擎打开（共同不变量 1）。
+开关骨架与单测**不在 `M0` 文档单内落地**，由后续实施单提交（片设计 §6）。
