@@ -1730,6 +1730,9 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 2. **C2 577**（DA202：C2 剩余登记债务）。
 3. **DA184**（`LS-2` 残余 8 条后续依赖）。
 
+> **DA223 追记（2026-12-20）**：**DBK-1 已核**——`DBIndexedTableTest` 24/24 绿（run `50610549577`），但为「回退下的绿」，
+> 原生 `0x35` 能力仍缺（见 DA223）；排序文字不变，顺序下一项为 **C2 577**。
+
 ### 四、`LS-5c` 边界四项（只登记，不排期）
 
 按 DA213 §四：① 落盘形态偏差（`DBHandle.saveAs` 代 analyzeHeadless 工程壳）；② 夹具钉死 `Source Data Type ID` / `Source Sync Time` / `Last Change Time`；③ 产品路径写不出 `0xff` 键；④ `M1` 边界未覆盖（type-6 满叶分裂、变长记录超过约 1014 字节）。`maxKey` 不记属 §7.2 C1 既有登记，不计入本四项。
@@ -1823,3 +1826,71 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 1. shell32 腿的语料 pin（版本/sha256）与 `A12` 排期——决定 ① 何时整条闭。
 2. `Thunk Functions` shell32 169 行的行等价、标签两表构造负载兜底（⑤ 的剩余面）。
 3. `LS-6` 立项时点与 `M1` 开工（须 ① 双语料闭）。
+
+---
+
+## DA223 DBK-1 复核落账：`DBIndexedTableTest` 24/24 绿但为「回退下的绿」，原生 `0x35` 能力仍缺（2026-12-20）
+
+**日期**：2026-12-20　**基线**：`d9fa33dc8e28c991a66fe6742ee549070385d804`（`master`，PR #26 `docs/da222` 合并提交）
+**状态**：docs-only；只落 DBK-1 的复核结果与可复跑工具。不改产品代码、不建分支、不推送、不改 ABI（`GN_ABI_VERSION` 保持 `0x0001_0006`）、不改 `.gbf` 布局、不改任何开关默认（DA215）。历史条目正文不改。
+**编号**：`DA223`。收号自检（2026-12-20，`d9fa33dc`）：`decision-log*.md` 内最大正式号为 `DA222`，`DA223` 未被占用；与 DA222 之后首个可用号一致。
+
+### 一、结论
+
+1. **24/24 绿成立**：run <https://github.com/StandonJoyner/ghidra/actions/runs/50610549577>（success，head `aec566a8`，约 5 min），
+   artifact `dbk1-verify` **13,654 B**；`db.DBIndexedTableTest` **tests=24 failures=0 errors=0 skipped=0**，
+   24 条逐例 PASS（名单见 `24-cases.tsv`）。
+2. **不是全 Java 空绿**：探针正控 `DBK1_POSITIVE_CONTROL_POINT_QUERIES_DELTA=1` 证明同一 JVM 内可路由的 `0x33`
+   点查确由内核作答，原生 DLL 已生效。
+3. **但 `0x35` 仍不可路由**：`DBK1_IS_ROUTABLE_0x35=false`、`DBK1_UNSUPPORTED_DELTA=1`、
+   `DBK1_SERVED_ROWS_DELTA=0`、`DBK1_POINT_QUERIES_DELTA=0`、`DBK1_FALLBACK_WARNINGS_DELTA=0`；
+   breakdown 两行 `REASON key_order_unmapped count=1`、`COLUMN dbk1bin#0 reason=key_order_unmapped count=1`。
+4. **定性：回退下的绿**。`KeyOrder::for_key_type` 无 `0x35`、`compare_var_keys` 仍字符串序 ⇒
+   DBK-1 的「解除＝24/24 绿」按字面已满足，但**终态「Var-key family 支持二进制键」未满足，原生 Binary 索引读能力仍缺**。
+5. 债务顺序随之更新：**DBK-1 已核**，下一项 **C2 577**（DA221 §三 只排序不排期，不改它的排序）。
+
+### 二、探针原文
+
+```
+DBK1_IS_ROUTABLE_0x35=false
+DBK1_POSITIVE_CONTROL_POINT_QUERIES_DELTA=1
+DBK1_UNSUPPORTED_DELTA=1
+DBK1_SERVED_ROWS_DELTA=0
+DBK1_POINT_QUERIES_DELTA=0
+DBK1_FALLBACK_WARNINGS_DELTA=0
+REASON key_order_unmapped count=1
+COLUMN dbk1bin#0 reason=key_order_unmapped count=1
+```
+
+### 三、工具与证据入库
+
+| 路径 | 内容 |
+|---|---|
+| `docs/programdb/tools/dbk1-verify/ci-dbk1-verify.yml` | 复核 workflow；触发**只有 `workflow_dispatch`**（无 push 触发），检出固定 `d9fa33dc` |
+| `docs/programdb/tools/dbk1-verify/Dbk1BreakdownProbeTest.java` | 正控 + `0x35` 归因探针（`REASON`/`COLUMN` breakdown） |
+| `docs/programdb/tools/dbk1-verify/README.md` | 默认分支前置、scratch 复跑口径、正控与 `0x35` 期望值、artifact 名 |
+| `docs/programdb/evidence/dbk1-verify/20261220/REPORT.md` | 本轮复核报告 |
+| `docs/programdb/evidence/dbk1-verify/20261220/24-cases.tsv` | 24 例逐例名单与依据（**源文件原样**；`local_run_2026-12-20` 列是跑前状态 `NOT_RUN`，本轮结果以 run 为准） |
+| `docs/programdb/evidence/dbk1-verify/20261220/MANIFEST.md` | run 链接、artifact 名与大小、探针原文、artifact 内未入库的日志/XML 清单 |
+
+### 四、DBK-1 状态
+
+- **复核状态**：已核（`STAGE-INDEX.md` `LS-1` 行由「登记修复单元、不声称已修」改为「已证：24/24 绿（回退），原生 `0x35` 能力仍缺」）。
+- **解除条件**（DA201：`DBIndexedTableTest` 24/24 绿）：**按字面已满足**。
+- **终态**（DA201：`key_shape` 返回 `Var{pk_len:Some(8)}` 且 Var-key family 支持二进制键）：**未满足**——
+  `KeyOrder` 无 `0x35`、`compare_var_keys` 仍字符串序、`NativeIndexFieldIterator.isRoutableKeyType(0x35)` 为 false、
+  `FieldIndexTable.refusesUnmappedKeyOrder()` 在碰内核前返回。
+- 因此 **DBK-1 不按「已修复」关账**：本次只关闭「是否 24/24 绿」这一问，原生 Binary 索引读仍是缺口，
+  需要另立内核单元（键序 + 二进制比较）才能改终态。
+
+### 五、不动的东西
+
+- 不改产品代码/测试/开关默认/ABI/`.gbf` 布局；不把 scratch 的 push 触发带进 master。
+- 不改 DA201/DA220/DA221 历史条目正文；DA221 §三 只在末尾追加 DA223 追记，不改原排序文字。
+- **不宣称 DBK-1 已修复、不宣称 `0x35` 原生读已落地**；24/24 绿不得当作原生能力证据。
+
+### 六、未决
+
+1. 原生 `0x35` 键序与 `BinaryField` 逐字节比较是否单独立项（DBK-1 内核单元）。
+2. scratch 复跑所用临时 push 触发 workflow 的清理时点（不得进 master）。
+3. `C2 577` 的排期（DA221 §三 顺序下一项）。
