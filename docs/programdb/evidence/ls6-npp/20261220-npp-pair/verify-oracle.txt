@@ -1,0 +1,3 @@
+# LS-6 dbdump --verify oracle：只含 count>0 的表
+# dropped(count=0): Thunk Functions, Thunk Functions#0
+DIGEST Function Data count=8351 keyfnv=34bf8c80711cc210 bodyfnv=c4853941df22c443

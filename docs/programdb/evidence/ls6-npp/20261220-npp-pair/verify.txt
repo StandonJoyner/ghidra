@@ -1,0 +1,18 @@
+# LS-6 npp 腿 verify（provenance）
+# tag=npp
+# source-project=/home/runner/work/ghidra/ghidra/build/ls6-npp/work/npp-proj
+# database=/home/runner/work/ghidra/ghidra/build/ls6-npp/work/npp-proj/ls6npp.rep/idata/00/~00000000.db/db.1.gbf
+# db-bytes=20250624
+# db-sha256=c0b9e2ed4c74289f364980c301301a14b74032fca44052a9d8fd91b33e10495f
+# corpus=/home/runner/work/_temp/nppx/notepad++.exe
+# corpus-bytes=8546288
+# corpus-sha256=c52c9ed2ec6d0b5b3f243b29f2124f98db56b6ba92bb42a9af2665709464b3cf
+# tables=Function Data,Thunk Functions,Thunk Functions#0
+# dbdump=/home/runner/work/ghidra/ghidra/native/ghidra-native/target/release/dbdump
+# command=/home/runner/work/ghidra/ghidra/native/ghidra-native/target/release/dbdump <db> --verify /home/runner/work/ghidra/ghidra/build/ls6-npp/work/verify-oracle.txt
+# oracle kept=1 dropped=4（count=0 与缺表条目由差分脚本单独记为 EMPTY/ABSENT）
+dbdump: 100 tables in /home/runner/work/ghidra/ghidra/build/ls6-npp/work/npp-proj/ls6npp.rep/idata/00/~00000000.db/db.1.gbf, usable page bytes 16379
+ORACLE warning: /home/runner/work/ghidra/ghidra/build/ls6-npp/work/verify-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from
+VERIFY Function Data PASS count=8351
+RESULT: PASS
+# exit=0

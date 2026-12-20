@@ -1,0 +1,30 @@
+--- /tmp/orig-pair.sh	2026-12-20 15:36:54.282945400 +0800
++++ build/ls6-npp/run-ls6-npp-pair.sh	2026-12-20 16:54:29.476743531 +0800
+@@ -91,6 +91,10 @@
+ PROJ="$WORK/npp-proj"
+ PROGRAM=notepad++.exe
+ rm -rf "$PROJ"
++# SCRATCH HARNESS FIX (not in the delivered script): DefaultProjectManager.createProject()
++# throws "Directory not found: <project location>" when the project location does not exist,
++# so the directory has to be recreated after the rm -rf above.
++mkdir -p "$PROJ"
+ "$GHIDRA_HOME/support/analyzeHeadless" "$PROJ" ls6npp \
+ 	-import "$CORPUS" -noanalysis -scriptPath "$SCRIPTS" \
+ 	-postScript TableDigest.java "Function Data" "Thunk Functions" "Function Tags" "Function Tag Map" \
+@@ -102,7 +106,15 @@
+ [ "$java_rc" -eq 0 ] || die "analyzeHeadless exit=$java_rc（见 $WORK/java-leg-raw.txt）"
+ 
+ # headless 的日志前缀各版本不同：保留证据行；一行都留不下时保留原文并显式告警。
+-grep -E '^(DIGEST|ABSENT|NOINDEX|ERROR|RESULT|ROW|SCHEMA|# )' "$WORK/java-leg-raw.txt" >"$WORK/java-digest.txt" || true
++# SCRATCH HARNESS FIX (not in the delivered script): this build logs every script println as
++# "INFO  <Script>.java> <line> (GhidraScript)", so the anchored greps below never match.
++# Normalise the "INFO  " prefix, the "<Script>.java> " tag and the trailing " (GhidraScript)"
++# suffix first, then filter.
++sed -E -e 's/^([A-Z]{4,5}[[:space:]]+)?([A-Za-z0-9_.$]+\.java> )?//' \
++	-e 's/[[:space:]]+$//' \
++	-e 's/[[:space:]]+\([A-Za-z0-9_.$]+\)$//' \
++	"$WORK/java-leg-raw.txt" >"$WORK/java-leg-norm.txt"
++grep -E '^(DIGEST|ABSENT|NOINDEX|ERROR|RESULT|ROW|SCHEMA|# )' "$WORK/java-leg-norm.txt" >"$WORK/java-digest.txt" || true
+ grep -E '^ROW ' "$WORK/java-digest.txt" >"$WORK/java-rows.txt" || true
+ if ! grep -qE '^(DIGEST|ABSENT) ' "$WORK/java-digest.txt"; then
+ 	cp "$WORK/java-leg-raw.txt" "$WORK/java-digest.txt"

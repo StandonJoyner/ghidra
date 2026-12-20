@@ -1,0 +1,9 @@
+LS6-NPP: repo=/home/runner/work/ghidra/ghidra work=/home/runner/work/ghidra/ghidra/build/ls6-npp/work
+corpus=/home/runner/work/_temp/nppx/notepad++.exe
+corpus_bytes=8546288
+corpus_sha256=c52c9ed2ec6d0b5b3f243b29f2124f98db56b6ba92bb42a9af2665709464b3cf
+dbdump=/home/runner/work/ghidra/ghidra/native/ghidra-native/target/release/dbdump
+dbdump_sha256=5b9904732178b8d679b63e109d857a11373cd3f987cf8d990cf39c8cc24f928f
+ghidra_home=/home/runner/work/_temp/ghidra-dist/ghidra_12.3_DEV
+git_head=f771869e328d5fcebfd9d951f9a05a5ead940c11
+database=/home/runner/work/ghidra/ghidra/build/ls6-npp/work/npp-proj/ls6npp.rep/idata/00/~00000000.db/db.1.gbf
