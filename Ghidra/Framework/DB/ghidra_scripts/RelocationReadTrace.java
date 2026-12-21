@@ -32,6 +32,7 @@
 // The same script runs in both legs of the M1 pair (all native switches off /
 // on). Line 1 is the only leg-specific line, so every other line must match
 // byte for byte; the last line pins the FNV-1a 64 of the body for a cheap gate.
+// The LEG line is excluded from that FNV, so both legs print the same value.
 //
 // Null and empty are distinct (`null` vs `hex=` with zero bytes; an empty
 // symbol is `symbol=""`). Binary values are lower-case hex; symbol names are
@@ -141,7 +142,9 @@ public class RelocationReadTrace extends GhidraScript {
 	private void write(String line) throws Exception {
 		out.write(line);
 		out.write('\n');
-		if (line.startsWith("RESULT") || line.startsWith("TRACE-FNV")) {
+		// LEG records the switch set, the one line the legs are allowed to differ in; leaving it
+		// out lets both legs print the same TRACE-FNV, which the body comparison can then use.
+		if (line.startsWith("RESULT") || line.startsWith("TRACE-FNV") || line.startsWith("LEG")) {
 			return;
 		}
 		traceFnv = fnvString(traceFnv, line);
