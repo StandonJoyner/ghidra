@@ -7,7 +7,7 @@
 > DA208/DA209/DA212（ABI 现值 `0x0001_0006`，T2 冻结点 `0x0001_0007`）。
 > 模板口径：`docs/programdb/design/l2-slice-datatype-signature-design.md`（LS-5c）§1/§4/§5/§7.1。
 >
-> **状态：`M0` 已完成并验证（DA216）；`M1` 已关账（DA227，2026-12-21：「`Relocation` 读路径对，两语料」）；`M2` 已关账（DA228，2026-12-21：范围 A「reloc 行写切换 + 计数器」）；`M3` 未开工**：
+> **状态：`M0` 已完成并验证（DA216）；`M1` 已关账（DA227，2026-12-21：「`Relocation` 读路径对，两语料」）；`M2` 已关账（DA228，2026-12-21：范围 A「reloc 行写切换 + 计数器」）；`M3` 进行中（2026-12-21：出口 runner 已落盘，两计数口径见 §4.2.1，CI 取证未跑）**：
 > 前置 ① 已闭（DA226：第二语料改 `node.exe`；npp 侧 DA218 33/33 PASS），`LS-4` 未片级关闭（§2.4）。
 > 交付不改代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认；`STAGE-INDEX.md` 与 `decision-log*` 只回填状态与
 > 片设计路径，**不动**判据、立项与取值范围口径（回填内容见 §6 第 5 项）。
@@ -18,7 +18,7 @@
 长键行读写走 `NativeTableStorage`，索引读走 `NativeIndexFieldIterator`，索引维护写走 `FieldIndexTable.tryNativeMaintain`。
 所以本片的交付**不是**新增下沉代码，而是把「本域已在内核」这件事按片口径**证成并关账**：两语料逐表 digest 差分对、
 写路径双腿等价、无 JVM 读回、索引与主表一致；再由 `M3` 出口判据把它钉死。
-当前卡点：前置 ① 已于 2026-12-21 由 `node.exe` 闭合（DA226），`M1` 已关账（DA227），`M2` 已关账（DA228）；`M3` 未开工。
+当前卡点：前置 ① 已于 2026-12-21 由 `node.exe` 闭合（DA226），`M1` 已关账（DA227），`M2` 已关账（DA228）；`M3` 进行中（runner 已落盘，§4.2.1 口径已定，CI 取证未跑）。
 
 ## 1 范围与非目标
 
@@ -252,7 +252,7 @@
 | `M0` | 盘点与骨架：表/列/键/索引/事件/调用点台账（本文件 §1/§3），现状证据清单（npp 有、shell32 缺），开关骨架（若选 A），证据目录与脚本形态 | ① 本设计；② `RelocationNativeRowSwitch`（默认关、只分类计数）；③ `docs/programdb/evidence/ls8-reloc/README` 级落盘约定与 `run-ls8-reloc-pair.ps1` 骨架（照 `run-ls5c-rawtable-pair.ps1` 形态） | 无 | **已完成并验证（DA216）**：开关默认关、产品零调用点、7 单测 7/7 |
 | `M1` | 只读路径取证：两语料（先 npp）`dbdump --digest Relocations,Relocations#0` vs Java oracle（主表 `TableDigest.java`、索引列 `TableRawDigest.java -StoredKeys`）+ `dbdump --verify`（同文件两腿）+ 五个读入口的返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭（§2.2）；npp 可先预演 | **已关账（DA227，2026-12-21）**：npp 33/33（DA218）；第二语料 `node.exe` 19 表全 MATCH；`M1-B` 两腿 trace 0 差异、data-only FNV 两腿同，`Relocations` 13,234（npp）/ 83,064（node），详见 §4.1.1 |
 | `M2` | 写路径取证：构造负载双腿（`status` 0..6 × `Bytes` null/非 null × `Values` 0/1/3 元素 × 同址多行），行写 + 索引维护，跨引擎互读，undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`（`rowWrites`/`maintenanceWrites`/`fallbackWarnings`）、`report.md` | `M1` 关账；`A13` 现状（只用 `allocKey`，不依赖 delete） | **已关账（DA228，2026-12-21）**：「范围 A：reloc 行写切换 + 计数器」，计数在 `RelocationNativeRowSwitch`；C2 run `50718186783` 两语料 trace 差异 0、索引行数==主表行数 83,109 / 13,279、`fallbackWarnings=0`、4 个 oracle `dbdump --verify` 全 PASS；`maintenanceWrites`/`fallbackWarnings` 记 "deferred to M3"，详见 §4.1.2 |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料基线库（`node.exe`；`A12` 已完成，DA226） | **未开工** |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料基线库（`node.exe`；`A12` 已完成，DA226） | **进行中（2026-12-21）**：出口 runner `docs/programdb/tools/ls8-m3/run-ls8-reloc-m3-pair.sh`（digest 差分对 + 4 次 `dbdump --verify` + `full_db_mask_compare.py` 全库掩码行比对 + 两计数断言）与计数口径 §4.2.1 已落盘；CI 取证未跑 |
 
 ### 4.1.1 `M1` 结果（2026-12-21，DA227，已关账）
 
@@ -317,6 +317,25 @@
 
 附加不变量（非出口判据，但 `M1`/`M2` 必查）：`fallbackWarnings=0`；`deleteRefused=0`（本域无 delete 调用面）；
 `unsupportedIterators` 不因 `0x33` 增加；`M2` 的 `maintenanceWrites` ≥ 写入行数（索引项逐条落）。
+
+### 4.2.1 `M3` 两个计数的口径（2026-12-21 裁定）
+
+`M2` 把 `maintenanceWrites`/`fallbackWarnings` 记为 "deferred to M3"（§4.1.2、DA228 §一/§七）。`M3` 按下列五条收：
+
+1. **全局口径，不做按域归因。** 两者保持 `db.NativeIndexFieldIterator` 的全局静态量；§4.2 的两条不变量在全局口径下成立且更强
+   （全局 `fallbackWarnings=0` 必然蕴含本域 0）。按域归因是实现层的额外收益，**不属 `M3` 出口**，记为残余。
+2. **`maintenanceWrites` 判据只在 native 腿生效**，分母用适配器的 `rowWrites`（`M2` 已举证的同一个量），要求
+   `maintenanceWrites >= rowWrites`，不满足即 fatal。Java 腿该值按定义为 0，**不作为失败**，但证据逐次打印并在台账写明
+   「Java 腿 `maintenanceWrites` 恒 0，比较不适用」，不得用 0 冒充通过。
+3. **`fallbackWarnings` 保持全局、6 个落点全计**（现状不改），`M3` 只断言两腿全程 `== 0`。消费期
+   `NativeFallbackFieldIterator:207` 的回退天然被全局计数覆盖；适配器前后差值方案（会漏掉该落点）**不采用**。
+4. **机制 A**：直接读现有 `public static` 访问器（`NativeIndexFieldIterator.maintenanceWrites()`/`fallbackWarnings()`，
+   `NativeIndexFieldIterator.java:145,157`），**不改 `db` 层、不新增 public API、ABI 不动**。**不并入**
+   `RelocationNativeRowSwitch.countersText()`：`M2` 的 `WIRING-COUNTS` 行与 `RelocationNativeRowSwitchTest` 中「不含这两项」
+   的断言保持原样。证据走 `RelocationWiringCounters` 既有的独立 `DB-COUNTERS` 行；新断言只在 `M3` runner
+   `docs/programdb/tools/ls8-m3/run-ls8-reloc-m3-pair.sh`，**不改** `M2` 的 `run-ls8-reloc-write-pair.sh` 及其正则。
+5. **边界**：两个计数是 `M3` 的出口子项，不是前置补丁。**不重跑** `M2` 写路径对、不补造 `M2` 证据入仓；
+   `M3` 自己的 digest 差分对顺带产出 `DB-COUNTERS` 即为举证。
 
 ### 4.3 证据落盘口径（沿用 `evidence/ls5c-signature` 形态）
 
