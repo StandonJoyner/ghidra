@@ -183,7 +183,7 @@ run_leg() { # $1=leg $2=native(true|false) $3=dir
 
 	local rc_tag=0 rc_map=0 rc_thunk=0
 	{
-		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-payload.sh tag=$TAG leg=$leg tables=Function Tags,Function Tag Map"
+		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-payload.sh tag=$TAG leg=$leg tables=Function_Tags,Function_Tag_Map"
 		printf '%s\n' "$tag_all"
 	} >"$dir/tag-oracle.txt"
 	"$DBDUMP" "$db" --verify "$dir/tag-oracle.txt" >"$dir/tag-verify.out" 2>"$dir/tag-verify.err"
@@ -192,11 +192,11 @@ run_leg() { # $1=leg $2=native(true|false) $3=dir
 	printf '%s\n' "$idx_all" | grep -E '^DIGEST Function Tag Map#0 ' >"$dir/tagmap-oracle-body.txt"
 	printf '%s\n' "$idx_all" | grep -E '^DIGEST Thunk Functions#0 ' >"$dir/thunk-oracle-body.txt"
 	{
-		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-payload.sh tag=$TAG leg=$leg storedkeys=1 table=Function Tag Map#0"
+		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-payload.sh tag=$TAG leg=$leg storedkeys=1 table=Function_Tag_Map#0"
 		cat "$dir/tagmap-oracle-body.txt"
 	} >"$dir/tagmap-oracle.txt"
 	{
-		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-payload.sh tag=$TAG leg=$leg storedkeys=1 table=Thunk Functions#0"
+		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-payload.sh tag=$TAG leg=$leg storedkeys=1 table=Thunk_Functions#0"
 		cat "$dir/thunk-oracle-body.txt"
 	} >"$dir/thunk-oracle.txt"
 	"$DBDUMP" "$db" --verify "$dir/tagmap-oracle.txt" >"$dir/tagmap-verify.out" 2>"$dir/tagmap-verify.err"
