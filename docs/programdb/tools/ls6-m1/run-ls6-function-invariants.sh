@@ -131,8 +131,10 @@ measure() { # $1=phase $2=leg $3=native $4=project
 		local one
 		one=$(digest_lines "$log")
 		local absent
-		# ABSENT lines carry the same headless prefix as DIGEST lines, so strip it first
-		absent=$(sed -E 's/.*> //' "$log" | grep -cE "^ABSENT ${table}\$" || true)
+		# 'INFO  TableRawDigest.java> ABSENT Function Tag Map (GhidraScript)' -> strip both
+		# the headless prefix and the trailing script marker before matching
+		absent=$(sed -E 's/.*> //' "$log" | sed -E 's/[[:space:]]+$//' \
+			| sed -E 's/[[:space:]]+\([A-Za-z]+\)$//' | grep -cE "^ABSENT ${table}\$" || true)
 		[ -n "$one" ] || [ "$absent" -gt 0 ] \
 			|| fatal "$phase/$leg: neither DIGEST nor ABSENT for $table"
 		idx_all="$idx_all$one"$'\n'
