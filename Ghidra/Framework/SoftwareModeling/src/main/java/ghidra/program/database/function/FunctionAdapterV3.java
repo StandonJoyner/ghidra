@@ -88,7 +88,43 @@ class FunctionAdapterV3 extends FunctionAdapter {
 	 */
 	@Override
 	void removeFunctionRecord(long functionKey) throws IOException {
-		table.deleteRecord(functionKey);
+		if (!FunctionNativeRowSwitch.isEnabled()) {
+			table.deleteRecord(functionKey);
+			return;
+		}
+		try {
+			table.deleteRecord(functionKey);
+		}
+		catch (IOException e) {
+			// LS-6 M2 (D5): a refused row delete is counted and rethrown, never
+			// swallowed, so the caller sees the same failure it would without the
+			// switch (contract §10.7 rollback clause).
+			FunctionNativeRowSwitch.recordDeleteRefused();
+			throw e;
+		}
+	}
+
+	/**
+	 * LS-6 M2 (D2): route one row write through the switch gate. While the switch
+	 * is off this is exactly the previous {@code table.putRecord} call; while it is
+	 * on the successful write is counted and a refused one is counted and
+	 * rethrown.
+	 * @param rec row to write
+	 * @throws IOException if the storage layer refuses the row
+	 */
+	private void putRecordCounted(DBRecord rec) throws IOException {
+		if (!FunctionNativeRowSwitch.isEnabled()) {
+			table.putRecord(rec);
+			return;
+		}
+		try {
+			table.putRecord(rec);
+		}
+		catch (IOException e) {
+			FunctionNativeRowSwitch.recordWriteRefused();
+			throw e;
+		}
+		FunctionNativeRowSwitch.recordRowWrite();
 	}
 
 	/**
@@ -104,7 +140,7 @@ class FunctionAdapterV3 extends FunctionAdapter {
 	 */
 	@Override
 	void updateFunctionRecord(DBRecord functionRecord) throws IOException {
-		table.putRecord(functionRecord);
+		putRecordCounted(functionRecord);
 	}
 
 	/**
@@ -118,7 +154,7 @@ class FunctionAdapterV3 extends FunctionAdapter {
 		rec.setByteValue(CALLING_CONVENTION_ID_COL,
 			DataTypeManagerDB.UNKNOWN_CALLING_CONVENTION_ID);
 		rec.setIntValue(STACK_PURGE_COL, Function.UNKNOWN_STACK_DEPTH_CHANGE);
-		table.putRecord(rec);
+		putRecordCounted(rec);
 		return rec;
 	}
 
@@ -127,7 +163,15 @@ class FunctionAdapterV3 extends FunctionAdapter {
 	 */
 	@Override
 	RecordIterator iterateFunctionRecords() throws IOException {
-		return table.iterator();
+		RecordIterator it = table.iterator();
+		if (FunctionNativeRowSwitch.isEnabled()) {
+			// LS-6 M2 (D2): counted after the iterator was created, so a failed
+			// iterator construction is not reported as a read. A full scan is
+			// counted in rowReads only; which decoder serves its rows is decided
+			// inside db.NativeTableStorage and is not observable from here.
+			FunctionNativeRowSwitch.recordRowRead();
+		}
+		return it;
 	}
 
 	/**

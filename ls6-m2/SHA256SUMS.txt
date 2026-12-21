@@ -1,1 +1,2 @@
-f3ea5842acae69edf8f3075a763e244bd4d21c9536ba4bdf760a87ae2e557efb  REPORT.md
+3b67b0503ecfd5260a71ba2a670e4ca65aee6b5df733f5bf1e8fa11dd1f41ad2  ls6-m2-product-wiring.patch
+8ee04321f0ae77bab19577c5d77da31768a6b0b0717b6caba8709fd6b9730e57  REPORT.md

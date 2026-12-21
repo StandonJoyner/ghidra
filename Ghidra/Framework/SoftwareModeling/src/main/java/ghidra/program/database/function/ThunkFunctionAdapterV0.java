@@ -63,13 +63,29 @@ public class ThunkFunctionAdapterV0 extends ThunkFunctionAdapter {
 
 	@Override
 	RecordIterator iterateThunkRecords() throws IOException {
-		return table.iterator();
+		RecordIterator it = table.iterator();
+		if (FunctionNativeRowSwitch.isEnabled()) {
+			// LS-6 M2 (D2): full scan, counted in rowReads only — the decoder that
+			// serves these rows is chosen inside db.NativeTableStorage.
+			FunctionNativeRowSwitch.recordRowRead();
+		}
+		return it;
 	}
 
 	@Override
 	RecordIterator iterateThunkRecords(long linkedFunctionKey) throws IOException {
 		Field field = new LongField(linkedFunctionKey);
-		return table.indexIterator(LINKED_FUNCTION_ID_COL, field, field, true);
+		RecordIterator it =
+			table.indexIterator(LINKED_FUNCTION_ID_COL, field, field, true);
+		if (FunctionNativeRowSwitch.isEnabled()) {
+			FunctionNativeRowSwitch.recordRowRead();
+			// LS-6 M2 (D2): this read is the one place in the slice that asks for an
+			// index stream, so it is the only place that can report the decode split.
+			// Thunk Functions#0 is a 0x33 index, a shape the kernel serves (design
+			// §3.2), so ghidra.db.nativeL2IndexRow decides which decoder is asked.
+			FunctionNativeRowSwitch.recordIndexDecode(NativeIndexFieldIterator.isEnabled());
+		}
+		return it;
 	}
 
 	@Override
@@ -79,20 +95,55 @@ public class ThunkFunctionAdapterV0 extends ThunkFunctionAdapter {
 
 	@Override
 	void removeThunkRecord(long functionKey) throws IOException {
-		table.deleteRecord(functionKey);
+		if (!FunctionNativeRowSwitch.isEnabled()) {
+			table.deleteRecord(functionKey);
+			return;
+		}
+		try {
+			table.deleteRecord(functionKey);
+		}
+		catch (IOException e) {
+			// LS-6 M2 (D5): counted and rethrown, never swallowed.
+			FunctionNativeRowSwitch.recordDeleteRefused();
+			throw e;
+		}
 	}
 
 	@Override
 	void updateThunkRecord(DBRecord rec) throws IOException {
-		table.putRecord(rec);
+		putRecordCounted(rec);
 	}
 
 	@Override
 	DBRecord createThunkRecord(long thunkFunctionId, long referencedFunctionId) throws IOException {
 		DBRecord rec = THUNK_FUNCTION_SCHEMA.createRecord(thunkFunctionId);
 		rec.setField(LINKED_FUNCTION_ID_COL, new LongField(referencedFunctionId));
-		table.putRecord(rec);
+		putRecordCounted(rec);
 		return rec;
+	}
+
+	/**
+	 * LS-6 M2 (D2): route one thunk row write through the switch gate. The index
+	 * maintenance for {@code Thunk Functions#0} happens inside
+	 * {@code Table.putRecord}, so a successful call counts one row write and one
+	 * index maintenance is expected in the db package's global counters; both are
+	 * only observed, never driven, from here.
+	 * @param rec row to write
+	 * @throws IOException if the storage layer refuses the row
+	 */
+	private void putRecordCounted(DBRecord rec) throws IOException {
+		if (!FunctionNativeRowSwitch.isEnabled()) {
+			table.putRecord(rec);
+			return;
+		}
+		try {
+			table.putRecord(rec);
+		}
+		catch (IOException e) {
+			FunctionNativeRowSwitch.recordWriteRefused();
+			throw e;
+		}
+		FunctionNativeRowSwitch.recordRowWrite();
 	}
 
 }

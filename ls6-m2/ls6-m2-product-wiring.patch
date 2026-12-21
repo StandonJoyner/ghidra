@@ -1,0 +1,657 @@
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionAdapterV3.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionAdapterV3.java
+index f45946f0..ee102970 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionAdapterV3.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionAdapterV3.java
+@@ -88,7 +88,43 @@ class FunctionAdapterV3 extends FunctionAdapter {
+ 	 */
+ 	@Override
+ 	void removeFunctionRecord(long functionKey) throws IOException {
+-		table.deleteRecord(functionKey);
++		if (!FunctionNativeRowSwitch.isEnabled()) {
++			table.deleteRecord(functionKey);
++			return;
++		}
++		try {
++			table.deleteRecord(functionKey);
++		}
++		catch (IOException e) {
++			// LS-6 M2 (D5): a refused row delete is counted and rethrown, never
++			// swallowed, so the caller sees the same failure it would without the
++			// switch (contract §10.7 rollback clause).
++			FunctionNativeRowSwitch.recordDeleteRefused();
++			throw e;
++		}
++	}
++
++	/**
++	 * LS-6 M2 (D2): route one row write through the switch gate. While the switch
++	 * is off this is exactly the previous {@code table.putRecord} call; while it is
++	 * on the successful write is counted and a refused one is counted and
++	 * rethrown.
++	 * @param rec row to write
++	 * @throws IOException if the storage layer refuses the row
++	 */
++	private void putRecordCounted(DBRecord rec) throws IOException {
++		if (!FunctionNativeRowSwitch.isEnabled()) {
++			table.putRecord(rec);
++			return;
++		}
++		try {
++			table.putRecord(rec);
++		}
++		catch (IOException e) {
++			FunctionNativeRowSwitch.recordWriteRefused();
++			throw e;
++		}
++		FunctionNativeRowSwitch.recordRowWrite();
+ 	}
+ 
+ 	/**
+@@ -104,7 +140,7 @@ class FunctionAdapterV3 extends FunctionAdapter {
+ 	 */
+ 	@Override
+ 	void updateFunctionRecord(DBRecord functionRecord) throws IOException {
+-		table.putRecord(functionRecord);
++		putRecordCounted(functionRecord);
+ 	}
+ 
+ 	/**
+@@ -118,7 +154,7 @@ class FunctionAdapterV3 extends FunctionAdapter {
+ 		rec.setByteValue(CALLING_CONVENTION_ID_COL,
+ 			DataTypeManagerDB.UNKNOWN_CALLING_CONVENTION_ID);
+ 		rec.setIntValue(STACK_PURGE_COL, Function.UNKNOWN_STACK_DEPTH_CHANGE);
+-		table.putRecord(rec);
++		putRecordCounted(rec);
+ 		return rec;
+ 	}
+ 
+@@ -127,7 +163,15 @@ class FunctionAdapterV3 extends FunctionAdapter {
+ 	 */
+ 	@Override
+ 	RecordIterator iterateFunctionRecords() throws IOException {
+-		return table.iterator();
++		RecordIterator it = table.iterator();
++		if (FunctionNativeRowSwitch.isEnabled()) {
++			// LS-6 M2 (D2): counted after the iterator was created, so a failed
++			// iterator construction is not reported as a read. A full scan is
++			// counted in rowReads only; which decoder serves its rows is decided
++			// inside db.NativeTableStorage and is not observable from here.
++			FunctionNativeRowSwitch.recordRowRead();
++		}
++		return it;
+ 	}
+ 
+ 	/**
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionManagerDB.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionManagerDB.java
+index b3f242d7..1668cb73 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionManagerDB.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionManagerDB.java
+@@ -352,6 +352,25 @@ public class FunctionManagerDB implements FunctionManager {
+ 		return codeMgr;
+ 	}
+ 
++	/**
++	 * LS-6 M2 evidence hook (read-only). Returns the counters
++	 * {@link FunctionNativeRowSwitch} records at the
++	 * {@link FunctionAdapterV3} / {@link ThunkFunctionAdapterV0} call sites, in a
++	 * deterministic {@code key=value} line fragment.
++	 * <p>
++	 * This is not part of {@link FunctionManager} and no product path calls it; it
++	 * exists so the headless M2 evidence script can report per-leg liveness the
++	 * same way {@code db.NativeIndexFieldIterator} exposes its counters. The
++	 * counters cover only what the adapters themselves can see;
++	 * {@code maintenanceWrites} and {@code fallbackWarnings} are global db
++	 * quantities, read but never attributed here (DA230 §一.1).
++	 * @return {@code rowWrites=<n> rowReads=<n> nativeDecodes=<n> javaDecodes=<n>
++	 *         writeRefused=<n> deleteRefused=<n>}
++	 */
++	public static String nativeRowWiringCounts() {
++		return FunctionNativeRowSwitch.countersText();
++	}
++
+ 	@Override
+ 	public int getFunctionCount() {
+ 		return adapter.getRecordCount();
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionNativeRowSwitch.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionNativeRowSwitch.java
+index 03b031a7..6dd32dea 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionNativeRowSwitch.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/FunctionNativeRowSwitch.java
+@@ -15,25 +15,71 @@
+  */
+ package ghidra.program.database.function;
+ 
++import java.util.concurrent.atomic.AtomicLong;
++
+ /**
+- * LS-6 M0 feature switch for the native Function row codec
++ * LS-6 feature switch for the native Function row codec
+  * ({@code ghidra.db.nativeFunctionRowCodec.enabled}, default off).
+  * <p>
+- * M0 ships the switch skeleton only: nothing in product code reads it and no
+- * adapter is bound, so enabling the property changes no behaviour. The
+- * {@code Function Data}, {@code Thunk Functions}, {@code Function Tags} and
+- * {@code Function Tag Map} tables stay on the stock Java path. This is a
+- * classification/evidence gate, not a second path selector (design §3.8,
+- * DA219 ruling 5); even once a later milestone wires the kernel row codec to
+- * this single seam, the kernel only takes the row when the global
+- * {@code ghidra.db.nativeTable.*} switches are on, and turning this switch off
++ * This is a classification/evidence gate, not a second path selector (design
++ * §3.8, DA219 ruling 5). Which storage serves a row is decided inside
++ * {@code db.NativeTableStorage} by the global {@code ghidra.db.nativeTable.*}
++ * switches; flipping this switch alone changes no behaviour, and turning it off
+  * must reproduce the Java path with unchanged bytes (contract §10.7 rollback
+  * clause).
++ * <p>
++ * <b>LS-6 M2 wires the gate into the two {@code symbolID}-keyed adapters</b>:
++ * {@link FunctionAdapterV3} ({@code Function Data}) and
++ * {@link ThunkFunctionAdapterV0} ({@code Thunk Functions}) — M2 scope ruling D1
++ * of 2026-12-22, chosen because both keep an index sibling
++ * ({@code Thunk Functions#0}) and because M1 already measured K1 and the
++ * main-table/index row counts on them. The tag adapters
++ * ({@code FunctionTagAdapterV0}, {@code FunctionTagMappingAdapterV0}) are
++ * deliberately <i>not</i> wired in this milestone (ruling D1), and no schema
++ * classifier is added here: {@code forSchema(Schema)} stays a separate unit
++ * (ruling D6), so the adapters gate on {@link #isEnabled()} alone.
++ * <p>
++ * The adapters only count what their own call sites can see. They never select
++ * a storage path, and the counters are evidence, never control flow.
+  */
+ final class FunctionNativeRowSwitch {
+ 
+ 	static final String ENABLED_PROP = "ghidra.db.nativeFunctionRowCodec.enabled";
+ 
++	/*
++	 * Counter semantics (design §3.4/§3.5; M2 rulings D2/D5, 2026-12-22):
++	 *
++	 * rowWrites      adapter-issued create/update writes that returned
++	 *                successfully. This is NOT the kernel-acceptance counter:
++	 *                db.NativeTableStorage exposes no cross-module accessor, and
++	 *                M2 does not add one.
++	 * rowReads       iterator entry points created by the two wired adapters.
++	 *                A successful delete has no counter of its own (the ruling
++	 *                fixes the set at six); only its refusal side is counted.
++	 * nativeDecodes  those rowReads for which the kernel index stream was
++	 *                requested (ghidra.db.nativeL2IndexRow on). Only the thunk
++	 *                index read (0x33) can answer that from this module. Rows of
++	 *                a full table scan are served, or not, inside
++	 *                db.NativeTableStorage, so a full scan counts in rowReads
++	 *                only and is never guessed into this bucket.
++	 * javaDecodes    the complement of nativeDecodes for that same index read.
++	 * writeRefused   row writes whose storage call threw. The exception is
++	 *                recorded and rethrown, never swallowed (rollback clause:
++	 *                refuse explicitly and account, do not absorb).
++	 * deleteRefused  row deletes whose storage call threw, same treatment.
++	 *
++	 * Deliberately absent: maintenanceWrites and fallbackWarnings. Both are
++	 * global quantities of db.NativeIndexFieldIterator; they are read, not
++	 * attributed per domain, and are never written here as 0 (DA230 §一.1: the
++	 * java leg's fallbackWarnings=0 is a structural vacuous value, not evidence).
++	 */
++	private static final AtomicLong ROW_WRITES = new AtomicLong();
++	private static final AtomicLong ROW_READS = new AtomicLong();
++	private static final AtomicLong NATIVE_DECODES = new AtomicLong();
++	private static final AtomicLong JAVA_DECODES = new AtomicLong();
++	private static final AtomicLong WRITE_REFUSED = new AtomicLong();
++	private static final AtomicLong DELETE_REFUSED = new AtomicLong();
++
+ 	private FunctionNativeRowSwitch() {
+ 	}
+ 
+@@ -43,4 +89,78 @@ final class FunctionNativeRowSwitch {
+ 	static boolean isEnabled() {
+ 		return Boolean.parseBoolean(System.getProperty(ENABLED_PROP, "false").trim());
+ 	}
++
++	/**
++	 * Count one adapter-issued row write that returned successfully.
++	 */
++	static void recordRowWrite() {
++		ROW_WRITES.incrementAndGet();
++	}
++
++	/**
++	 * Count one iterator entry point created by a wired adapter.
++	 */
++	static void recordRowRead() {
++		ROW_READS.incrementAndGet();
++	}
++
++	/**
++	 * Count the decode side of an index-backed read and the stream it asked for.
++	 * @param nativeIndexStream true when the kernel index stream was requested
++	 */
++	static void recordIndexDecode(boolean nativeIndexStream) {
++		if (nativeIndexStream) {
++			NATIVE_DECODES.incrementAndGet();
++		}
++		else {
++			JAVA_DECODES.incrementAndGet();
++		}
++	}
++
++	/**
++	 * Count one row write whose storage call threw; the caller rethrows.
++	 */
++	static void recordWriteRefused() {
++		WRITE_REFUSED.incrementAndGet();
++	}
++
++	/**
++	 * Count one row delete whose storage call threw; the caller rethrows.
++	 */
++	static void recordDeleteRefused() {
++		DELETE_REFUSED.incrementAndGet();
++	}
++
++	static long rowWrites() {
++		return ROW_WRITES.get();
++	}
++
++	static long rowReads() {
++		return ROW_READS.get();
++	}
++
++	static long nativeDecodes() {
++		return NATIVE_DECODES.get();
++	}
++
++	static long javaDecodes() {
++		return JAVA_DECODES.get();
++	}
++
++	static long writeRefused() {
++		return WRITE_REFUSED.get();
++	}
++
++	static long deleteRefused() {
++		return DELETE_REFUSED.get();
++	}
++
++	/**
++	 * @return the six counters as one deterministic line fragment
++	 */
++	static String countersText() {
++		return "rowWrites=" + rowWrites() + " rowReads=" + rowReads() + " nativeDecodes=" +
++			nativeDecodes() + " javaDecodes=" + javaDecodes() + " writeRefused=" + writeRefused() +
++			" deleteRefused=" + deleteRefused();
++	}
+ }
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/ThunkFunctionAdapterV0.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/ThunkFunctionAdapterV0.java
+index 7dc16aac..55e54c74 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/ThunkFunctionAdapterV0.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/function/ThunkFunctionAdapterV0.java
+@@ -63,13 +63,29 @@ public class ThunkFunctionAdapterV0 extends ThunkFunctionAdapter {
+ 
+ 	@Override
+ 	RecordIterator iterateThunkRecords() throws IOException {
+-		return table.iterator();
++		RecordIterator it = table.iterator();
++		if (FunctionNativeRowSwitch.isEnabled()) {
++			// LS-6 M2 (D2): full scan, counted in rowReads only — the decoder that
++			// serves these rows is chosen inside db.NativeTableStorage.
++			FunctionNativeRowSwitch.recordRowRead();
++		}
++		return it;
+ 	}
+ 
+ 	@Override
+ 	RecordIterator iterateThunkRecords(long linkedFunctionKey) throws IOException {
+ 		Field field = new LongField(linkedFunctionKey);
+-		return table.indexIterator(LINKED_FUNCTION_ID_COL, field, field, true);
++		RecordIterator it =
++			table.indexIterator(LINKED_FUNCTION_ID_COL, field, field, true);
++		if (FunctionNativeRowSwitch.isEnabled()) {
++			FunctionNativeRowSwitch.recordRowRead();
++			// LS-6 M2 (D2): this read is the one place in the slice that asks for an
++			// index stream, so it is the only place that can report the decode split.
++			// Thunk Functions#0 is a 0x33 index, a shape the kernel serves (design
++			// §3.2), so ghidra.db.nativeL2IndexRow decides which decoder is asked.
++			FunctionNativeRowSwitch.recordIndexDecode(NativeIndexFieldIterator.isEnabled());
++		}
++		return it;
+ 	}
+ 
+ 	@Override
+@@ -79,20 +95,55 @@ public class ThunkFunctionAdapterV0 extends ThunkFunctionAdapter {
+ 
+ 	@Override
+ 	void removeThunkRecord(long functionKey) throws IOException {
+-		table.deleteRecord(functionKey);
++		if (!FunctionNativeRowSwitch.isEnabled()) {
++			table.deleteRecord(functionKey);
++			return;
++		}
++		try {
++			table.deleteRecord(functionKey);
++		}
++		catch (IOException e) {
++			// LS-6 M2 (D5): counted and rethrown, never swallowed.
++			FunctionNativeRowSwitch.recordDeleteRefused();
++			throw e;
++		}
+ 	}
+ 
+ 	@Override
+ 	void updateThunkRecord(DBRecord rec) throws IOException {
+-		table.putRecord(rec);
++		putRecordCounted(rec);
+ 	}
+ 
+ 	@Override
+ 	DBRecord createThunkRecord(long thunkFunctionId, long referencedFunctionId) throws IOException {
+ 		DBRecord rec = THUNK_FUNCTION_SCHEMA.createRecord(thunkFunctionId);
+ 		rec.setField(LINKED_FUNCTION_ID_COL, new LongField(referencedFunctionId));
+-		table.putRecord(rec);
++		putRecordCounted(rec);
+ 		return rec;
+ 	}
+ 
++	/**
++	 * LS-6 M2 (D2): route one thunk row write through the switch gate. The index
++	 * maintenance for {@code Thunk Functions#0} happens inside
++	 * {@code Table.putRecord}, so a successful call counts one row write and one
++	 * index maintenance is expected in the db package's global counters; both are
++	 * only observed, never driven, from here.
++	 * @param rec row to write
++	 * @throws IOException if the storage layer refuses the row
++	 */
++	private void putRecordCounted(DBRecord rec) throws IOException {
++		if (!FunctionNativeRowSwitch.isEnabled()) {
++			table.putRecord(rec);
++			return;
++		}
++		try {
++			table.putRecord(rec);
++		}
++		catch (IOException e) {
++			FunctionNativeRowSwitch.recordWriteRefused();
++			throw e;
++		}
++		FunctionNativeRowSwitch.recordRowWrite();
++	}
++
+ }
+diff --git a/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/function/FunctionNativeRowWiringTest.java b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/function/FunctionNativeRowWiringTest.java
+new file mode 100644
+index 00000000..b3532d6b
+--- /dev/null
++++ b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/function/FunctionNativeRowWiringTest.java
+@@ -0,0 +1,262 @@
++/* ###
++ * IP: GHIDRA
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ * 
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ * 
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package ghidra.program.database.function;
++
++import static org.junit.Assert.*;
++
++import org.junit.*;
++
++import db.DBHandle;
++import generic.test.AbstractGenericTest;
++import ghidra.program.database.ProgramDB;
++import ghidra.program.model.address.*;
++import ghidra.program.model.lang.*;
++import ghidra.program.model.listing.*;
++import ghidra.program.model.symbol.SourceType;
++import ghidra.program.util.DefaultLanguageService;
++
++/**
++ * LS-6 M2 (rulings D1/D2/D5): {@link FunctionNativeRowSwitch} is wired into
++ * {@link FunctionAdapterV3} ({@code Function Data}) and
++ * {@link ThunkFunctionAdapterV0} ({@code Thunk Functions}) for counting only.
++ * <p>
++ * Five obligations, all on the adapters' own call sites:
++ * <ol>
++ * <li>switch off: not one counter moves (the binding point is inert);</li>
++ * <li>switch on: a successful create/update counts one {@code rowWrites}, each
++ * iterator entry point counts one {@code rowReads};</li>
++ * <li>a successful delete moves no counter (the ruling fixes the set at six, so
++ * only the delete <i>refusal</i> side is counted);</li>
++ * <li>the {@code nativeDecodes}/{@code javaDecodes} split follows
++ * {@code ghidra.db.nativeL2IndexRow} on the one index-backed read
++ * ({@code Thunk Functions#0});</li>
++ * <li>enabling the switch changes no row data.</li>
++ * </ol>
++ * The counters are process wide, so every assertion uses a delta. The test needs
++ * the native memory runtime (C7 removed the Java memory planes); without it the
++ * class is skipped, exactly like the other native-only program tests.
++ */
++public class FunctionNativeRowWiringTest extends AbstractGenericTest {
++
++	private static final String PROP = "ghidra.db.nativeFunctionRowCodec.enabled";
++	private static final String INDEX_PROP = "ghidra.db.nativeL2IndexRow.enabled";
++
++	private String savedProp;
++	private String savedIndexProp;
++	private ProgramDB program;
++	private int transactionId = -1;
++	private AddressFactory addressFactory;
++
++	@Before
++	public void setUp() throws Exception {
++		savedProp = System.getProperty(PROP);
++		savedIndexProp = System.getProperty(INDEX_PROP);
++		System.clearProperty(PROP);
++		System.clearProperty(INDEX_PROP);
++
++		// C7 removed the Java memory planes: a ProgramDB cannot even be constructed
++		// without a native buffer manager. Skip instead of failing when the test JVM
++		// runs without the native module (same shape as RelocationNativeRowWiringTest).
++		DBHandle probe = new DBHandle();
++		boolean nativeReady = probe.getNativeBufferMgrHandle() != 0;
++		probe.close();
++		Assume.assumeTrue("native buffer manager unavailable (switch, DLL or build-id missing)",
++			nativeReady);
++
++		Language language = DefaultLanguageService.getLanguageService()
++				.getLanguage(new LanguageID("Toy:BE:64:default"));
++		try {
++			program = new ProgramDB("ls6-m2-wiring", language, language.getDefaultCompilerSpec(),
++				this);
++		}
++		catch (UnsupportedOperationException e) {
++			Assume.assumeTrue("native memory runtime unavailable: " + e.getMessage(), false);
++			return;
++		}
++		addressFactory = program.getAddressFactory();
++		transactionId = program.startTransaction("ls6-m2-wiring");
++	}
++
++	@After
++	public void tearDown() {
++		if (program != null) {
++			if (transactionId >= 0) {
++				program.endTransaction(transactionId, true);
++				transactionId = -1;
++			}
++			program.release(this);
++			program = null;
++		}
++		restore(PROP, savedProp);
++		restore(INDEX_PROP, savedIndexProp);
++	}
++
++	private static void restore(String prop, String value) {
++		if (value == null) {
++			System.clearProperty(prop);
++		}
++		else {
++			System.setProperty(prop, value);
++		}
++	}
++
++	private Address addr(long offset) {
++		return addressFactory.getDefaultAddressSpace().getAddress(offset);
++	}
++
++	private FunctionManagerDB functionManager() {
++		return (FunctionManagerDB) program.getFunctionManager();
++	}
++
++	private Function createFunction(String name, long offset) throws Exception {
++		Address entry = addr(offset);
++		AddressSet body = new AddressSet(entry, entry.add(0x3f));
++		Function function = program.getFunctionManager()
++				.createFunction(name, entry, body, SourceType.USER_DEFINED);
++		assertNotNull("function creation must succeed", function);
++		return function;
++	}
++
++	private Function createThunk(String name, long offset, Function thunked) throws Exception {
++		Address entry = addr(offset);
++		AddressSet body = new AddressSet(entry, entry.add(0x3f));
++		Function thunk = program.getFunctionManager()
++				.createThunkFunction(name, program.getGlobalNamespace(), entry, body, thunked,
++					SourceType.USER_DEFINED);
++		assertNotNull("thunk creation must succeed", thunk);
++		return thunk;
++	}
++
++	private long[] counters() {
++		return new long[] { FunctionNativeRowSwitch.rowWrites(), FunctionNativeRowSwitch.rowReads(),
++			FunctionNativeRowSwitch.nativeDecodes(), FunctionNativeRowSwitch.javaDecodes(),
++			FunctionNativeRowSwitch.writeRefused(), FunctionNativeRowSwitch.deleteRefused() };
++	}
++
++	private String rowText() {
++		Function function = program.getFunctionManager().getFunctionAt(addr(0x1000));
++		return "name=" + function.getName() + " noReturn=" + function.hasNoReturn() + " stackPurge=" +
++			function.getStackPurgeSize();
++	}
++
++	@Test
++	public void testSwitchOffLeavesEveryCounterUntouched() throws Exception {
++		long[] before = counters();
++
++		Function function = createFunction("offFunc", 0x1000);
++		function.setNoReturn(true);
++		assertNotNull(functionManager().getFunctionAdapter().iterateFunctionRecords());
++		createThunk("offThunk", 0x2000, function);
++		functionManager().getThunkFunctionIds(((FunctionDB) function).getID());
++		program.getFunctionManager().removeFunction(addr(0x2000));
++
++		assertArrayEquals("the switch off must leave every binding point inert", before,
++			counters());
++	}
++
++	@Test
++	public void testSwitchOnCountsWritesAndReads() throws Exception {
++		System.setProperty(PROP, "true");
++		long[] before = counters();
++
++		Function function = createFunction("mainFunc", 0x1000);
++		assertEquals("createFunctionRecord", before[0] + 1, FunctionNativeRowSwitch.rowWrites());
++
++		long writes = FunctionNativeRowSwitch.rowWrites();
++		function.setNoReturn(true);
++		assertEquals("updateFunctionRecord", writes + 1, FunctionNativeRowSwitch.rowWrites());
++
++		writes = FunctionNativeRowSwitch.rowWrites();
++		createThunk("mainThunk", 0x2000, function);
++		assertEquals("thunk row plus function row", writes + 2,
++			FunctionNativeRowSwitch.rowWrites());
++
++		long reads = FunctionNativeRowSwitch.rowReads();
++		assertNotNull(functionManager().getFunctionAdapter().iterateFunctionRecords());
++		assertEquals("iterateFunctionRecords", reads + 1, FunctionNativeRowSwitch.rowReads());
++
++		reads = FunctionNativeRowSwitch.rowReads();
++		functionManager().getThunkFunctionIds(((FunctionDB) function).getID());
++		assertEquals("iterateThunkRecords(long)", reads + 1, FunctionNativeRowSwitch.rowReads());
++
++		assertEquals("no write may be refused here", before[4],
++			FunctionNativeRowSwitch.writeRefused());
++		assertEquals("no delete may be refused here", before[5],
++			FunctionNativeRowSwitch.deleteRefused());
++		System.out.println("WIRING-COUNTS adapter " + FunctionNativeRowSwitch.countersText());
++	}
++
++	@Test
++	public void testSuccessfulDeleteMovesNoCounter() throws Exception {
++		System.setProperty(PROP, "true");
++		Function function = createFunction("delFunc", 0x1000);
++		createThunk("delThunk", 0x2000, function);
++		long[] before = counters();
++
++		assertTrue("thunk delete must succeed",
++			program.getFunctionManager().removeFunction(addr(0x2000)));
++
++		assertEquals("a successful delete has no success counter", before[0],
++			FunctionNativeRowSwitch.rowWrites());
++		assertEquals("a successful delete is not a refusal", before[5],
++			FunctionNativeRowSwitch.deleteRefused());
++		assertEquals(before[4], FunctionNativeRowSwitch.writeRefused());
++	}
++
++	@Test
++	public void testIndexDecodeSplitFollowsTheIndexStreamSwitch() throws Exception {
++		System.setProperty(PROP, "true");
++		Function function = createFunction("idxFunc", 0x1000);
++		createThunk("idxThunk", 0x2000, function);
++		long functionId = ((FunctionDB) function).getID();
++
++		System.setProperty(INDEX_PROP, "true");
++		long nativeDecodes = FunctionNativeRowSwitch.nativeDecodes();
++		long javaDecodes = FunctionNativeRowSwitch.javaDecodes();
++		functionManager().getThunkFunctionIds(functionId);
++		assertEquals("nativeL2IndexRow on asks the kernel index stream", nativeDecodes + 1,
++			FunctionNativeRowSwitch.nativeDecodes());
++		assertEquals(javaDecodes, FunctionNativeRowSwitch.javaDecodes());
++
++		System.setProperty(INDEX_PROP, "false");
++		nativeDecodes = FunctionNativeRowSwitch.nativeDecodes();
++		javaDecodes = FunctionNativeRowSwitch.javaDecodes();
++		functionManager().getThunkFunctionIds(functionId);
++		assertEquals("nativeL2IndexRow off asks the Java B+ tree", javaDecodes + 1,
++			FunctionNativeRowSwitch.javaDecodes());
++		assertEquals(nativeDecodes, FunctionNativeRowSwitch.nativeDecodes());
++	}
++
++	@Test
++	public void testEnablingTheSwitchChangesNoRowData() throws Exception {
++		Function function = createFunction("rowsFunc", 0x1000);
++		function.setNoReturn(true);
++		function.setStackPurgeSize(8);
++		String before = rowText();
++
++		System.setProperty(PROP, "true");
++		assertEquals("the switch must not alter stored rows", before, rowText());
++		function.setStackPurgeSize(12);
++
++		System.setProperty(PROP, "false");
++		assertEquals("a write issued with the switch on is still visible", 12,
++			function.getStackPurgeSize());
++		assertTrue(function.hasNoReturn());
++
++		System.out.println("WIRING-COUNTS manager " +
++			FunctionManagerDB.nativeRowWiringCounts());
++	}
++}
+diff --git a/docs/programdb/design/l2-slice-function-design.md b/docs/programdb/design/l2-slice-function-design.md
+index ce3d8bf3..740fd301 100644
+--- a/docs/programdb/design/l2-slice-function-design.md
++++ b/docs/programdb/design/l2-slice-function-design.md
+@@ -356,6 +356,11 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
+ 任一侧失败只记计数并回退该条（`FieldIndexTable.java:310-330`）。`M2` 必须断言「索引行数 == 主表行数」且
+ `fallbackWarnings=0`，否则不能宣称写路径等价（同 `LS-8` §5.1 风险 4）。
+ 
++> **订正（2026-12-22，`M2` 准入裁定）**：上一句的 `fallbackWarnings=0` **只对 native 腿成立**。按 `DA230` §一.1，
++> java 腿没有 `NativeIndexFieldIterator`，其 `fallbackWarnings=0` 是结构性空真值，**不作证据、不算失败**；
++> `M2` 报告按此口径复述，不把 java 腿的 0 当断言。正文其余不动；`maintenanceWrites`/`fallbackWarnings`
++> 仍属 `db` 层全局量，**只读、不按域归因、不互相折抵**。
++
+ ### 3.6 事件与事务（沿用先例）
+ 
+ - 行写下沉、**事件留壳**（§1.4 裁定）；事件类型、顺序、参数在本片不改。
