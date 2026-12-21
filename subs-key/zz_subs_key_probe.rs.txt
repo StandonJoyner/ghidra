@@ -1,0 +1,332 @@
+//! TEMPORARY read-only probe (deleted after the run): reproduce the
+//! "new Sub Memory Blocks row got key 0 and overwrote the Header block's sub
+//! row" defect on the kernel side.
+#![allow(unused_unsafe)]
+
+use ghidra_native::db::address_map::{DESC_FLAG_MEMORY, TYPE_RAM};
+use ghidra_native::db::ffi_address_map::{gn_addr_map_close, gn_addr_map_encode, gn_addr_map_open, STATUS_OK};
+use ghidra_native::db::ffi_bmgr::{gn_bmgr_close, gn_bmgr_open};
+use ghidra_native::db::ffi_mem::{gn_mem_bind_sources, GnMemSources, GN_MEM_SOURCES_SIZE};
+use ghidra_native::db::ffi_table::{
+    gn_table_bind_master, gn_table_close, gn_table_get, gn_table_get_shape, gn_table_last_key_in_range,
+    gn_table_open, gn_table_put, GnTableShape,
+};
+use ghidra_native::db::mem_struct::{gn_mem_struct_add_block, GnMemAddBlockReq, GnMemAddBlockRes};
+use ghidra_native::db::row_codec_memory::{
+    gn_mem_encode_block_row_v3, gn_mem_encode_sub_row_v3, GnMemBlockRowV3, GnMemSubRowV3,
+};
+use std::ffi::CStr;
+
+const GN_OK: i32 = 0;
+const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
+const BLOCK_FIELDS: [u8; 7] = [4, 4, 4, 0, 3, 3, 2];
+const SUB_FIELDS: [u8; 6] = [3, 0, 3, 3, 2, 3];
+const ADDR_MAP_FIELDS: [u8; 3] = [4, 2, 6];
+const BLOCKS_TABLE_NUM: i64 = 2;
+const SUBS_TABLE_NUM: i64 = 3;
+const ADDR_MAP_TABLE_NUM: i64 = 4;
+const UNINITIALIZED: u8 = 3;
+const RAM_SPACE_ID: u32 = 3;
+
+fn err() -> String {
+    unsafe { CStr::from_ptr(ghidra_native::gn_last_error()) }.to_string_lossy().into_owned()
+}
+fn be4(v: i32) -> [u8; 4] {
+    (v as u32).to_be_bytes()
+}
+fn master_body(max_key: i64) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&be4(4));
+    b.extend_from_slice(b"Data");
+    b.extend_from_slice(&be4(0));
+    b.extend_from_slice(&(-1i32).to_be_bytes());
+    b.push(3);
+    b.extend_from_slice(&be4(1));
+    b.push(2);
+    b.extend_from_slice(&be4(5));
+    b.extend_from_slice(b"Value");
+    b.extend_from_slice(&(-1i32).to_be_bytes());
+    b.extend_from_slice(&max_key.to_be_bytes());
+    b.extend_from_slice(&be4(0));
+    b
+}
+fn addr_map_row() -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&be4(3));
+    b.extend_from_slice(b"ram");
+    b.extend_from_slice(&0i32.to_be_bytes());
+    b.push(0);
+    b
+}
+fn snapshot_blob() -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(b"AMAP");
+    b.extend_from_slice(&1u32.to_le_bytes());
+    b.extend_from_slice(&0i64.to_le_bytes());
+    b.extend_from_slice(&0i32.to_le_bytes());
+    b.extend_from_slice(&(-1i32).to_le_bytes());
+    b.extend_from_slice(&0i64.to_le_bytes());
+    b.extend_from_slice(&(-1i64).to_le_bytes());
+    b.extend_from_slice(&1u32.to_le_bytes());
+    b.extend_from_slice(&1u32.to_le_bytes());
+    b.extend_from_slice(&0i32.to_le_bytes());
+    b.extend_from_slice(&TYPE_RAM.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&64i32.to_le_bytes());
+    b.extend_from_slice(&(-1i64).to_le_bytes());
+    b.extend_from_slice(&0i64.to_le_bytes());
+    b.extend_from_slice(&0i32.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&0i64.to_le_bytes());
+    b
+}
+fn record_count(table: u64) -> i64 {
+    let mut s = GnTableShape { buffer_count: 0, size: 0, interior_node_count: 0, record_node_count: 0, chained_buffer_count: 0, record_count: 0 };
+    assert_eq!(gn_table_get_shape(table, &mut s), GN_OK, "shape: {}", err());
+    s.record_count
+}
+fn read_body(table: u64, key: i64) -> Option<Vec<u8>> {
+    let mut len = 0i32;
+    let mut found = 0u8;
+    let rc = unsafe { gn_table_get(table, key, std::ptr::null_mut(), 0, &mut len, &mut found) };
+    if rc == -9 {
+        if found == 0 {
+            return None;
+        }
+        let mut body = vec![0u8; len.max(0) as usize];
+        let mut got = len;
+        let rc = unsafe { gn_table_get(table, key, body.as_mut_ptr(), got, &mut got, &mut found) };
+        assert_eq!(rc, GN_OK, "get {key}: {}", err());
+        body.truncate(got.max(0) as usize);
+        return Some(body);
+    }
+    assert_eq!(rc, GN_OK, "probe {key}: {}", err());
+    if found == 0 { None } else { Some(Vec::new()) }
+}
+fn encode_block(row: &GnMemBlockRowV3) -> Vec<u8> {
+    let mut out = vec![0u8; 256];
+    let mut len = 0i32;
+    assert_eq!(gn_mem_encode_block_row_v3(row, out.as_mut_ptr(), out.len() as i32, &mut len), GN_OK);
+    out.truncate(len as usize);
+    out
+}
+fn encode_sub(row: &GnMemSubRowV3) -> Vec<u8> {
+    let mut out = vec![0u8; 64];
+    let mut len = 0i32;
+    assert_eq!(gn_mem_encode_sub_row_v3(row, out.as_mut_ptr(), out.len() as i32, &mut len), GN_OK);
+    out.truncate(len as usize);
+    out
+}
+fn sub_row(parent: i64, length: i64, offset: i64) -> GnMemSubRowV3 {
+    GnMemSubRowV3 { parent_id: parent, kind: UNINITIALIZED, length, start_offset: offset, data1: 0, data2: 0 }
+}
+fn block_row(name: &str, start: i64, length: i64) -> GnMemBlockRowV3 {
+    GnMemBlockRowV3 {
+        name: name.as_ptr(), name_len: name.len() as i32,
+        comments: std::ptr::null(), comments_len: -1,
+        source: std::ptr::null(), source_len: -1,
+        flags: 7, start_addr: start, length, segment: 0,
+    }
+}
+
+struct Env {
+    bm: u64,
+    master: u64,
+    master_root: i32,
+    blocks: u64,
+    subs: u64,
+    addr_map_table: u64,
+    addr_map: u64,
+    blocks_root: i32,
+    subs_root: i32,
+}
+
+fn open_table(bm: u64, fields: &[u8]) -> u64 {
+    let mut t = 0u64;
+    assert_eq!(gn_table_open(bm, -1, 3, 3, fields.as_ptr(), fields.len() as i32, &mut t), GN_OK, "open: {}", err());
+    t
+}
+fn reopen_table(bm: u64, root: i32, fields: &[u8], master_root: i32, table_num: i64) -> u64 {
+    let mut t = 0u64;
+    assert_eq!(gn_table_open(bm, root, 3, 3, fields.as_ptr(), fields.len() as i32, &mut t), GN_OK, "reopen: {}", err());
+    assert_eq!(gn_table_bind_master(t, master_root, table_num), GN_OK, "bind: {}", err());
+    t
+}
+fn put_row(table: u64, key: i64, body: &[u8]) -> i32 {
+    let mut root = -1i32;
+    let mut inserted = 0u8;
+    assert_eq!(unsafe { gn_table_put(table, key, body.as_ptr(), body.len() as i32, &mut root, &mut inserted) }, GN_OK, "put {key}: {}", err());
+    root
+}
+fn put_master(master: u64, table_num: i64, max_key: i64) -> i32 {
+    let body = master_body(max_key);
+    let mut root = -1i32;
+    let mut inserted = 0u8;
+    assert_eq!(unsafe { gn_table_put(master, table_num, body.as_ptr(), body.len() as i32, &mut root, &mut inserted) }, GN_OK);
+    root
+}
+fn start_key(addr_map: u64, offset: i64) -> i64 {
+    let mut key = 0i64;
+    let mut status = -1i32;
+    assert_eq!(unsafe { gn_addr_map_encode(addr_map, 0, TYPE_RAM, offset, DESC_FLAG_MEMORY, 0, 1, &mut key, &mut status) }, GN_OK);
+    assert_eq!(status, STATUS_OK);
+    key
+}
+
+/// Seed the shape the failing `db.2.gbf` has: the `Header` block at key 0, base
+/// blocks 1..7 each with two sub rows (keys 1..14), then emulate the Java master
+/// flush that writes `blocks_max` / `subs_max` back into the two master records.
+fn build(blocks_max: i64, subs_max: i64) -> Env {
+    let mut bm = 0u64;
+    assert_eq!(gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm), GN_OK);
+    let mut master = 0u64;
+    assert_eq!(gn_table_open(bm, -1, 3, 0, MASTER_FIELDS.as_ptr(), 9, &mut master), GN_OK);
+    let master_root = put_master(master, ADDR_MAP_TABLE_NUM, 4096);
+    put_master(master, BLOCKS_TABLE_NUM, 4096);
+    put_master(master, SUBS_TABLE_NUM, 4096);
+
+    let blocks = reopen_table(bm, -1, &BLOCK_FIELDS, master_root, BLOCKS_TABLE_NUM);
+    let subs = reopen_table(bm, -1, &SUB_FIELDS, master_root, SUBS_TABLE_NUM);
+    let addr_map_table = reopen_table(bm, -1, &ADDR_MAP_FIELDS, master_root, ADDR_MAP_TABLE_NUM);
+    put_row(addr_map_table, 0, &addr_map_row());
+
+    let blob = snapshot_blob();
+    let mut addr_map = 0u64;
+    assert_eq!(unsafe { gn_addr_map_open(blob.as_ptr(), blob.len() as u32, &mut addr_map) }, GN_OK);
+
+    // Header block key 0 + base blocks 1..7; sub row 0 belongs to the Header.
+    let mut blocks_root = -1i32;
+    let mut subs_root = -1i32;
+    let header = block_row("Header", start_key(addr_map, 0x1000), 0x20);
+    blocks_root = put_row(blocks, 0, &encode_block(&header));
+    subs_root = put_row(subs, 0, &encode_sub(&sub_row(0, 0x20, 0)));
+    let mut next_sub = 1i64;
+    for i in 1..8i64 {
+        let b = block_row("BASE", start_key(addr_map, 0x1000 + i * 0x40), 0x20);
+        blocks_root = put_row(blocks, i, &encode_block(&b));
+        for half in 0..2i64 {
+            subs_root = put_row(subs, next_sub, &encode_sub(&sub_row(i, 0x10, half * 0x10)));
+            next_sub += 1;
+        }
+    }
+    assert_eq!(record_count(blocks), 8);
+    assert_eq!(record_count(subs), 15);
+
+    let space_ids = [RAM_SPACE_ID as i32];
+    let special = [1i32, 2, 3, 4, 5, 6, 7];
+    let sources = GnMemSources {
+        size: GN_MEM_SOURCES_SIZE as u32,
+        subs_root: -1,
+        file_bytes_root: -1,
+        addr_blob_len: blob.len() as i32,
+        addr_blob: blob.as_ptr(),
+        space_ids_len: space_ids.len() as i32,
+        special_ids_len: special.len() as i32,
+        space_ids: space_ids.as_ptr(),
+        special_ids: special.as_ptr(),
+    };
+    assert_eq!(unsafe { gn_mem_bind_sources(bm, &sources) }, GN_OK);
+
+    // The Java `MasterTable.flush` shape: the TableRecord is dirty (the add
+    // adopted a new root) so the whole record is rewritten, maxKey included.
+    put_master(master, BLOCKS_TABLE_NUM, blocks_max);
+    let flushed_master_root = put_master(master, SUBS_TABLE_NUM, subs_max);
+    assert_eq!(flushed_master_root, master_root, "the master tree did not move");
+
+    unsafe {
+        assert_eq!(gn_table_close(blocks), GN_OK);
+        assert_eq!(gn_table_close(subs), GN_OK);
+    }
+    let blocks = reopen_table(bm, blocks_root, &BLOCK_FIELDS, flushed_master_root, BLOCKS_TABLE_NUM);
+    let subs = reopen_table(bm, subs_root, &SUB_FIELDS, flushed_master_root, SUBS_TABLE_NUM);
+    Env { bm, master, master_root: flushed_master_root, blocks, subs, addr_map_table, addr_map, blocks_root, subs_root }
+}
+
+fn add_one(e: &Env) -> (i32, i32, i64) {
+    let b = block_row("scratch", start_key(e.addr_map, 0xd800), 0x20);
+    let row = b;
+    let subs = [sub_row(0, 0x20, 0)];
+    let mut keys = [0i64; 1];
+    let req = GnMemAddBlockReq {
+        size: 88,
+        sub_count: 1,
+        blocks_table: e.blocks,
+        subs_table: e.subs,
+        addr_map_table: e.addr_map_table,
+        addr_map: e.addr_map,
+        row: &row,
+        subs: subs.as_ptr(),
+        block_key: 0,
+        sub_keys: std::ptr::null(),
+        sub_keys_out: keys.as_mut_ptr(),
+        sub_keys_capacity: 1,
+        reserved: 0,
+    };
+    let mut res = GnMemAddBlockRes { size: 32, block_id: -1, sub_count: 0, reserved: 0, out_root: [-1; 2] };
+    let rc = unsafe { gn_mem_struct_add_block(e.bm, &req, &mut res) };
+    (rc, res.block_id, keys[0])
+}
+
+fn orphan_blocks(e: &Env) -> Vec<i64> {
+    let mut out = Vec::new();
+    for b in 0..=20i64 {
+        if read_body(e.blocks, b).is_none() {
+            continue;
+        }
+        let has_child = (0..=20i64).any(|s| {
+            read_body(e.subs, s)
+                .map(|body| body.len() >= 8 && i64::from_be_bytes(body[0..8].try_into().unwrap()) == b)
+                .unwrap_or(false)
+        });
+        if !has_child {
+            out.push(b);
+        }
+    }
+    out
+}
+
+impl Drop for Env {
+    fn drop(&mut self) {
+        unsafe {
+            gn_addr_map_close(self.addr_map);
+            gn_bmgr_close(self.bm);
+        }
+    }
+}
+
+/// The defect: the saved `Sub Memory Blocks` master record carries `maxKey =
+/// INT64_MIN` (the Java `TableRecord` never learned the kernel-allocated keys),
+/// so the reopen's mark is MIN and the next add overwrites row 0.
+#[test]
+fn probe_stale_mark_overwrites_row_zero() {
+    let e = build(14, i64::MIN);
+    let header_before = read_body(e.subs, 0).expect("header sub row");
+    let (rc, block_id, sub_key) = add_one(&e);
+    eprintln!("STALE rc={rc} block_id={block_id} sub_key={sub_key} blocks={} subs={}", record_count(e.blocks), record_count(e.subs));
+    eprintln!("STALE header_parent_before={} after={}", i64::from_be_bytes(header_before[0..8].try_into().unwrap()), i64::from_be_bytes(read_body(e.subs, 0).unwrap()[0..8].try_into().unwrap()));
+    eprintln!("STALE orphan_blocks={:?}", orphan_blocks(&e));
+    let last = { let mut k = 0i64; let mut f = 0u8; gn_table_last_key_in_range(e.subs, i64::MIN, i64::MAX, &mut k, &mut f); k };
+    eprintln!("STALE tree_max_sub_key={last}");
+    assert_eq!(rc, GN_OK, "{}", err());
+    assert_eq!(sub_key, 0, "reproduces the reported key 0");
+    assert_eq!(read_body(e.subs, 0).unwrap(), encode_sub(&sub_row(i64::from(block_id), 0x20, 0)));
+    assert_eq!(record_count(e.blocks), 9);
+    assert_eq!(record_count(e.subs), 15, "the overwrite keeps the count at 15");
+    assert_eq!(orphan_blocks(&e), vec![0], "block 0 lost its only sub row");
+}
+
+/// Control: the same shape with an intact mark (subs maxKey = 14) allocates a
+/// fresh sub key, keeps row 0 and leaves no orphan.
+#[test]
+fn probe_intact_mark_is_fine() {
+    let e = build(14, 14);
+    let header_before = read_body(e.subs, 0).expect("header sub row");
+    let (rc, block_id, sub_key) = add_one(&e);
+    eprintln!("INTACT rc={rc} block_id={block_id} sub_key={sub_key} blocks={} subs={} orphans={:?}", record_count(e.blocks), record_count(e.subs), orphan_blocks(&e));
+    assert_eq!(rc, GN_OK, "{}", err());
+    assert_eq!(block_id, 15);
+    assert_eq!(sub_key, 15);
+    assert_eq!(read_body(e.subs, 0).as_deref(), Some(&header_before[..]));
+    assert_eq!(record_count(e.subs), 16);
+    assert!(orphan_blocks(&e).is_empty());
+}
