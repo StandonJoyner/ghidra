@@ -352,6 +352,25 @@ public class FunctionManagerDB implements FunctionManager {
 		return codeMgr;
 	}
 
+	/**
+	 * LS-6 M2 evidence hook (read-only). Returns the counters
+	 * {@link FunctionNativeRowSwitch} records at the
+	 * {@link FunctionAdapterV3} / {@link ThunkFunctionAdapterV0} call sites, in a
+	 * deterministic {@code key=value} line fragment.
+	 * <p>
+	 * This is not part of {@link FunctionManager} and no product path calls it; it
+	 * exists so the headless M2 evidence script can report per-leg liveness the
+	 * same way {@code db.NativeIndexFieldIterator} exposes its counters. The
+	 * counters cover only what the adapters themselves can see;
+	 * {@code maintenanceWrites} and {@code fallbackWarnings} are global db
+	 * quantities, read but never attributed here (DA230 §一.1).
+	 * @return {@code rowWrites=<n> rowReads=<n> nativeDecodes=<n> javaDecodes=<n>
+	 *         writeRefused=<n> deleteRefused=<n>}
+	 */
+	public static String nativeRowWiringCounts() {
+		return FunctionNativeRowSwitch.countersText();
+	}
+
 	@Override
 	public int getFunctionCount() {
 		return adapter.getRecordCount();
