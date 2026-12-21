@@ -267,10 +267,12 @@ else
 	diff -u "$JAVA_DIR/payload-manifest.txt" "$NATIVE_DIR/payload-manifest.txt" >"$ROOT/payload-diff.txt" || true
 fi
 
-grep -v '^TRACE-FNV ' "$JAVA_DIR/read-trace.txt" >"$ROOT/java-trace-cmp.txt"
-grep -v '^TRACE-FNV ' "$NATIVE_DIR/read-trace.txt" >"$ROOT/native-trace-cmp.txt"
+# line 1 (LEG requested ...) is the only allowed data delta; TRACE-FNV is a derived
+# self-check. Both are excluded, exactly as in run-ls6-function-pair.sh.
+tail -n +2 "$JAVA_DIR/read-trace.txt" | grep -v '^TRACE-FNV ' >"$ROOT/java-trace-cmp.txt"
+tail -n +2 "$NATIVE_DIR/read-trace.txt" | grep -v '^TRACE-FNV ' >"$ROOT/native-trace-cmp.txt"
 if cmp -s "$ROOT/java-trace-cmp.txt" "$ROOT/native-trace-cmp.txt"; then
-	echo "read-trace: MATCH (six entries, TRACE-FNV excluded)" >"$ROOT/read-trace-diff.txt"
+	echo "read-trace: MATCH (six entries, LEG and TRACE-FNV excluded)" >"$ROOT/read-trace-diff.txt"
 	SAME_TRACE=1
 else
 	diff -u "$ROOT/java-trace-cmp.txt" "$ROOT/native-trace-cmp.txt" >"$ROOT/read-trace-diff.txt" || true
