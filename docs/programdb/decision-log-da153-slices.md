@@ -2511,3 +2511,85 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 
 - 两语料立目 digest 对未跑（待 CI 另派会话）；`M1-A` 只做 `bash -n` / `py_compile` 静态校验。
 - 未跑 Java 编译、未跑 Ghidra/Gradle、未跑 CI，未产出任何 `M1` 证据。
+
+---
+
+## DA230 `LS-6` `M1` 关账（Function 域只读取证：两语料两腿逐行相等、六入口 oracle、⑤ 构造负载）与计数口径、三处偏差、工具契约缺陷（2026-12-22）
+
+**日期**：2026-12-22　**基线**：`cbda4fe87773aceaac477eae8ee686f16a36f94d`（`master`；`M1` 期间入库 PR #50–#63）
+**状态**：`LS-6` `M1` **已关账**（`M0` 保持已关账）；判据 ① ⑤ **已闭**、②③④⑥ 不变。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，**不动 `LS-8` 已关账内容**，不改历史 DA 正文。
+**编号**：`DA230`。收号自检（2026-12-22，`cbda4fe8`）：`decision-log*.md` 内最大正式号为 `DA229`（2026-12-21 `LS-8` `M3` 关账单），`DA230` 未被占用（全库仅 `DA-待定-ls6` 标题与 DA229 §六「首个可用号」的前向引用里出现 `DA230`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、裁定（先钉口径）
+
+1. **`fallbackWarnings` 按「native 腿归因、java 腿结构性 0」记。** `NativeIndexFieldIterator` 只在 native L2 index row 开关打开时才构造；
+   java 腿那一路没有 native 迭代器，`servedRows` / `pointQueries` / `maintenanceWrites` 三个计数在本进程里必然为 0。
+   没有 native 迭代就无所谓 native fallback，**`fallbackWarnings` 的那个 0 是空真值，既不作为证据、也不算失败**。
+2. **判据由 native 腿承担**（两语料实测，原文）：
+   - npp：`servedRows=10843 pointQueries=18 maintenanceWrites=126 fallbackWarnings=0`
+   - node：`servedRows=79120 pointQueries=18 maintenanceWrites=126 fallbackWarnings=0`
+   - 两语料 native 腿 `unsupportedIterators=1` —— **明确拒绝并记账，不并入 `fallbackWarnings`**。
+3. **`M1` 关账判据**＝两语料两腿逐行相等 + 六入口 oracle + 4 份 `dbdump --verify` exit 0 + ⑤ 构造负载两腿全 MATCH；
+   ① ⑤ 据此闭，②③④⑥ 状态不变（④ 已于 2026-12-21 由契约 §10.7 定稿闭）。
+4. **K1 满足**：`Function Data` / `Thunk Functions` 的键全落在符号 id 空间且等于函数自身符号 id，非稠密 `1..N`。
+5. 本单不改代码、ABI、`.gbf` 布局、开关默认；`M2` 未开工；历史 DA（含 `LS-8` 全片关账）一律不改。
+
+### 二、`M1` 入库（PR #50–#63，14 个）
+
+- 入口/放行：#50（准入文档：① 不折算、⑤ 构造负载口径、契约 §10.7 定稿、`M1-A` 放行）、#51（`M1-A` 只读取证工具，产品零接线）。
+- 取证工具三件：#54（⑤ 标签两表 + thunk 索引构造负载）、#58（三条附加不变量探针）、#63（计数采样移入读 trace 趟）。
+- 其余 #52/#53/#55/#56/#57/#59–#62 为上述工具的契约/匹配修正（根因见 §七，不逐条记实现细节）。
+- 全部落在 `docs/programdb/tools/ls6-m1/` 与 docs：`run-ls6-function-pair.sh`、`FunctionReadTrace.java`、`FunctionPayload.java`、`run-ls6-function-payload.sh`、`FunctionInvariantProbe.java`、`run-ls6-function-invariants.sh`、`README.md`。**产品 Java/Rust 0 改动**。
+
+### 三、两腿逐行相等与 oracle / verify
+
+| 项 | npp | node（`node.exe`） |
+|---|---|---|
+| trace 行数（两腿） | 33,414 / 33,414 | 259,574 / 259,574 |
+| 比较行（两腿） | 33,412 / 33,412 | 259,572 / 259,572 |
+| 判定 | `MATCH` | `MATCH` |
+| `TRACE-FNV` 逐行重算（`no_derived` / `data_only`） | 两语料一致 | 两语料一致 |
+| oracle | `MATCH digests=1` | `MATCH digests=1` |
+| `dbdump --verify` | 4 份全 `exit: 0` | 同 |
+
+### 四、六入口（片设计 §3.3）与 ⑤ 构造负载
+
+- 六入口两语料两腿全 `RESULT: PASS`（**⑤ 负载后**取值）：npp `count=8351 full=8351 points=8351 thunks=8351 tags=8351 tagtable=2`；
+  node `count=64891 … tagtable=2`。
+- **⑤ 构造负载（run `50807690074`）**：负载后 `Function Tags` **2**、`Function Tag Map` **3**、`Function Tag Map#0` **3**、
+  `Thunk Functions#0` **1**；tag-digest / index-digest / payload-manifest / read-trace **四项两腿全 `MATCH`**；
+  每腿 3 次 `dbdump --verify` 全 `exit: 0`；构造数据带 `LS6M1-CONSTRUCTED` 标记（不混入语料统计）。
+- **索引兄弟 == 主表**：负载前 `Thunk Functions` **0** / `#0` **0**（两语料两腿同）；`Function Tags` / `Function Tag Map`
+  与 `Function Tag Map#0` 为 **ABSENT**（**不折算成 0**）；负载后 **1/1**、**3/3**。
+
+### 五、K1 与计数采样
+
+- **K1**：`Function Data` **8,351 / 64,891** 行、`Thunk Functions` **1** 行（负载后），`hits=0`；键全落在符号 id 空间且等于函数自身符号 id，非稠密 `1..N`。
+- **计数采样（run `50836325135`）**：四格原文与 §一 读数一致；采样点在 `FunctionReadTrace` 收尾，`println` 只进日志、不进 trace。
+
+### 六、三处偏差（照实记）
+
+1. 设计写 `DBHandle.saveAs`，实际用「每腿独立工程副本 + 可写趟末落盘」——`-process` 级读腿打不开独立 `.gbf`；
+   判据意图（各腿从**已落盘**数据读回）未变。
+2. 索引腿走 `TableRawDigest storedkeys` + `dbdump --verify`，与 `LS-8` 同法。
+3. §3.3 第 2 行 `adapter.iterateFunctionRecords()` 在产品**无调用点**且 adapter 包私有；trace 走公开入口
+   `FunctionManager.getFunctions(true)`，`table.iterator()` 缝隙由 `TableDigest` 覆盖。
+
+### 七、工具契约缺陷（只记根因，不记已修实现）
+
+换项目仍会踩的契约类根因六条：① headless 日志前缀导致**行首锚定 grep 失配**；② `getThunkFunctionIds` 契约**允许 `null`**
+而探针未接；③ 脚本内 `save` 与 headless **事务锁冲突**；④ oracle 头字段**不能带空格**；⑤ `LEG` 行须**排除**；
+⑥ `ABSENT` 行须先**剥前后缀**再匹配。
+
+### 八、落点
+
+1. 本条（`DA230`）。
+2. `design/l2-slice-function-design.md`：文首状态、§2.1 ①⑤、§4.1 `M1` 行改「已关账」；新增 §4.1.1「`M1` 结果」表。
+3. `STAGE-INDEX.md`：§2 `LS-6` 行、§4 第 5 行、§4.1 `LS-6` 行改「`M0`/`M1` 已关账」。
+4. `decision-log.md`：全局索引加行；收号自检改「最大正式号 `DA230`、首个可用 `DA231`」。
+
+### 九、残余
+
+- `M2`（写路径，行级）未开工；`M3` 出口未开工。
+- 工具契约缺陷只登记根因，**未另立单修**；`adapter.iterateFunctionRecords()` 本身未逐字覆盖（偏差 3）。
+- 证据只在 artifact `ls6-m1-pair` / `ls6-m1-payload`，未入仓。
