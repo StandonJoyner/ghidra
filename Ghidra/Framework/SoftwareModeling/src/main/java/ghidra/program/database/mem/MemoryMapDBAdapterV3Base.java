@@ -259,6 +259,15 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 				view.lastError());
 			return null;
 		}
+		// The kernel allocated both keys itself, so no Java putRecord raised the
+		// tables' high-water marks. Adopt them: a save rewrites the dirty master
+		// records (the root adoption above made them dirty) and would write the
+		// stale marks back, after which the next open hands out a key an existing
+		// row already owns and the kernel's insert-or-replace put overwrites it.
+		NativeMemoryView.adoptMaxKeyFromNative(memBlockTable, added.blockId());
+		for (long key : added.subKeys()) {
+			NativeMemoryView.adoptMaxKeyFromNative(subBlockTable, key);
+		}
 		DBRecord blockRecord = memBlockTable.getRecord(added.blockId());
 		if (blockRecord == null) {
 			throw new IOException("C11: the kernel reported block " + added.blockId() +
