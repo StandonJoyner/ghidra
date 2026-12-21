@@ -43,7 +43,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import db.DBHandle;
-import db.Record;
+import db.DBRecord;
 import db.RecordIterator;
 import db.Table;
 import db.NativeIndexFieldIterator;
@@ -88,32 +88,27 @@ public class FunctionInvariantProbe extends GhidraScript {
 			long firstKey = -1;
 			long lastKey = -1;
 			RecordIterator records = table.iterator();
-			try {
-				while (records.hasNext()) {
-					Record record = records.next();
-					long key = record.getKey();
-					if (firstKey < 0) {
-						firstKey = key;
-					}
-					lastKey = key;
-					rows++;
-					Function function = currentProgram.getFunctionManager().getFunction(key);
-					if (function == null) {
-						withoutFunction++;
-					}
-					else if (function.getSymbol().getID() != key) {
-						symbolMismatch++;
-					}
-					if (symbolIds.contains(key)) {
-						withSymbol++;
-					}
-					else {
-						withoutSymbol++;
-					}
+			while (records.hasNext()) {
+				DBRecord record = records.next();
+				long key = record.getKey();
+				if (firstKey < 0) {
+					firstKey = key;
 				}
-			}
-			finally {
-				records.close();
+				lastKey = key;
+				rows++;
+				Function function = currentProgram.getFunctionManager().getFunction(key);
+				if (function == null) {
+					withoutFunction++;
+				}
+				else if (function.getSymbol().getID() != key) {
+					symbolMismatch++;
+				}
+				if (symbolIds.contains(key)) {
+					withSymbol++;
+				}
+				else {
+					withoutSymbol++;
+				}
 			}
 			long hits = withoutFunction + withoutSymbol + symbolMismatch;
 			totalHits += hits;
