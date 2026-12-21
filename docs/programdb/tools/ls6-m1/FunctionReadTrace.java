@@ -33,7 +33,8 @@
 // must match byte for byte between the Java and the native leg.
 //
 // Null and empty stay distinct (`null` vs `hex()` with zero bytes; an empty
-// name is `name=""`). Names/comments are escaped so a changed byte is visible.
+// name is `name=""`; thunk ids are `ids=null`, `ids=[]` or `ids=[hex,...]`).
+// Names/comments are escaped so a changed byte is visible.
 
 import java.io.BufferedWriter;
 import java.nio.charset.StandardCharsets;
@@ -128,10 +129,16 @@ public class FunctionReadTrace extends GhidraScript {
 			int thunkRows = 0;
 			for (Function function : all) {
 				long key = keyOf(function);
-				List<Long> ids = new ArrayList<>(managerDB.getThunkFunctionIds(key));
-				ids.sort(Comparator.naturalOrder());
-				String line = String.format("key=%016x", key) + " n=" + ids.size() +
-					" ids=" + idsHash(ids);
+				// getThunkFunctionIds is documented to return null when no thunk references
+				// the function. null and an empty list are different answers, so they are
+				// recorded as "ids=null" and "ids=[]" and never folded together.
+				List<Long> returned = managerDB.getThunkFunctionIds(key);
+				List<Long> ids = returned == null ? null : new ArrayList<>(returned);
+				if (ids != null) {
+					ids.sort(Comparator.naturalOrder());
+				}
+				String line = String.format("key=%016x", key) +
+					" n=" + (ids == null ? 0 : ids.size()) + " ids=" + idsHash(ids);
 				write("THUNKS " + line);
 				thunkFnv = fnvString(thunkFnv, line);
 				thunkRows++;
@@ -232,17 +239,17 @@ public class FunctionReadTrace extends GhidraScript {
 	}
 
 	private static String idsHash(List<Long> ids) {
-		if (ids.isEmpty()) {
-			return "empty";
+		if (ids == null) {
+			return "null";
 		}
-		StringBuilder text = new StringBuilder();
+		StringBuilder text = new StringBuilder("[");
 		for (int i = 0; i < ids.size(); i++) {
 			if (i > 0) {
 				text.append(',');
 			}
 			text.append(String.format("%016x", ids.get(i)));
 		}
-		return String.format("%016x", fnvString(FNV_OFFSET, text.toString()));
+		return text.append(']').toString();
 	}
 
 	private static String tagsHash(List<FunctionTag> tags) {
