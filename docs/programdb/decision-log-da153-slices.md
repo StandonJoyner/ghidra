@@ -2593,3 +2593,67 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - `M2`（写路径，行级）未开工；`M3` 出口未开工。
 - 工具契约缺陷只登记根因，**未另立单修**；`adapter.iterateFunctionRecords()` 本身未逐字覆盖（偏差 3）。
 - 证据只在 artifact `ls6-m1-pair` / `ls6-m1-payload`，未入仓。
+
+---
+
+## `DA-待定-ls7-m1`：`LS-7` 立项与 `M1` 准入（五条 owner 裁定；`M1` 只读取证工具落地）（2026-12-22）
+
+**日期**：2026-12-22　**基线**：`10c138d6638c2fd58c7b937e598b3a43619115f2`（`master`）
+**状态**：`LS-7` **已立项**（片号沿用 `DA-待定-ls7`，正式号待 `M1` 关账时发，照 `LS-6` → `DA230` 的做法）；`M1` **进行中**。
+**编号**：`DA-待定-ls7-m1`（分支/未推送单，按 `STAGE-INDEX.md` §6.1 规则 1 使用待定号）。收号自检（2026-12-22，`10c138d6`）：
+`decision-log*.md` 内最大正式号为 `DA230`（2026-12-22 `LS-6` `M1` 关账单），首个可用 `DA231`。
+
+### 一、owner 五条裁定（2026-12-22）
+
+1. **立项**：`LS-7` 立项，片号先留 `DA-待定-ls7`，`M1` 关账时再发正式号；`STAGE-INDEX` 改「已立项、`M1` 进行中」，不写「候选」。
+2. **①⑤ 的闭法**：**不走「npp 预演」**，直接两语料立目复跑；以 `M1` 首轮两语料两腿的逐表 digest 对 +
+   `BigRefList_*#0` 键摘要为 ①⑤ 的闭证，`M1` 本身就是那组差分证据，不另设前置轮。
+   首轮若两腿不等，立即停、报差异，不进入任何接线类工作。`BigRefList_*` 张数按 `dbdump --list` 实枚举
+   （npp 1 / node 7 只是预期），实测几记几，不得写死、不得按另一语料推。
+3. **④ 定稿**：契约 §10.8 去「草案……`M1` 开工前定稿」，改「定稿（2026-12-22）」，内容不动。
+4. **§4.2 转正**：标题与前言去掉「草案，不作开工授权」，改为 `M1` 出口判据；六条正文不动，
+   前言补「六条自 2026-12-22 起为出口判据」。
+5. **两个口径缺口**：
+   - **五个读入口** = R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、
+     R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；
+     R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口；某入口对 references 不可达时记
+     `ABSENT` 并说明原因，不硬凑五项、不拿别的入口顶。
+   - **交付物取并集**：§4.1 的 `read-trace.txt`/`rawkey-oracle.txt` 与 §4.3 的 `verify.txt`/`report.md`/
+     `store-manifest.json`/`source-hashes.json`/`*.log.cmd` 全交，不二选一（另加 `invariants.txt`）。
+
+### 二、口径落字
+
+- `STAGE-INDEX.md`：§2 `LS-7` 行、§4 第 6 行、§4.1 `LS-7` 行——候选 → 已立项、`M1` 进行中；
+  ①⑤ 改「由 `M1` 首轮承担（进行中，不设前置轮）」；④ 改「已闭（§10.8 于 2026-12-22 定稿）」。
+- 片设计 `design/l2-slice-references-design.md`：文首状态、§2.1 ①④⑤ 与结论行、§2.5 排序依赖、§4.1 `M1` 行
+  （五入口枚举 + 交付物并集 + 状态）、§4.2 标题与前言的转正、§4.3 每腿必交（并集）、§5.5 回填。
+- 契约 §10.8：草案 → **定稿（2026-12-22）**；正文未改，仅状态行同步为「已立项、`M1` 进行中」。
+- 本单**不改产品代码、不改 ABI（`GN_ABI_VERSION` 仍 `0x0001_0006`）、不改 `.gbf` 布局、
+  不改任何开关默认、不落开关骨架**。
+
+### 三、`M1` 工具（产品零接线）
+
+`docs/programdb/tools/ls7-m1/` 四件：`ReferencesReadTrace.java`（五入口返回序列，`LEG`/`TRACE-FNV` 口径同 `LS-6`）、
+`ReferencesInvariantProbe.java`（判据 4 哨兵形态计数、K1/K2、`fallbackWarnings`）、`run-ls7-references-pair.sh`
+（两腿：trace → 形态计数 → 主表 digest → `#0` storedkeys → `dbdump --verify` → 三路比对，并出
+`store-manifest.json`/`source-hashes.json`/`*.log.cmd`）、`README.md`。表名一律由 `dbdump --list` 实枚举，
+两种动态表前缀各写一张常量。
+
+**如实登记的两处偏差**：① `ghidra.db.nativeReferenceRowCodec.enabled` **尚无产品开关**（片设计 §6 只有建议），
+故两腿只差索引读路径；主表行等价由 `TableDigest`（Java `Table` API）对 `dbdump`（Rust 原生读）的 `--verify` 承担，
+`LEG` 行记 `requested`，**不据此宣称「两套实现逐行等价」**。② `COUNTERS`/`RESULT` **不参与**两腿比对
+（DA230 同口径：Java 腿在 native-only 计数上结构性为 0）。
+
+### 四、落点
+
+1. 本条（`DA-待定-ls7-m1`）。
+2. `STAGE-INDEX.md`、片设计、契约 §10.8 按 §二。
+3. 新增 `docs/programdb/tools/ls7-m1/` 四文件（3 工具 + `README.md`）。
+4. `decision-log.md`：全局索引加行；「未发号条目」6 条 → 7 条。
+
+### 五、未做 / 残余
+
+- `M1` 两语料两腿**未跑**：本环境无 JDK/Gradle/`dbdump`/语料，只交工具与文档；静态校验为
+  `bash -n`、内嵌 Python `py_compile`、Java 括号平衡与 API 签名核对。
+- `M1` 出口判据第 6 条（非退化基线）**不在脚本内**，由 CI 按片设计 §7.2 另跑。
+- `M2`/`M3` 未开工；开关骨架未落（片设计 §6 仍是建议）。

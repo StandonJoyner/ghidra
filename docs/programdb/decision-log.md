@@ -217,6 +217,8 @@
 
 | DA-待定-ls6 | `LS-6` 立项与 `M1` 准入订正：① 不折算（`A12` 19 表对拍不得作第二语料腿）、⑤ 构造负载口径、契约 §10.7 定稿、`l2/function` 登记、`M1-A` 工具层（2026-12-21） | [decision-log-da153-slices](decision-log-da153-slices.md) | 分支内编号（首个可用 `DA230` 后由 `DA230` 承接关账；本条仍保留未发号）；docs + 工具，产品零接线；`M1` 已于 2026-12-22 由 `DA230` 关账 |
 
+| DA-待定-ls7-m1 | `LS-7` 立项与 `M1` 准入：五条 owner 裁定（①⑤ 由 `M1` 首轮两语料两腿闭证、契约 §10.8 定稿、§4.2 转正、五入口枚举、交付物并集）+ `M1` 只读取证工具（2026-12-22） | [decision-log-da153-slices](decision-log-da153-slices.md) | 分支内编号（正式号待 `M1` 关账时发）；docs + 工具，产品 Java/Rust **0 改动**；新增 `docs/programdb/tools/ls7-m1/` 4 文件（`ReferencesReadTrace.java`/`ReferencesInvariantProbe.java`/`run-ls7-references-pair.sh`/`README.md`）；两语料两腿未跑（CI 另派）；静态校验 `bash -n`、内嵌 Python `py_compile`、Java 括号与 API 签名核对；登记两处如实偏差（`nativeReferenceRowCodec` 尚无产品开关 ⇒ 两腿只差索引读路径、行等价由 `TableDigest` vs `dbdump --verify` 承担；`COUNTERS`/`RESULT` 按 DA230 口径不参与比对） |
+
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
 ## 编号空洞与预留
@@ -225,7 +227,7 @@
 - **DA75/DA76/DA77**：`DA74` 内的 `###` 子节；**DA83**：`DA82` 内的 `###` 子节；**DA99**：`DA100` 内的 `###` 子节。均未升为独立条目，引用时直接用该 DA 号。
 - **DA98**：无正文条目，仅编号占用登记。
 - **DA153**：已兑现（2026-12-13）——`L1` G6 门禁口径漂移订正条，落于末分片 `decision-log-da120-152-slices.md` 尾部。原预留登记见 `tools/run-l1-btree-g6.ps1:192` 注释（迁移前单文件为 `decision-log.md` 旧版，本索引存根 2026-12-13 记录）。
-- **未发号条目（6 条）**：`DA-待定（LS-4 M1 收口验收）`、`DA-待定（计数器快路径）`、`DA-待定-ls2b`、`DA-待定-ls7`（`LS-7` `M0`，2026-12-20）、`DA-待定-ls5d`（`LS-5d` `M0`，2026-12-21）、`DA-待定-ls6`（`LS-6` 立项与 `M1` 准入订正，2026-12-21，正文在 `decision-log-da153-slices.md`；收号自检：最大正式号 `DA230`（2026-12-22 `LS-6` `M1` 关账单），首个可用 `DA231`）。因 DA153 已被预留，本次迁移不发号，原文保留在 DA92–DA119 分片的原位置；`DA-待定-ls7`/`DA-待定-ls5d`/`DA-待定-ls6` 追加在 `decision-log-da153-slices.md` 尾部；发号由 master 按既有规则另行处理。
+- **未发号条目（7 条）**：`DA-待定（LS-4 M1 收口验收）`、`DA-待定（计数器快路径）`、`DA-待定-ls2b`、`DA-待定-ls7`（`LS-7` `M0`，2026-12-20）、`DA-待定-ls5d`（`LS-5d` `M0`，2026-12-21）、`DA-待定-ls6`（`LS-6` 立项与 `M1` 准入订正，2026-12-21，正文在 `decision-log-da153-slices.md`；收号自检：最大正式号 `DA230`（2026-12-22 `LS-6` `M1` 关账单），首个可用 `DA231`）、`DA-待定-ls7-m1`（`LS-7` 立项与 `M1` 准入五条裁定 + `M1` 工具，2026-12-22，正文同分片尾部）。因 DA153 已被预留，本次迁移不发号，原文保留在 DA92–DA119 分片的原位置；`DA-待定-ls7`/`DA-待定-ls5d`/`DA-待定-ls6`/`DA-待定-ls7-m1` 追加在 `decision-log-da153-slices.md` 尾部；发号由 master 按既有规则另行处理。
 
 ## 新增条目规则
 
