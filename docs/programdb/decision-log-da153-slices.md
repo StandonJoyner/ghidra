@@ -2364,6 +2364,7 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 5. 第三节 `fallbackWarnings=0`（run 实测）与第一节「`deferred to M3`」（`wiring-counts` 口径）**分属不同出处**，本单不换算、不合并口径。
 6. 门禁读数照抄实测绝对数，不推算减量。
 7. 本单不改代码、ABI、`.gbf` 布局、开关默认；不改历史 DA 正文。
+8. **订正（2026-12-21，`LS-8` `M3` 开工时发现）**：第一节与裁定 1 的括注原文「两者只在 `db.NativeIndexFieldIterator`/`db` 包内可达」与 `master` 代码不符——`maintenanceWrites()`（`NativeIndexFieldIterator.java:145-147`）与 `fallbackWarnings()`（`:157-159`）均为 `public static`，`RelocationDBAdapterV6` 已 `import db.*` 并在用 `NativeIndexFieldIterator.isEnabled()`（`:123`）。原表述保留不改；实际状态为「访问器可达，缺的是按域归因」。`M3` 按全局口径直接读这两个访问器（片设计 §4.2.1），不改 `db` 层、不新增 API。
 
 ### 八、落点
 
