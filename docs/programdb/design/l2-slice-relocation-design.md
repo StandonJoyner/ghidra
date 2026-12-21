@@ -262,7 +262,7 @@
 |---|---|---|
 | trace 行数 | 46,320 | 290,666 |
 | 排除 `TRACE-FNV` 后差异 | 0 | 0 |
-| `Relocations#0` | `count=13234` `keyfnv=28b61b734d36fe2d` `bodyfnv=cbf29ce484222325` | `count=83064` `keyfnv=75b1af87e22da9a`（trace 原文） |
+| `Relocations#0` | `count=13234` `keyfnv=28b61b734d36fe2d` `bodyfnv=cbf29ce484222325` | `count=83064` `keyfnv=75a1baf87e22da9a`（trace 原文） |
 | `SIZE` | `n=13234 full=13234 setfull=13234 sethalf=6618 points=13224` | `n=83064 full=83064 setfull=83064 sethalf=41533 points=82995` |
 | verify | 两次 `exit 0` | 两次 `exit 0` |
 | data-only FNV（两腿同） | `2c8fef0f01515150` | `27533773718cf345` |

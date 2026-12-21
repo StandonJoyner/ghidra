@@ -2253,7 +2253,7 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 |---|---|---|
 | trace 行数 | 46,320 | 290,666 |
 | 排除 `TRACE-FNV` 后差异 | 0 | 0 |
-| `Relocations#0` | `count=13234` `keyfnv=28b61b734d36fe2d` `bodyfnv=cbf29ce484222325` | `count=83064` `keyfnv=75b1af87e22da9a`（以 trace 原文为准，不手抄） |
+| `Relocations#0` | `count=13234` `keyfnv=28b61b734d36fe2d` `bodyfnv=cbf29ce484222325` | `count=83064` `keyfnv=75a1baf87e22da9a` |
 | `SIZE` | `n=13234 full=13234 setfull=13234 sethalf=6618 points=13224` | `n=83064 full=83064 setfull=83064 sethalf=41533 points=82995` |
 | verify | 两次 `exit 0` | —（本条未列） |
 | data-only FNV（两腿同） | `2c8fef0f01515150` | `27533773718cf345` |
@@ -2293,5 +2293,5 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 
 - 读侧分类计数留 `M2`；`M2` 写路径、`M3` 出口未开工。
 - 交付脚本三处缺陷未修（第六节）。
-- `node.exe` 的 `keyfnv=75b1af87e22da9a` 以 trace 原文为准；未按 16 位补齐改写。
+- `node.exe` 的 `keyfnv=75a1baf87e22da9a` 以 trace 原文为准；未按 16 位补齐改写。
 - 两语料均为 `-noanalysis` 口径；analysis 口径未对拍。
