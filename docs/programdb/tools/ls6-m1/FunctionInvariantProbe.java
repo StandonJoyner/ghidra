@@ -48,6 +48,7 @@ import db.RecordIterator;
 import db.Table;
 import db.NativeIndexFieldIterator;
 import ghidra.app.script.GhidraScript;
+import ghidra.program.database.ProgramDB;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.symbol.Symbol;
 import ghidra.program.model.symbol.SymbolIterator;
@@ -73,7 +74,8 @@ public class FunctionInvariantProbe extends GhidraScript {
 			" source=NativeIndexFieldIterator(global,not-domain-attributed)");
 
 		long totalHits = 0;
-		DBHandle handle = currentProgram.getDBHandle();
+		// Program (the currentProgram field type) has no getDBHandle; ProgramDB does.
+		DBHandle handle = ((ProgramDB) currentProgram).getDBHandle();
 		for (String name : TABLES) {
 			Table table = handle.getTable(name);
 			if (table == null) {
