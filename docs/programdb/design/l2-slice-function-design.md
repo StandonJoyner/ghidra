@@ -10,13 +10,14 @@
 >
 > **状态（2026-12-22 更新）：`M0` 已关账（DA219 文档面 + PR #22 开关骨架）；`M1` **已关账**
 > （DA230，2026-12-22：两语料两腿逐行相等 + 六入口 oracle + 4 份 `dbdump --verify` exit 0 + ⑤ 构造负载两腿全 MATCH，
-> 见 §4.1.1）；`LS-6` 已立项（`DA-待定-ls6`）、分支 `l2/function` 已登记。**
+> 见 §4.1.1）；`M2` **已关账**（DA232，2026-12-22：`Function Data`/`Thunk Functions` 两 symbolID 主表接线 + 子块行键复用修复 +
+> D3 三条式，见 §4.1.2）；`LS-6` 已立项（`DA-待定-ls6`）、分支 `l2/function` 已登记；`M3` 未开工。**
 > 六条进入判据：① **已闭（DA230）**、②③ 满足、④ **已闭（契约 §10.7 于 2026-12-21 定稿）**、
 > ⑤ **已闭（DA230：两语料立目 digest 对 + 标签两表/thunk 索引构造负载）**、⑥ 已落字。
 > 历史口径保留：`node.exe` 的 `LS-8`/`A12` 19 表对拍（DA226）**不折算**为本片 ① 的第二语料腿——该轮 10 张索引表
 > `mode=off` 只有 digest 级，**索引表无行腿证据，digest 级不等价于逐键等价**；本片已另行立目复跑。
 > 本单**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；`M1` 工具层落在
-> `docs/programdb/tools/ls6-m1/`，产品零接线；`M2`/`M3` 未开工。
+> `docs/programdb/tools/ls6-m1/`，产品零接线；`M2` 已产出产品接线（PR #68），`M3` 未开工。
 
 ## 0 一句话
 
@@ -404,7 +405,7 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 | `M0` | 准入补齐：四表盘点（§1）、六条判据现状（§2.1）、边界裁定（§2.4/§2.5/§2.6）、停车与回滚（§5）、契约 §10.7 草案、开关骨架设计（§3.8）、基线钉死步骤（§6.2） | ① 本文件；② 盘点 `evidence/ls6-m0/20261220-inventory/report.md`；③ 契约 §10.7 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关骨架（**待批次 2 合并后落**） | 无（只读） | **已完成（docs-only 2026-12-20，DA219；开关骨架 PR #22 已落）** |
 | `M1-A` | 工具层（产品零接线）：`run-ls6-function-pair.sh` 两腿编排（trace → 索引 oracle → 主表 digest → `dbdump --verify` → trace/oracle 比对）+ `FunctionReadTrace.java` 覆盖 §3.3 六个读入口；只做 `bash -n` / `py_compile` 级静态校验 | `docs/programdb/tools/ls6-m1/` 下的脚本、探针与 README | 无（不跑语料；不接线产品） | **已完成（2026-12-21，`DA-待定-ls6`；未跑语料）** |
 | `M1` | 只读路径取证：npp 先跑 `dbdump --digest Function Data` vs Java `TableDigest.java`；`Thunk Functions` 空表形状 + 索引兄弟 `TableRawDigest.java -StoredKeys` 复跑；`Function Tags`/`Function Tag Map` 构造负载建表后读回 | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 双语料**立目**闭（第二语料不折算）；语料 pin；`dbdump`；JDK 25 | **已关账（DA230，2026-12-22）**：两语料两腿 trace 33,414/33,414、259,574/259,574，比较行 33,412/33,412、259,572/259,572 全 `MATCH`；六入口 `RESULT: PASS`（npp `count=8351` / node `count=64891`）；4 份 `dbdump --verify` exit 0；⑤ 构造负载四项两腿全 `MATCH`，详见 §4.1.1 |
-| `M2` | 写路径取证（**行级**）：构造负载双腿（`Flags` 八位组合、`Return Storage` null/非 null、`Calling Convention ID` 0/2/255、thunk 正反向、标签+映射增删）、索引维护写、跨引擎互读、undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 | **未开工** |
+| `M2` | 写路径取证（**行级**）：构造负载双腿（`Flags` 八位组合、`Return Storage` null/非 null、`Calling Convention ID` 0/2/255、thunk 正反向、标签+映射增删）、索引维护写、跨引擎互读、undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 | **已关账（DA232，2026-12-22）**：只接 `Function Data`/`Thunk Functions` 两 symbolID 主表（标签两表未接，D1 另单；`forSchema` 未碰，D6）；D3 三条式两语料全 `MATCH`（`Function Data` 8,359/64,899），native 腿 `rowWrites=29 rowReads=20 nativeDecodes=20 javaDecodes=0 writeRefused=0 deleteRefused=0`、`fallbackWarnings=0`、`unsupportedIterators=1`、`thunk_main=1 thunk_index=1`、8 次 verify exit 0；子块行键复用修复（PR #70）见 §4.1.2 |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls6-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
 
 ### 4.1.1 `M1` 结果（2026-12-22，DA230，已关账）
@@ -428,6 +429,26 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 - **⑤ 构造负载（run `50807690074`）**：负载前 `Thunk Functions` 0 / `#0` 0（两语料两腿同），`Function Tags`/`Function Tag Map` 与 `Function Tag Map#0` 为 **ABSENT**（不折算成 0）；负载后 tag-digest / index-digest / payload-manifest / read-trace 四项两腿全 `MATCH`，每腿 3 次 `dbdump --verify` 全 `exit: 0`，构造数据带 `LS6M1-CONSTRUCTED` 标记。
 - **K1**：`Function Data` 8,351 / 64,891 行、`Thunk Functions` 1 行（负载后），`hits=0`；键全落在符号 id 空间且等于函数自身符号 id，非稠密 `1..N`。
 - **三处偏差**（照实记，详见 DA230 §六）：设计写 `DBHandle.saveAs`，实际「每腿独立工程副本 + 可写趟末落盘」（`-process` 级读腿打不开独立 `.gbf`）；索引腿走 `TableRawDigest storedkeys` + `dbdump --verify`（与 `LS-8` 同法）；§3.3 第 2 行 `adapter.iterateFunctionRecords()` 产品无调用点且 adapter 包私有，trace 走公开入口 `FunctionManager.getFunctions(true)`，`table.iterator()` 缝隙由 `TableDigest` 覆盖。
+
+### 4.1.2 `M2` 结果（2026-12-22，DA232，已关账）
+
+`M2` 依次入库 PR #68（`149a0dba`，6 文件 +519/−18）、PR #69（`9cfe9535`，3 文件 +750/−0）、PR #70（`c408e63d`，5 文件 +693/−14）。范围只接 `Function Data` / `Thunk Functions` 两条 symbolID 主表；标签两表未接（D1 另单）、`forSchema` 未碰（D6）。
+
+| 项 | npp | node |
+|---|---|---|
+| `Function Data` 行数 | 8,359 | 64,899 |
+| main-digest / index-digest / payload | `MATCH` / `MATCH` / `MATCH` | 同 |
+| native 腿写计数 | `rowWrites=29 rowReads=20 nativeDecodes=20 javaDecodes=0 writeRefused=0 deleteRefused=0` | 同 |
+| `fallbackWarnings` / `unsupportedIterators` | 0 / 1 | 同 |
+| 索引行数 == 主表 | `thunk_main=1 thunk_index=1` | 同 |
+| `dbdump --verify` | 8 次全 `exit 0`（两语料合计） | — |
+| 子块行键（修后） | `blocks=9 subs=16 parentKeys=9 orphanBlocks=0` | `blocks=9 subs=14 parentKeys=9 orphanBlocks=0` |
+
+- 修前 npp/java 腿重开崩 `Collections.sort(null)`，落盘快照 `blocks=9 subs=15 parentKeys=8 orphanBlocks=1`、`Sub Memory Blocks key=0` 的 Parent ID 已被改成 15（Header 子行被覆盖）；修后 `key=0` 的 Parent ID 仍为 0、新块 `key=15` 子行 `key=15`。node 导入基线 13 子行（非 15）。
+- 根因链与修复见 DA232 §四：内核按 master 第 7 列 `maxKey` 分配 → 该列落盘为 `INT64_MIN` → `INT64_MIN+1=0` → `gn_table_put` insert-or-replace 覆盖 `key=0`；修法 Rust `alloc_put_key` + Java `Table.updateMaxKeyFromNative` / `NativeMemoryView.adoptMaxKeyFromNative` / `MemoryMapDBAdapterV3Base`，`MasterTable.flush()` 未动、ABI 未 bump。
+- 单测：`FunctionNativeRowWiringTest` 5/0/0/0（独立 job，非 CI 过滤漏跑）；Rust 新增 3 例全过；`cargo test` 678 lib 无 FAILED。
+- 门禁：`unexempted` 857 → **858**（新增 `createBlockRowsThroughKernel` 的 R2 计数 1→2，经 `-RefreshBaseline` 刷新 `thin-shell-baseline.json`；`entryCount=555` 未变、`grown=0`）；`baseline=555`；`mem-regression` 151/0/0/0。
+- 已知边界与机制类契约事实见 DA232 §八、§七（已坏库不自愈、`recordCount` 相邻缺口未动、`Calling Convention ID` 原始值不可经公开 API 钉死、undo/redo strict 未纳入；jar 与 `.so` build-id 必须同源、键守卫不能用 `>=0` 且分配键不能假定未占用）。
 
 ### 4.2 验收判据（`M3` 出口，五条）
 
