@@ -7,7 +7,7 @@
 > DA208/DA209/DA212（ABI 现值 `0x0001_0006`，T2 冻结点 `0x0001_0007`）。
 > 模板口径：`docs/programdb/design/l2-slice-datatype-signature-design.md`（LS-5c）§1/§4/§5/§7.1。
 >
-> **状态：`M0` 已完成并验证（DA216）；`M1` 已关账（DA227，2026-12-21：「`Relocation` 读路径对，两语料」）；`M2`/`M3` 未开工**：
+> **状态：`M0` 已完成并验证（DA216）；`M1` 已关账（DA227，2026-12-21：「`Relocation` 读路径对，两语料」）；`M2` 已关账（DA228，2026-12-21：范围 A「reloc 行写切换 + 计数器」）；`M3` 未开工**：
 > 前置 ① 已闭（DA226：第二语料改 `node.exe`；npp 侧 DA218 33/33 PASS），`LS-4` 未片级关闭（§2.4）。
 > 交付不改代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认；`STAGE-INDEX.md` 与 `decision-log*` 只回填状态与
 > 片设计路径，**不动**判据、立项与取值范围口径（回填内容见 §6 第 5 项）。
@@ -18,7 +18,7 @@
 长键行读写走 `NativeTableStorage`，索引读走 `NativeIndexFieldIterator`，索引维护写走 `FieldIndexTable.tryNativeMaintain`。
 所以本片的交付**不是**新增下沉代码，而是把「本域已在内核」这件事按片口径**证成并关账**：两语料逐表 digest 差分对、
 写路径双腿等价、无 JVM 读回、索引与主表一致；再由 `M3` 出口判据把它钉死。
-当前卡点：前置 ① 已于 2026-12-21 由 `node.exe` 闭合（DA226），`M1` 已关账（DA227）；`M2`/`M3` 未开工。
+当前卡点：前置 ① 已于 2026-12-21 由 `node.exe` 闭合（DA226），`M1` 已关账（DA227），`M2` 已关账（DA228）；`M3` 未开工。
 
 ## 1 范围与非目标
 
@@ -251,7 +251,7 @@
 |---|---|---|---|---|
 | `M0` | 盘点与骨架：表/列/键/索引/事件/调用点台账（本文件 §1/§3），现状证据清单（npp 有、shell32 缺），开关骨架（若选 A），证据目录与脚本形态 | ① 本设计；② `RelocationNativeRowSwitch`（默认关、只分类计数）；③ `docs/programdb/evidence/ls8-reloc/README` 级落盘约定与 `run-ls8-reloc-pair.ps1` 骨架（照 `run-ls5c-rawtable-pair.ps1` 形态） | 无 | **已完成并验证（DA216）**：开关默认关、产品零调用点、7 单测 7/7 |
 | `M1` | 只读路径取证：两语料（先 npp）`dbdump --digest Relocations,Relocations#0` vs Java oracle（主表 `TableDigest.java`、索引列 `TableRawDigest.java -StoredKeys`）+ `dbdump --verify`（同文件两腿）+ 五个读入口的返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭（§2.2）；npp 可先预演 | **已关账（DA227，2026-12-21）**：npp 33/33（DA218）；第二语料 `node.exe` 19 表全 MATCH；`M1-B` 两腿 trace 0 差异、data-only FNV 两腿同，`Relocations` 13,234（npp）/ 83,064（node），详见 §4.1.1 |
-| `M2` | 写路径取证：构造负载双腿（`status` 0..6 × `Bytes` null/非 null × `Values` 0/1/3 元素 × 同址多行），行写 + 索引维护，跨引擎互读，undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`（`rowWrites`/`maintenanceWrites`/`fallbackWarnings`）、`report.md` | `M1` 关账；`A13` 现状（只用 `allocKey`，不依赖 delete） | **未开工** |
+| `M2` | 写路径取证：构造负载双腿（`status` 0..6 × `Bytes` null/非 null × `Values` 0/1/3 元素 × 同址多行），行写 + 索引维护，跨引擎互读，undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`（`rowWrites`/`maintenanceWrites`/`fallbackWarnings`）、`report.md` | `M1` 关账；`A13` 现状（只用 `allocKey`，不依赖 delete） | **已关账（DA228，2026-12-21）**：「范围 A：reloc 行写切换 + 计数器」，计数在 `RelocationNativeRowSwitch`；C2 run `50718186783` 两语料 trace 差异 0、索引行数==主表行数 83,109 / 13,279、`fallbackWarnings=0`、4 个 oracle `dbdump --verify` 全 PASS；`maintenanceWrites`/`fallbackWarnings` 记 "deferred to M3"，详见 §4.1.2 |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料基线库（`node.exe`；`A12` 已完成，DA226） | **未开工** |
 
 ### 4.1.1 `M1` 结果（2026-12-21，DA227，已关账）
@@ -272,6 +272,22 @@
 - 工具口径：PR #41（merge `828efdd9`）把 `RelocationReadTrace` 的 `traceFnv` 排除 `LEG` 行（+4/−1，trace 内容未动）；补前两腿 `TRACE-FNV` 必然不等，补后相等。
 - 判据结论：两语料 trace 0 差异 + data-only FNV 两腿同 ⇒ `Relocation` 读路径对，`M1` 关账。写路径不在本阶段（`M2`）。
 - 交付脚本三处缺陷（踩坑记录，详见 DA227 第六节）：① 假设「五开关全 false 的 Java 腿」存在（C7 后不存在）；② `Skip 1` 只跳过 `LEG`、未跳过派生 `TRACE-FNV`，原平台永远不可能 PASS；③ 另有若干移植偏差记在 `PORT-NOTES`。
+
+### 4.1.2 `M2` 结果（2026-12-21，DA228，已关账）
+
+`M2`（reloc 行写切换 + 计数器，范围 A）合入 `master`（merge `2d755dab`）。C2 判据跑在 schema 修复（#45，`5cccbb8b`）与交付脚本修复（#46，`49782b91`）之后，run `50718186783`（artifact `ls8-m2-pair` 17,615,657 B）：
+
+| 项 | npp（v8.9.8.1） | `node.exe`（v22.24.0 win-x64） |
+|---|---|---|
+| trace 行数 / 比较行 | 46,432 / 46,430 | 290,778 / 290,776 |
+| 差异 | 0 | 0 |
+| 索引行数 == 主表行数 | 13,279 | 83,109 |
+| db 体积 | 20,250,624 B | 170,672,128 B |
+
+- `fallbackWarnings=0`（写读两趟、两腿全 0）；`maintenanceWrites`/`fallbackWarnings` 在 `wiring-counts.txt` 标 "deferred to M3"，按裁定**不写 0**（两处出处不同，不换算）。
+- 4 个 oracle（每腿 main + index）`dbdump --verify` 全部 `RESULT: PASS` 且 `exit 0`。
+- 两腿 fnv/sha256 **不同**（leg 各自落盘）；digest 比较排除 `LEG` 与派生 `TRACE-FNV` 后**逐字节相等**。
+- 期间两处修复：schema 校验（#45：`Values` 列 `BinaryField` vs 子类 `BinaryCodedField`，`Field.isSameType` 精确类比拒绝，`hasSameSchema` 实例同一性短路 ⇒ 导入成功、重开后写入才崩）、交付脚本三处（#46：`currentProgram.startTransaction`、`sed -E` 剥 ` (GhidraScript)`、`tail -n +2` 跳 `LEG`）。`testStalePageMidPageContinuesAtNeighbour` 在扁平内存引擎下必失败，登记为**既有失败**（需 full 引擎或 `native-table-real.init.gradle`）。详见 DA228 §二/§四/§五。
 
 ### 4.2 验收判据（`M3` 出口，五条）
 
