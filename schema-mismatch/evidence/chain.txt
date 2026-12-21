@@ -1,0 +1,88 @@
+== RelocationDBAdapter.java (schema: Values column declared BinaryField) ==
+48:	final static int VALUE_COL = 3; // binary coded long[]
+66:	final static Schema SCHEMA = new Schema(RelocationDBAdapterV6.VERSION, "Index",
+68:			BinaryField.INSTANCE, BinaryField.INSTANCE, StringField.INSTANCE },
+140:					new BinaryCodedField((BinaryField) rec.getFieldValue(VALUE_COL));
+
+== RelocationDBAdapterV6.java (adapter writes the BinaryCodedField subclass) ==
+80:	void add(Address addr, byte flags, int type, long[] values, byte[] bytes, String symbolName)
+87:		r.setField(VALUE_COL, new BinaryCodedField(values));
+
+== Field.java (exact class comparison) ==
+     1		/**
+     2		 * Determine if specified field is same type as this field
+     3		 * @param field a Field instance
+     4		 * @return true if field is same type as this field
+     5		 */
+     6		public boolean isSameType(Field field) {
+     7			return field != null && field.getClass() == getClass();
+     8		}
+     9	
+
+== DBRecord.java hasSameSchema(Schema), after fix ==
+	public boolean hasSameSchema(Schema otherSchema) {
+		if (otherSchema == this.schema) {
+			return true;
+		}
+		if (fieldValues.length != otherSchema.getFieldCount()) {
+			return false;
+		}
+		if (!key.isSameType(otherSchema.getKeyFieldType())) {
+			return false;
+		}
+		Field[] otherFields = otherSchema.getFields();
+		for (int i = 0; i < fieldValues.length; i++) {
+			if (!acceptsColumnValue(otherFields[i], fieldValues[i])) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Determine if a schema-declared column type can hold a record field value.
+	 * <p>
+	 * The encoded field type must be identical, and the value's class must be the
+	 * declared class or a subclass of it, so that every reader may cast the value
+	 * to the declared type. The type equality is what keeps a subclass from a
+	 * different encoding out: {@link FixedField10} is a {@link BinaryField}
+	 * subclass too, but carries {@link Field#FIXED_10_TYPE} and is still refused.
+	 * @param declared schema column field type
+	 * @param value record field value
+	 * @return true if the column accepts the value
+	 */
+	private static boolean acceptsColumnValue(Field declared, Field value) {
+		return declared.getFieldType() == value.getFieldType() &&
+			declared.getClass().isAssignableFrom(value.getClass());
+	}
+
+== NativeTableStorage.java (the only validator on the native put) ==
+1435:		if (!record.hasSameSchema(schema)) {
+1436:			throw new IOException("DBRecord schema mismatch");
+
+== Table.java putRecord (Java path: no record validation) ==
+	 * @throws IOException throw if an IO Error occurs
+	 */
+	public void putRecord(DBRecord record) throws IOException {
+			synchronized (db) {
+				db.checkTransaction();
+				if (TraceSink.isEnabled()) {
+					trace("put", record);
+				}
+				TableStorage storage = getNativeStorage();
+				if (storage != null) {
+					putNativeRecord(storage, record);
+				}
+				else if (schema.useLongKeyNodes()) {
+					putLongKeyRecord(record);
+				}
+				else {
+					putFieldKeyRecord(record);
+				}
+
+			}
+	}
+
+	/**
+	 * LS-5c M2 (B1): store one record of a fixed-key table through the kernel
+	 * field-key writer. This is the only write seam of the signature-cluster

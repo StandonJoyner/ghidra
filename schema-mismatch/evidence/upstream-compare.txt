@@ -1,0 +1,49 @@
+Upstream: NationalSecurityAgency/ghidra master = 795a611813042edadcb77ecf783d031cae70b24d
+Fetched: 2026-12-21 via https://raw.githubusercontent.com/NationalSecurityAgency/ghidra/795a611813042edadcb77ecf783d031cae70b24d/<path>
+
+== baseline (2d755dab) vs upstream: byte-identical files ==
+Field.java: identical
+DBRecord.java: identical
+BinaryCodedField.java: identical
+
+== upstream RelocationDBAdapter.java: Values declared BinaryField, read casts back to BinaryField ==
+68:			BinaryField.INSTANCE, BinaryField.INSTANCE, StringField.INSTANCE },
+139:				BinaryCodedField values =
+140:					new BinaryCodedField((BinaryField) rec.getFieldValue(VALUE_COL));
+
+== upstream RelocationDBAdapterV6.java add(): writes the BinaryCodedField subclass ==
+	void add(Address addr, byte flags, int type, long[] values, byte[] bytes, String symbolName)
+			throws IOException {
+		long key = relocTable.getKey();
+		DBRecord r = SCHEMA.createRecord(key);
+		r.setLongValue(ADDR_COL, addrMap.getKey(addr, true));
+		r.setByteValue(FLAGS_COL, flags);
+		r.setIntValue(TYPE_COL, type);
+		r.setField(VALUE_COL, new BinaryCodedField(values));
+		r.setBinaryData(BYTES_COL, bytes);
+		r.setString(SYMBOL_NAME_COL, symbolName);
+		relocTable.putRecord(r);
+	}
+
+
+== diff: upstream V6 -> local V6 (only LS-8 M2 counters) ==
++		if (classified()) {
++			RelocationNativeRowSwitch.recordRowWrite();
++	 * @return true when this table is the classified relocation cluster
++	private boolean classified() {
++		return RelocationNativeRowSwitch.forSchema(relocTable.getSchema()) ==
++			RelocationNativeRowSwitch.Table.RELOCATIONS;
++	private void countRead() {
++		if (classified()) {
++			RelocationNativeRowSwitch.recordRead(NativeIndexFieldIterator.isEnabled());
++		countRead();
++		countRead();
++		countRead();
+
+== local V6 removed lines vs upstream (expected none) ==
+< 		return new KeyToRecordIterator(relocTable, new AddressIndexPrimaryKeyIterator(relocTable,
+< 			ADDR_COL, addrMap, true));
+< 		return new KeyToRecordIterator(relocTable, new AddressIndexPrimaryKeyIterator(relocTable,
+< 			ADDR_COL, addrMap, set, true));
+< 		return new KeyToRecordIterator(relocTable, new AddressIndexPrimaryKeyIterator(relocTable,
+< 			ADDR_COL, addrMap, start, true));

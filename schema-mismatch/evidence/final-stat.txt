@@ -1,0 +1,3 @@
+ Ghidra/Framework/DB/src/main/java/db/DBRecord.java |  25 ++++-
+ .../src/test/java/db/NativeTableStorageTest.java   | 102 +++++++++++++++++++++
+ 2 files changed, 126 insertions(+), 1 deletion(-)

@@ -1,0 +1,28 @@
+== 现行门禁读数（857）出处 ==
+30:> **更新（DA225，2026-12-20）**：C2 内核批 B1–B4 落账后**现行读数是 857**（`unexempted=857`，36 文件不变；
+257:1. **写债务/进度一律用现行绝对数**，并写明「36 文件」：校准点是 928，**DA225 之后现行读数是 857**。写法：
+
+== 扫描集合定义（check-thin-shell.ps1） ==
+# two DB bridge classes. A new file in the package is therefore scanned automatically, and an
+# unclassified file fails the gate instead of being skipped.
+$MemSourceDir = 'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem'
+$BridgeSources = @(
+    'Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java',
+    'Ghidra/Framework/DB/src/main/java/db/NativeMemBindings.java',
+    'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/NativeEventDispatcher.java'
+)
+
+# C10: the rebuild-oracle hook lives in db.Table, which is neither a mem source nor a native
+# bridge. It is scanned for the R8 rule (and the Scope-A symbols) only, so the hook cannot come
+# back as a public method without dragging the whole DB core into the thin-shell baseline.
+$R8OnlySources = @(
+    'Ghidra/Framework/DB/src/main/java/db/Table.java'
+)
+
+
+== 本次改动文件是否在扫描集合内 ==
+Ghidra/Framework/DB/src/main/java/db/DBRecord.java: NOT in scan set -> cannot change unexempted
+Ghidra/Framework/DB/src/test/java/db/NativeTableStorageTest.java: NOT in scan set -> cannot change unexempted
+
+== 环境 ==
+pwsh/powershell: not installed (gate not executed)

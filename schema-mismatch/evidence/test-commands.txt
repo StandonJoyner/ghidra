@@ -1,0 +1,17 @@
+# 验证命令（Java 编译与单测在 CI 执行；本沙箱无 JDK/Gradle/链接器）
+#
+# 1) 构建 test-table-engine 的测试 DLL
+cd native/ghidra-native
+cargo build --release --features test-table-engine --target-dir target-l1table
+cd -
+
+# 2) 原生表用例（新增的两个回归用例在 NativeTableStorageTest）
+./gradlew :DB:test --tests 'db.NativeTableStorageTest' \
+  -I docs/programdb/tools/native-table.init.gradle --console=plain
+
+# 3) 默认 DB 套件（无原生 DLL 时新用例按 Assume 跳过；不得有失败）
+./gradlew :DB:test --console=plain
+
+# 4) thin-shell 门禁（需要 PowerShell；本沙箱无 pwsh，未执行）
+powershell -NoProfile -ExecutionPolicy Bypass \
+  -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet
