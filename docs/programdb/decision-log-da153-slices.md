@@ -2212,3 +2212,86 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - blender 备选未跑。
 - `-noanalysis` 之外的 analysis 口径未对拍。
 - shell32 线 STOP 不变；其历史计数（13,234 / 11,484 / 4,399 与 `36,700` 行）保留，不再作为第二语料判据。
+
+---
+
+## DA227 `LS-8` `M1` 收口与期间关键更正：`Relocation` 读路径对（两语料）、根同步缺陷（#40）已修（2026-12-21）
+
+**日期**：2026-12-21　**基线**：`828efdd9be1bf711de7ed23c2138a7303b8dc7bb`（`master`，启动时 `git ls-remote` 读到；PR #41 已并入，`693e0171` 为其前一提交）
+**状态**：`LS-8` `M1` **已关账**（「`Relocation` 读路径对，两语料」）。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，不改历史 DA 正文。
+**编号**：`DA227`。收号自检（2026-12-21，`828efdd9`）：`decision-log*.md` 内最大正式号为 `DA226`（2026-12-21 A12 换第二语料 + ① 证据落账单），`DA227` 未被占用；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、`M1-A`：只读取证工具三件（PR #39，merge `d51b610f`）
+
+- 新增 3 个文件 **978 行**（#39 统计口径；#41 后 `RelocationReadTrace.java` 净 +3，三文件现值 981 行）：
+  `RelocationReadTrace.java`、`run-ls8-reloc-pair.ps1`、`ls8_reloc_read_no_jvm.rs`。
+- 文件落点：`Ghidra/Framework/DB/ghidra_scripts/RelocationReadTrace.java`、
+  `docs/programdb/tools/run-ls8-reloc-pair.ps1`、`native/ghidra-native/tests/ls8_reloc_read_no_jvm.rs`。
+- 范围判为 **A**：只读取证，**产品零接线**；读侧分类计数留 `M2`。本单不据此声称任何产品行为变化。
+
+### 二、根同步缺陷：真实产品缺陷（已修，PR #40，merge `693e0171`）
+
+- **现象**：`nativeL2IndexRow` 或 `nativeRelocationRowCodec` 关掉后 `-process` 崩溃，栈为 `Collections.sort(null)` 的 NPE。
+- **根因**：C11/结构写丢弃内核 `gn_table_put` 返回的新表根；ABI 结果结构没有 root 字段，薄壳从不调
+  `updateRootBufferIdFromNative` ⇒ 落盘出现「块表根新、子块表根旧」的坏根。
+- **修法**：`gn_mem_add_block_res` **16 → 32 B**，尾部追加 `out_root[2]`；新增同义导出
+  `gn_mem_struct_commit_roots`；壳侧 `adoptRootFromNative` 复用既有 `updateRootBufferIdFromNative`。
+  `GN_ABI_VERSION` 仍 **`0x10006`**（append-only，不改既有签名与结构）。
+- **验证**：`node.exe` 重导后三次重开（导入面 / 全开 / 只关两开关）逐字段相同：
+  `blocks=8 subs=13 parentKeys=8 orphanBlocks=0 blocksRoot=5355 subsRoot=5356`，`ERROR|Exception` 计数均为 **0**。
+- **必须记住**：**旧 DLL 写坏的 `.gbf` 坏根已落盘，改代码救不回来，只能重导。**
+
+### 三、一处口径更正（保留过程，不抹掉）
+
+- 期间曾判定「五个开关全是构造前提、无法构造两腿」。该结论被 #40 的修复**证伪**：NPE 是坏根造成，不是开关造成。
+- 健康库上把 `nativeL2IndexRow` + `nativeRelocationRowCodec` 关掉可正常打开，**两腿成立**。
+- 处理口径：试错过程保留；上段错误结论作废，仅作历史，不作判据。
+
+### 四、`M1-B` 两腿结果（run `50697031791`，判据补充后）
+
+| 项 | npp（v8.9.8.1） | `node.exe`（Node.js v22.24.0 win-x64） |
+|---|---|---|
+| trace 行数 | 46,320 | 290,666 |
+| 排除 `TRACE-FNV` 后差异 | 0 | 0 |
+| `Relocations#0` | `count=13234` `keyfnv=28b61b734d36fe2d` `bodyfnv=cbf29ce484222325` | `count=83064` `keyfnv=75b1af87e22da9a`（以 trace 原文为准，不手抄） |
+| `SIZE` | `n=13234 full=13234 setfull=13234 sethalf=6618 points=13224` | `n=83064 full=83064 setfull=83064 sethalf=41533 points=82995` |
+| verify | 两次 `exit 0` | —（本条未列） |
+| data-only FNV（两腿同） | `2c8fef0f01515150` | `27533773718cf345` |
+
+- 两腿库与内核同源：npp `db` sha256 `f937365e…bc9497`、**20,250,624 B**；node `db` sha256 `994562a9…f20d59`、
+  **170,672,128 B**；两腿 `dll` 同为 `5b9a6a27…e1da125`、`abi=0x10006`。
+- 结论：两语料 trace 0 差异 + data-only FNV 两腿同 ⇒ `Relocation` 读路径**两腿等价**（trace 逐条相同），`M1` 关账判据成立。
+
+### 五、工具补丁（PR #41，merge `828efdd9`）
+
+- `RelocationReadTrace` 的 `traceFnv` 改为**排除 `LEG` 行**（+4/−1），trace 内容未动。
+- 补前两腿 `TRACE-FNV` 必然不等（`LEG` 记录开关集，天然不同）；补后相等。`M1-B` 的「0 差异」按补后口径。
+
+### 六、交付脚本三处缺陷（踩坑记录，单列）
+
+1. `run-ls8-reloc-pair.ps1` 假设存在「五开关全 false 的 Java 腿」；C7（DA196）删掉 switch-on Java 回退后
+   **该腿不存在**（`nativeMem=false` 直接抛 `T1: compatibility mode removed`）。
+2. `Skip 1` 只跳过 `LEG`，**未跳过派生 `TRACE-FNV`**，原平台也永远不可能 PASS（两腿必然不等）。
+3. 另有若干移植偏差，记在 `PORT-NOTES`（交付附带，本单不改脚本）。
+
+### 七、裁定
+
+1. **`LS-8` `M1` 关账**：判据口径为「`Relocation` 读路径对，两语料」（npp + `node.exe`）。
+2. 根同步缺陷是**真实产品缺陷**，修复归 PR #40、记入本条台账；不归 `M1` 范围，且**旧坏库只能重导**。
+3. 口径更正保留（第三节），错误结论作废但过程不抹掉。
+4. 不翻任何开关默认（DA215 口径不变）；`M2`/`M3` 未开工。
+5. 本单不改代码、ABI、`.gbf` 布局；不改历史 DA 正文。
+
+### 八、落点
+
+1. 本条（`DA227`）。
+2. `STAGE-INDEX.md` 的 `LS-8` 行：`M1` 改「已关账（`Relocation` 读路径对，两语料）」。
+3. `design/l2-slice-relocation-design.md`：新增 §4.1.1「`M1` 结果」（两语料数字、根同步修复引用 #40），同步片内状态行与 ① 状态。
+4. `decision-log.md` 全局索引加行；「首个可用号」顺延 `DA228`。
+
+### 九、残余
+
+- 读侧分类计数留 `M2`；`M2` 写路径、`M3` 出口未开工。
+- 交付脚本三处缺陷未修（第六节）。
+- `node.exe` 的 `keyfnv=75b1af87e22da9a` 以 trace 原文为准；未按 16 位补齐改写。
+- 两语料均为 `-noanalysis` 口径；analysis 口径未对拍。

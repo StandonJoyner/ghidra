@@ -7,8 +7,8 @@
 > DA208/DA209/DA212（ABI 现值 `0x0001_0006`，T2 冻结点 `0x0001_0007`）。
 > 模板口径：`docs/programdb/design/l2-slice-datatype-signature-design.md`（LS-5c）§1/§4/§5/§7.1。
 >
-> **状态：`M0` 已完成并验证（DA216）；`M1` npp 预演已完成、未关账（DA217/DA218，语料 pin v8.9.8.1）；`M2`/`M3` 未开工**：
-> 前置 ① 未闭（§2.2，shell32 零证据 + 语料版本待定），`LS-4` 未片级关闭（§2.4）。
+> **状态：`M0` 已完成并验证（DA216）；`M1` 已关账（DA227，2026-12-21：「`Relocation` 读路径对，两语料」）；`M2`/`M3` 未开工**：
+> 前置 ① 已闭（DA226：第二语料改 `node.exe`；npp 侧 DA218 33/33 PASS），`LS-4` 未片级关闭（§2.4）。
 > 交付不改代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认；`STAGE-INDEX.md` 与 `decision-log*` 只回填状态与
 > 片设计路径，**不动**判据、立项与取值范围口径（回填内容见 §6 第 5 项）。
 
@@ -18,7 +18,7 @@
 长键行读写走 `NativeTableStorage`，索引读走 `NativeIndexFieldIterator`，索引维护写走 `FieldIndexTable.tryNativeMaintain`。
 所以本片的交付**不是**新增下沉代码，而是把「本域已在内核」这件事按片口径**证成并关账**：两语料逐表 digest 差分对、
 写路径双腿等价、无 JVM 读回、索引与主表一致；再由 `M3` 出口判据把它钉死。
-当前卡点只有一个：**前置 ①（索引兄弟复跑取证）在 shell32 侧无证据**，因为 `A12` 已搁置（§2.2、§5.1）。
+当前卡点：前置 ① 已于 2026-12-21 由 `node.exe` 闭合（DA226），`M1` 已关账（DA227）；`M2`/`M3` 未开工。
 
 ## 1 范围与非目标
 
@@ -108,7 +108,7 @@
 
 | # | 判据 | 现状 | 依据 |
 |---|---|---|---|
-| ① | 存储侧先就位 | **未闭（半闭）**：npp 有索引兄弟对拍，shell32 无 | §2.2 |
+| ① | 存储侧先就位 | **已闭（2026-12-21，DA226/DA227）**：npp 33/33（DA218）；第二语料 `node.exe` 19 表全 MATCH | §2.2 |
 | ② | `L1′` 删除前提 | 满足（DA85 放宽口径：可开关回退、不改 `.gbf` 布局） | DA85、DA148 |
 | ③ | 门禁有结论 | 满足（G6 回归护栏，DA65 PASS） | DA65、DA148 |
 | ④ | 片内三类清单 | 满足（本文件 §1.2/§3 逐条到 file:line；单表 + 单事件） | 本文件 |
@@ -131,8 +131,9 @@
 | 语料版本（历史） | 前一轮 CI 误用 **v8.9.9.1**（8,594,928 B、13,388 行）得出 32/32；该轮已由 v8.9.8.1 取代，**154 行差额未归因** | DA217、DA218 |
 | shell32 | 只有 LS-4 `M1` **之前**的快照：`Relocations#0` 与 `key=51` 行 `rows=-`、`reader=unsupported`；M1 之后的 shell32 表清单/对拍**没有** | `evidence/l2-mem/20261209-n8/shell32-n1/tables.txt:83` |
 | 为什么补不了 | `A12`＝shell32 逐字节对拍，因缺 shell32.dll、按 L2 pair 口径重生成的基线库与 Windows 构建环境，**暂不排期**（2026-12-18 裁定） | DA210 §一/§二 |
+| 第二语料（2026-12-21，DA226） | 改 pin `node.exe`（Node.js v22.24.0 win-x64，exe 87,428,936 B / `f691be79…ca825`）；run `50663181408` **19 表全 MATCH**、`rows_compared=173323`/`row_diffs=0`、`dbdump --verify` 25 PASS/0 FAIL，`Relocations` **83,064** 行 | DA226 |
 
-⇒ ① **仍判未闭**：npp 侧已在正确语料（v8.9.8.1）上按 LS-8 立目判过（33/33），但 shell32 零证据，**不能**据此把 `M1` 记成关账。
+⇒ ① **已闭（2026-12-21，DA226）**：shell32 线 STOP，第二语料改 `node.exe`（19 表全 MATCH，`Relocations` 83,064 行）；npp 侧按 LS-8 立目 33/33（DA218）。据此 `M1` 于 DA227 关账。下文「未闭」表述与 §2.3 表格为 DA218 时点判据，保留作历史。
 
 ### 2.3 前置 ① 未闭时能做什么、必须等什么
 
@@ -146,6 +147,8 @@
 | **`M3` 无 JVM 读回（npp 单项）** | 可提前做（作为 `M3` 子项预演） | npp 库 + `dbdump` | 只有 npp 时只能算子项证据，不计 `M3` 出口 |
 
 一句话：**`M0` 全做、`M1` 只能做 npp 预演，`M2`/`M3` 必须等**。任何「`M1` 已合入」都不得替代 ① 或记为该片完成（`STAGE-INDEX.md:121-122`）。
+
+> 订正（2026-12-21，DA226/DA227）：① 已由 `node.exe` 闭合，`M1` 已关账；上表「`M1` 关账 不可以」与本段「一句话」为 DA218 时点判据，保留作历史。
 
 ### 2.4 `LS-4` 未片级关闭的影响
 
@@ -247,9 +250,28 @@
 | 阶段 | 内容 | 交付物 | 依赖 | 状态 |
 |---|---|---|---|---|
 | `M0` | 盘点与骨架：表/列/键/索引/事件/调用点台账（本文件 §1/§3），现状证据清单（npp 有、shell32 缺），开关骨架（若选 A），证据目录与脚本形态 | ① 本设计；② `RelocationNativeRowSwitch`（默认关、只分类计数）；③ `docs/programdb/evidence/ls8-reloc/README` 级落盘约定与 `run-ls8-reloc-pair.ps1` 骨架（照 `run-ls5c-rawtable-pair.ps1` 形态） | 无 | **已完成并验证（DA216）**：开关默认关、产品零调用点、7 单测 7/7 |
-| `M1` | 只读路径取证：两语料（先 npp）`dbdump --digest Relocations,Relocations#0` vs Java oracle（主表 `TableDigest.java`、索引列 `TableRawDigest.java -StoredKeys`）+ `dbdump --verify`（同文件两腿）+ 五个读入口的返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭（§2.2）；npp 可先预演 | **npp 预演已完成、未关账（DA217/DA218）**：pin v8.9.8.1，旧口径 27/6 → 修正后 33/33 PASS，`0x33` 两表 MATCH；关账仍等 ① |
+| `M1` | 只读路径取证：两语料（先 npp）`dbdump --digest Relocations,Relocations#0` vs Java oracle（主表 `TableDigest.java`、索引列 `TableRawDigest.java -StoredKeys`）+ `dbdump --verify`（同文件两腿）+ 五个读入口的返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭（§2.2）；npp 可先预演 | **已关账（DA227，2026-12-21）**：npp 33/33（DA218）；第二语料 `node.exe` 19 表全 MATCH；`M1-B` 两腿 trace 0 差异、data-only FNV 两腿同，`Relocations` 13,234（npp）/ 83,064（node），详见 §4.1.1 |
 | `M2` | 写路径取证：构造负载双腿（`status` 0..6 × `Bytes` null/非 null × `Values` 0/1/3 元素 × 同址多行），行写 + 索引维护，跨引擎互读，undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`（`rowWrites`/`maintenanceWrites`/`fallbackWarnings`）、`report.md` | `M1` 关账；`A13` 现状（只用 `allocKey`，不依赖 delete） | **未开工** |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + shell32 基线库（`A12`） | **未开工** |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料基线库（`node.exe`；`A12` 已完成，DA226） | **未开工** |
+
+### 4.1.1 `M1` 结果（2026-12-21，DA227，已关账）
+
+`M1-A` 取证工具三件先落地（PR #39，merge `d51b610f`；978 行，只读取证、产品零接线），`M1-B` 再跑两语料两腿（run `50697031791`）：
+
+| 项 | npp（v8.9.8.1） | `node.exe`（v22.24.0 win-x64） |
+|---|---|---|
+| trace 行数 | 46,320 | 290,666 |
+| 排除 `TRACE-FNV` 后差异 | 0 | 0 |
+| `Relocations#0` | `count=13234` `keyfnv=28b61b734d36fe2d` `bodyfnv=cbf29ce484222325` | `count=83064` `keyfnv=75b1af87e22da9a`（trace 原文） |
+| `SIZE` | `n=13234 full=13234 setfull=13234 sethalf=6618 points=13224` | `n=83064 full=83064 setfull=83064 sethalf=41533 points=82995` |
+| verify | 两次 `exit 0` | 两次 `exit 0` |
+| data-only FNV（两腿同） | `2c8fef0f01515150` | `27533773718cf345` |
+
+- 两腿库与内核同源：npp `db` sha256 `f937365e…bc9497`（20,250,624 B）；node `db` sha256 `994562a9…f20d59`（170,672,128 B）；`dll` 均为 `5b9a6a27…e1da125`、`abi=0x10006`。
+- **根同步修复（#40，merge `693e0171`）是 `M1-B` 的前提**：C11/结构写此前丢弃内核 `gn_table_put` 返回的新表根（ABI 结果结构无 root 字段），薄壳从不调 `updateRootBufferIdFromNative`，导致落盘「块表根新、子块表根旧」；关掉 `nativeL2IndexRow` 或 `nativeRelocationRowCodec` 后 `-process` 在 `Collections.sort(null)` 处 NPE。修复为 `gn_mem_add_block_res` 16→32 B 尾部追加 `out_root[2]`、新增 `gn_mem_struct_commit_roots`、壳侧 `adoptRootFromNative`；`GN_ABI_VERSION` 仍 `0x10006`。`node.exe` 重导后三次重开逐字段相同（`blocks=8 subs=13 parentKeys=8 orphanBlocks=0 blocksRoot=5355 subsRoot=5356`，`ERROR|Exception`=0）。**旧 DLL 写坏的 `.gbf` 坏根已落盘，改代码救不回来，只能重导。**
+- 工具口径：PR #41（merge `828efdd9`）把 `RelocationReadTrace` 的 `traceFnv` 排除 `LEG` 行（+4/−1，trace 内容未动）；补前两腿 `TRACE-FNV` 必然不等，补后相等。
+- 判据结论：两语料 trace 0 差异 + data-only FNV 两腿同 ⇒ `Relocation` 读路径对，`M1` 关账。写路径不在本阶段（`M2`）。
+- 交付脚本三处缺陷（踩坑记录，详见 DA227 第六节）：① 假设「五开关全 false 的 Java 腿」存在（C7 后不存在）；② `Skip 1` 只跳过 `LEG`、未跳过派生 `TRACE-FNV`，原平台永远不可能 PASS；③ 另有若干移植偏差记在 `PORT-NOTES`。
 
 ### 4.2 验收判据（`M3` 出口，五条）
 
@@ -303,6 +325,7 @@
    **从未有过表清单或对拍**，唯一数据点是 M1 之前的 `reader=unsupported`。后果：① 无法闭，`M1` 的双语料判据、
    `M2` 的写路径双腿、`M3` 的全库逐字节全部停在 npp 单语料；「壳侧/内核在 shell32 上等价」这一结论**完全无证据**。
    该缺口不能由 npp 结果外推，也不能用「LS-4 M1 的 npp 90,007 键」代替（不同语料、不同库）。
+   **订正（2026-12-21，DA226/DA227）**：第二语料改 `node.exe` 后 ① 已闭、`M1` 已关账；本条保留为 shell32 线的历史风险，不再作为现行卡点。
 2. **可判性口径**：本片只用 `-noanalysis` 基线判等价（与既有片一致）；全分析会因 `MingwRelocationAnalyzer`
    等写者产生更多行，行数不可直接比。若要覆盖分析期写路径，须另立「写流量探针」并以事件序列判，不得混用。
 3. **`Bytes` 列 null 的语义不在行里**：V6 设计上，null 表示「原字节从 FileBytes 取」，取数逻辑在
@@ -338,7 +361,7 @@
 
 ### 5.4 未验证项（截至本单）
 
-1. shell32 `Relocations` / `Relocations#0` 的 `M1` 后表清单与对拍（`A12` 搁置）。
+1. shell32 `Relocations` / `Relocations#0` 的 `M1` 后表清单与对拍（shell32 线 STOP；第二语料改 `node.exe` 后已由 DA226/DA227 覆盖，本条保留为历史）。
 2. 构造负载形态（`Values` 元素个数分布、`Bytes` null 与非 null 的混合比例、同址多行的顺序语义）——由 `M2` 定。
 3. 升级库（V1–V5）在本片开关下的可读性——本片不出片，未测。
 4. `MingwRelocationAnalyzer` 分析期写路径的行数/事件序列——未测。

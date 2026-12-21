@@ -210,6 +210,8 @@
 | DA225 | C2 内核批 B1–B4 落账：门禁绝对数 `928 → 857`，减量按四批 gate-delta 记账；内核组收口在 857（2026-12-20） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs + 按需 workflow，基线 `666f2c2f`；B1 #30 `fe9199b9`（`gn_mem_search_open/step/close`+`gn_mem_get_multibyte`，928→892，基线 573→560）、B2 #33 `e38b7799`（`gn_mem_route_probe`+`gn_mem_set_span_projection`，892→873，删 13 加 9、3 条下调，基线 556）、B3 #34 `f3d7789e`（K02/K03 写侧+`gn_mem_put_multibyte` 单元素 7 参数+`gn_mem_write_probe`，873→859，基线 555）、B4 #35 `666f2c2f`（`gn_mem_struct_fit`，859→857，基线不动）；四批合计 −71，**不得写「146 条已清」**；`cursor-driver` 角色 B1 落地（只覆盖 R1/R2/R3/R7，未标记照旧计债）；`GN_ABI_VERSION` 全程 `0x0001_0006`、append-only；`mem-regression` 每批 151/0/0/0；B3 停 K04 FileBytes 影子 10 条（批准边界，归 `LS-2`）；B4 停 26 条＝12 条 overlay→`LS-2`、3 条 mapped→`LS-2` 待接、2 条 C11 待办、2 条 Code 域→`LS-2`、7 条留壳/归类（逐条点名，无「其他」）；`test.slow` 盲区新增 `slow-subset.yml`（只挂 `workflow_dispatch`、`xvfb-run -a`、不阻断 PR） |
 | DA226 | A12 换第二语料（Node.js v22.24.0 win-x64 `node.exe`）与 ① 证据落账：19 表全 MATCH、索引表只到 digest 级、shell32 线 STOP（2026-12-21） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs-only，基线 `9ed69368`；语料 zip 35,732,120 B / `4263b6f7…e3366`、`node.exe` 87,428,936 B / `f691be79…ca825`，均与官方 `SHASUMS256.txt` 一致；run `50663181408` success、artifact `a12-digest-pair` 3,429,490 B（id `17380793743`）；SUMMARY `tables=19 match=19 empty=0 absent=0 diff=0 presence_diff=0 no_leg=0 rows_compared=173323 row_diffs=0`、`RESULT: PASS`，`dbdump --verify` 25 PASS/0 FAIL；**读路径对**（C7 已删 Java 内存实现，`nativeMem=false` 抛 `T1: compatibility mode removed`），纠正「Java 腿导入」口径；行腿 9 张长键表、10 张索引表 `mode=off` 仅 digest 级，**不得写「19 表逐行等价」**；`Relocations` 83,064、`Symbols#0` 79,543、`Comment History#0` 8,886、`Function Data` 64,891，7 张 `BigRefList` 合计 25,368；`.gbf` 170,672,128 B / `f0003351…b260`、ABI `0x10006` ACTIVE；缺口＝索引表无逐行腿、未跑 blender、`-noanalysis` 未对拍 analysis；`A12` 由「暂不排期」改为「已以 `node.exe` 替代完成」 |
 
+| DA227 | `LS-8` `M1` 收口与期间关键更正：`Relocation` 读路径对（两语料）、根同步缺陷（#40）已修、一处口径更正（2026-12-21） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs-only，基线 `828efdd9`（含 PR #41）；`M1-A` #39 `d51b610f`、根同步修复 #40 `693e0171`、`traceFnv` 排除 `LEG` #41 `828efdd9`；npp/node 两腿 trace 0 差异、data-only FNV 两腿同；不改代码/ABI/开关默认/`.gbf` |
+
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
 ## 编号空洞与预留
@@ -218,7 +220,7 @@
 - **DA75/DA76/DA77**：`DA74` 内的 `###` 子节；**DA83**：`DA82` 内的 `###` 子节；**DA99**：`DA100` 内的 `###` 子节。均未升为独立条目，引用时直接用该 DA 号。
 - **DA98**：无正文条目，仅编号占用登记。
 - **DA153**：已兑现（2026-12-13）——`L1` G6 门禁口径漂移订正条，落于末分片 `decision-log-da120-152-slices.md` 尾部。原预留登记见 `tools/run-l1-btree-g6.ps1:192` 注释（迁移前单文件为 `decision-log.md` 旧版，本索引存根 2026-12-13 记录）。
-- **未发号条目（5 条）**：`DA-待定（LS-4 M1 收口验收）`、`DA-待定（计数器快路径）`、`DA-待定-ls2b`、`DA-待定-ls7`（`LS-7` `M0`，2026-12-20）、`DA-待定-ls5d`（`LS-5d` `M0`，2026-12-21，正文在 `decision-log-da153-slices.md`；收号自检：最大正式号 `DA226`（2026-12-21 A12 换第二语料 + ① 证据落账单），首个可用 `DA227`）。因 DA153 已被预留，本次迁移不发号，原文保留在 DA92–DA119 分片的原位置；`DA-待定-ls7`/`DA-待定-ls5d` 追加在 `decision-log-da153-slices.md` 尾部；发号由 master 按既有规则另行处理。
+- **未发号条目（5 条）**：`DA-待定（LS-4 M1 收口验收）`、`DA-待定（计数器快路径）`、`DA-待定-ls2b`、`DA-待定-ls7`（`LS-7` `M0`，2026-12-20）、`DA-待定-ls5d`（`LS-5d` `M0`，2026-12-21，正文在 `decision-log-da153-slices.md`；收号自检：最大正式号 `DA227`（2026-12-21 `LS-8` `M1` 收口单），首个可用 `DA228`）。因 DA153 已被预留，本次迁移不发号，原文保留在 DA92–DA119 分片的原位置；`DA-待定-ls7`/`DA-待定-ls5d` 追加在 `decision-log-da153-slices.md` 尾部；发号由 master 按既有规则另行处理。
 
 ## 新增条目规则
 
