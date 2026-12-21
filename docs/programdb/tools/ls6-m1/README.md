@@ -37,6 +37,8 @@ DLL=/path/to/libghidra_native_db.so SCRIPTS=$PWD \
 - 末行 `TRACE-FNV` 是派生自检行：比较时**排除**，由 `trace-fnv.txt` 的 Python 逐行重算覆盖
   （`no_derived` / `data_only` 两值，`data_only` 必须两腿相同）。
 - 数据行逐字节比较（顺序敏感）；`null`、空串、空集分别记为 `null` / `""` / `empty`。
+- `THUNKS` 的 `ids=` 三态分明：契约返回 `null` 记 `ids=null`，非 `null` 空列表记 `ids=[]`，
+  有值记 `ids=[<hex>,<hex>,...]`（升序、逗号分隔）。`null` 与空列表不合并写法，两腿须逐字节相同。
 
 ## 六个读入口（片设计 §3.3）
 
@@ -45,7 +47,7 @@ DLL=/path/to/libghidra_native_db.so SCRIPTS=$PWD \
 | 1 | `FunctionManagerDB.getFunction(long)` / `getFunctionAt` | `POINT key=... row=... at=...` |
 | 2 | 全表遍历 | `FULL`（`FunctionManager.getFunctions(true)`） |
 | 3 | `getFunctionCount()` | `COUNT n=... iterated=...`（runner 断言两者相等） |
-| 4 | thunk 按被引用函数查 | `THUNKS key=... n=... ids=...`（`FunctionManagerDB.getThunkFunctionIds`） |
+| 4 | thunk 按被引用函数查 | `THUNKS key=... n=... ids=null\|[]\|[hex,...]`（`FunctionManagerDB.getThunkFunctionIds`，契约允许返回 `null`） |
 | 5 | 标签映射按函数查 | `TAGS key=... n=... tags=...`（`Function.getTags()`） |
 | 6 | 标签全表 | `TAG-TABLE ...`（`FunctionTagManager.getAllFunctionTags()`） |
 
