@@ -12,6 +12,8 @@
 | `run-ls6-function-pair.sh` | 两腿（Java / native）编排：trace → 索引 oracle → 主表 digest → `dbdump --verify` → trace/oracle 比对 |
 | `FunctionPayload.java` | ⑤ 构造负载：经公开 API 造两条带标记的标签 + 映射 + 一条 thunk 关系（`Function.setThunkedFunction`），并落 manifest |
 | `run-ls6-function-payload.sh` | ⑤ 两腿编排：每腿独立工程副本 → 可写负载 → 只读 digest/trace → `dbdump --verify` → 跨腿比对 |
+| `FunctionInvariantProbe.java` | 附加不变量：`fallbackWarnings`（全局计数）+ K1 原始键判定，只读 |
+| `run-ls6-function-invariants.sh` | 附加不变量两腿两相（负载前 / 负载后）编排：计数 + 四张主表 digest + 两个索引兄弟，汇成一张表 |
 
 ## 用法
 
@@ -102,3 +104,27 @@ HEADLESS=... DBDUMP=... DLL=... SCRIPTS=$PWD \
 **与片设计字面的差异（如实登记）**：设计写的是 `DBHandle.saveAs` 落盘。`saveAs` 出来的是**独立 `.gbf`**，
 `-process` 级的两条读腿只能读工程库、打不开独立文件，所以这里改为「每腿独立工程副本 + 由 headless 在可写趟末
 落盘」，落盘后的 `db-sha256` 逐腿记录在 `verify.txt`。判据意图不变：两腿各自从**已落盘**的数据读回并比对。
+
+## 附加不变量（`run-ls6-function-invariants.sh`）
+
+片设计 §4.2 末段：「`fallbackWarnings=0`；`Thunk Functions#0` 与 `Function Tag Map#0` 的索引行数 == 主表行数；
+`Function Data` / `Thunk Functions` 的键**不出现**由内核新分配的记录号（K1，§1.2）。」
+
+```bash
+TAG=npp SOURCE_PROJECT=/path/to/proj PROGRAM=notepad++.exe EVIDENCE=/path/to/evidence \
+HEADLESS=... DBDUMP=... DLL=... SCRIPTS=$PWD \
+./run-ls6-function-invariants.sh
+```
+
+两腿（Java / native）× 两相（`before` = 导入原样；`after` = 独立副本 + 构造负载），每格取：
+
+- `fallbackWarnings`：`FunctionInvariantProbe` 打印 `NativeIndexFieldIterator.fallbackWarnings()`。
+  这是**全局**的 DB 索引迭代计数，**不按域归属**（与 `LS-8` `M2` 同口径），所以 `M1` 只报读数、不宣称它是本域的写路径证据。
+- 行数：`TableDigest.java` 取四张主表（`Function Data` / `Thunk Functions` / `Function Tags` / `Function Tag Map`），
+  `TableRawDigest.java storedkeys` 取两个索引兄弟（`Thunk Functions#0` / `Function Tag Map#0`），逐一比对。
+  `absent` 与 `0` 分开写：表不存在记 `ABSENT`，不折算成 0。
+- K1：`FunctionInvariantProbe` 直接读两表的**原始记录键**，每个键必须①找到同名键的函数、②在该 id 上存在符号、
+  ③该符号就是该函数自己的符号（键 == `function.getSymbol().getID()`）；三类不命中之和记 `hits`。
+  内核新分配的记录号会落在①/②上。
+
+任一不变量不中，`report.md` 写实际值与 `violations` 列表并以 exit 1 结束——不调负载、不改判据去凑。
