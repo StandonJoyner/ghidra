@@ -7,18 +7,19 @@
 > 模板口径：`docs/programdb/design/l2-slice-function-design.md`（`LS-6` `M0`）§1/§2/§4/§5/§6；
 > `docs/programdb/design/l2-slice-relocation-design.md`（`LS-8`）§4.2/§4.3。
 >
-> **状态：`M0` 准入补齐（docs-only，2026-12-20，基线 `84238e0d`）；`LS-7` 仍是「候选」，未立项、`M1` 未开工。**
-> 六条进入判据中 ②③ 满足、⑥ 本单落字、④ 部分闭（三类清单已落盘、契约 §10.8 仍是草案）、
-> ①⑤ **未闭**（无 `LS-7` 立目的逐表 digest 差分对；`BigRefList_*#0` 只有 LS-4 `M1` **之前**的
-> `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226，exe 87,428,936 B /
-> `f691be79…ca825`），但该轮是 `LS-8`/`A12` 口径的 19 表对拍，不是本片立目复跑）。详见 §2.1。
-> 本单**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；
+> **状态：`M0` 已完成（docs-only，2026-12-20，基线 `84238e0d`）；`LS-7` 已立项（`DA-待定-ls7`，2026-12-22，
+> 正式号待 `M1` 关账时发），`M1` 进行中（只读取证工具已落 `docs/programdb/tools/ls7-m1/`，产品零接线；
+> 两语料两腿待 CI 跑）。**
+> 六条进入判据（2026-12-22 状态）：②③ 满足、⑥ 已落字、④ **已闭**（三类清单已落盘、契约 §10.8 **定稿**）、
+> ①⑤ **由 `M1` 首轮两语料两腿的逐表 digest 对 + `BigRefList_*#0` 键摘要闭合**——不另设「npp 预演」前置轮，
+> 首轮即闭证（`DA-待定-ls7`）；首轮若两腿不等，即停报差异，不进入接线类工作。详见 §2.1。
+> 本片**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；`M1` 只读取证，
 > 开关只给建议（§6），不落骨架。
 >
 > **台账歧义登记（本单不替 owner 裁定）**：① `FromBigRefList_*` 表族在台账里从未被点名（§2.3）；
 > ② 动态 `BigRefList_*` 的建表/毁表所有权在 DA148 里明写「须先裁定」（§2.4）；
 > ③ DA148 记「事件面 9 类」，其中 4 类是跨域事件（`SYMBOL_ASSOCIATION_*` / `EXTERNAL_ENTRY_*`，§1.4）。
-> 三条均不阻断本单（`M0` 只做文档面），但都是 `M1`/`M2` 的前置。
+> 三条均不阻断 `M0`（只做文档面）；**DA221 已全部裁定**（见下）。
 >
 > **owner 已批（DA221，2026-12-20）**：① `FromBigRefList_*` **入片**；② 动态 `BigRefList_*` 所有权选 **A**
 > （行下沉内核、建表/毁表留 Java、不扩 ABI）；③ 4 类跨域事件沿用「行写下沉、事件留壳」，
@@ -161,14 +162,15 @@ DA148 记「事件面 9 类最宽」，按代码逐条落位（全部在 `Refere
 
 | # | 判据 | 现状 | 判定 | 依据 |
 |---|---|---|---|---|
-| ① | 存储侧先就位 + 差分/一致性证据 | `FROM REFS`/`TO REFS`/`BigRefList_*` 两语料 `reader=ok`；三开关全开时它们已在 `engine=native`（§2.2）；但**没有 `LS-7` 立目的逐表 digest 差分对**，`BigRefList_*#0` 只有 LS-4 `M1` **之前**的 `unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：run `50663181408` 19 表全 MATCH、7 张 `BigRefList` 合计 25,368 键，但非本片立目复跑） | **未闭** | §2.2；盘点 §2/§3 |
+| ① | 存储侧先就位 + 差分/一致性证据 | `FROM REFS`/`TO REFS`/`BigRefList_*` 两语料 `reader=ok`；三开关全开时它们已在 `engine=native`（§2.2）；但**没有 `LS-7` 立目的逐表 digest 差分对**，`BigRefList_*#0` 只有 LS-4 `M1` **之前**的 `unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：run `50663181408` 19 表全 MATCH、7 张 `BigRefList` 合计 25,368 键，但非本片立目复跑、**不折算**） | **由 `M1` 首轮承担（进行中，2026-12-22；首轮即闭证）** | §2.2；盘点 §2/§3；§4.1 `M1` |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
 | ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点**以 `M1` 动工前复跑为准**（`84238e0d` 口径 DB `641/0/0/30`、SM `1196/0/0/3`，DA220） | **满足** | DA65、DA220 |
-| ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.8 **仍是草案**（本单） | **部分闭** | 本文件；契约 §10.8 |
-| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | 两语料均有行（快照合计 52,688 / 127,855）；第二语料＝`node.exe`（DA226：7 张 `BigRefList` 合计 25,368 键）；但（a）只有 `-noanalysis` 导入期行，（b）无 digest 对，（c）**`BigRefList_*` 张数随语料变（1 / 5 / 7）**，枚举必须写死 | **部分（未闭）** | §1.1、§2.2 |
-| ⑥ | 回滚与停车条件写明 | 本文件 §5.3/§5.4 数值化 | **满足（本单落字）** | 本文件 |
+| ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.8 **已于 2026-12-22 定稿** | **已闭（2026-12-22）** | 本文件；契约 §10.8 |
+| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | 两语料均有行（快照合计 52,688 / 127,855）；第二语料＝`node.exe`（DA226：7 张 `BigRefList` 合计 25,368 键）；缺口项（只有 `-noanalysis` 导入期行、无 digest 对、`BigRefList_*` 张数随语料变 1/5/7 须按 `dbdump --list` 枚举）由 `M1` 首轮两语料两腿正面取证 | **由 `M1` 首轮承担（进行中，2026-12-22；不设前置轮）** | §1.1、§2.2；§4.1 `M1` |
+| ⑥ | 回滚与停车条件写明 | 本文件 §5.3/§5.4 数值化 | **满足** | 本文件 |
 
-⇒ `M1` 不开工：①⑤ 未闭（§2.4 动态表所有权已由 DA221 裁定为 A，不再是阻塞）。
+⇒ 2026-12-22 立项，`M1` 开工：①⑤ 由首轮两语料两腿闭证（不设「npp 预演」前置轮），④ 已闭，
+§2.4 动态表所有权已由 DA221 裁定为 A。
 
 ### 2.2 既有证据（**不是** `LS-7` 立目，口径也不同）
 
@@ -211,8 +213,8 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 - `ReferenceDBManager` 的写路径与读语义都调 `FunctionManager`：
   `addStackReference` → `getFunctionContaining`（`:454`）、`getReferencedVariable`（`:663`）、
   `getReferencesTo(Variable)`（`:679`）。
-- DA148 据此把 `LS-7` 排在 `LS-6` 之后。本单**不改变排序**：`LS-6` 仍是候选、`M1` 未开工，
-  所以 `LS-7` 的 `M0` 可做，`M1` 不得抢跑（§5.3 停车条件 7）。
+- DA148 据此把 `LS-7` 排在 `LS-6` 之后。**排序已满足**：`LS-6` 的 `M0`/`M1` 已于 2026-12-22 关账（DA230），
+  §5.3 停车条件 7 不再构成阻塞；`LS-7` `M1` 于同日开工（`DA-待定-ls7`）。
 
 ## 3 读取路径
 
@@ -263,13 +265,13 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 | 阶段 | 内容 | 交付物 | 依赖 | 状态 |
 |---|---|---|---|---|
 | `M0` | 准入补齐：三族表盘点（§1）、六条判据现状（§2.1）、既有证据与缺口（§2.2）、台账缺口（§2.3）、动态表所有权选项（§2.4）、读取路径（§3）、边界与停车（§5）、契约 §10.8 草案、开关建议（§6） | ① 本文件；② 盘点 `evidence/ls7-m0/20261220-inventory/report.md`；③ 契约 §10.8 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关**建议**（不落代码） | 无（只读） | **本单完成（docs-only，2026-12-20）** |
-| `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭或 npp 预演许可；npp pin v8.9.8.1；`dbdump`；JDK 25 | **未开工** |
+| `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace（**五个读入口**：R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口，某入口对某表族不可达时记 `ABSENT reason=...`，不硬凑五项） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md`、`invariants.txt`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd` | ①⑤ **由本轮两语料两腿闭证**（不设前置轮）；npp pin v8.9.8.1 + 第二语料 `node.exe`（DA226）；`dbdump`；JDK 25 | **进行中（2026-12-22 立项；工具 `docs/programdb/tools/ls7-m1/` 已落，产品零接线；两语料两腿待 CI）** |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 | **未开工** |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
 
-### 4.2 `M1` 判据草案（**草案，不作开工授权**）
+### 4.2 `M1` 出口判据
 
-> 本节的用途是让 owner 在裁定 §2.4 后能直接照单开工；`M1` 仍须 ①⑤ 闭（或 owner 明确"npp 预演"）。
+> 六条自 2026-12-22 起为 `M1` 出口判据（owner 裁定，`DA-待定-ls7`）；①⑤ 由 `M1` 首轮两语料两腿闭证，不另设「npp 预演」前置轮。
 
 1. **行等价（主表）**：`FROM REFS` / `TO REFS` 两语料 `count`/`keyfnv`/`bodyfnv` 在 Java 腿与内核腿逐字节同
    （主表用 `TableDigest.java` vs `dbdump --digest`）。
@@ -292,8 +294,9 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 
 - 目录：`docs/programdb/evidence/ls7-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|node|shell32`，`<leg>`=`java|native`；
   `M3` 用 `<YYYYMMDD>-m3/`，按 `legA-<tag>/`、`legB-<tag>/` 分腿（沿用 `evidence/ls5b-leaf-digest/20261214-m3/`）。
-- 每腿必交：`verify.txt`（provenance 头：tag / source-project / database / db-sha256 / db-bytes / corpus /
-  tables / dbdump / command / oracle kept+dropped / exit）、`report.md`（PASS/FAIL + 差异）、
+- 每腿必交（§4.1 与本节**取并集**，不二选一）：`verify.txt`（provenance 头：tag / source-project / database /
+  db-sha256 / db-bytes / corpus / tables / dbdump / command / oracle kept+dropped / exit）、
+  `read-trace.txt`、`rawkey-oracle.txt`、`invariants.txt`、`report.md`（PASS/FAIL + 差异）、
   `store-manifest.json`、`source-hashes.json`、`*.log.cmd`。
 - `.gbf`、`project/`、`corpus/` 是可再生捕获，落 `build/ls7-m0/<tag>/`，**不入库**
   （`docs/programdb/evidence/README.md:9-18`、`.gitignore:97-113`）。
@@ -350,6 +353,9 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 - 回退自证：`M1`/`M2` 各留"开关关"腿的 `-noanalysis` 基线与 `dbdump --digest`（与开工前逐字节同）。
 
 ### 5.5 未验证项（截至本单）
+
+> 2026-12-22 回填：第 2–5、10 项由 `M1` 首轮两语料两腿正面取证（工具 `docs/programdb/tools/ls7-m1/`），
+> 第 1 项语料 pin 已定；第 6–9 项仍属 `M2`/`M3`，第 11 项待骨架单。
 
 1. **语料 pin**：npp 已 pin v8.9.8.1（exe **8,546,288 B** / sha256 `C52C9ED2…B3CF`，DA218/DA214 引用）；
    **第二语料已由 shell32 改为 `node.exe`**（Node.js **v22.24.0 win-x64**：zip **35,732,120 B** /
