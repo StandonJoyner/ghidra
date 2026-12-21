@@ -2776,3 +2776,83 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - 探针负键守卫瑕疵（§五.3）只登记未修；日志归一化缺陷已随 PR #66 修。
 - 证据落盘在 `build/ls7-m1/evidence/{npp,node}/{java,native}/`（含 `verify.txt` / `main-oracle.txt` / `rawkey-oracle.txt` / `read-trace.txt` / `invariants.txt` / `report.md` 等），**未入仓**；非退化全量日志与 summary 同目录。
 - `:SoftwareModeling:test` 全量首跑第 4 skip 的 `dbdump` 默认路径差异已按单测重跑澄清（§三判据 6）。
+
+---
+
+## DA232 `LS-6` `M2` 关账（Function 域写路径：`Function Data` / `Thunk Functions` 两 symbolID 主表接线、子块行键复用修复、D3 三条式）（2026-12-22）
+
+**日期**：2026-12-22　**基线**：`c408e63d`（`master`；`M2` 期间入库 PR #68、#69、#70）
+**状态**：`LS-6` `M2` **已关账**（`M0`/`M1` 保持已关账）；`M3` 未开工。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，**不动 `LS-7`/`LS-8` 已关账正文**，不改历史 DA 正文。
+**编号**：`DA232`。收号自检（2026-12-22，`c408e63d`）：`decision-log*.md` 内最大正式号为 `DA231`（2026-12-22 `LS-7` `M1` 关账单），`DA232` 未被占用（仅 `decision-log.md`「首个可用号」的前向引用里出现 `DA232`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、裁定（先钉口径）
+
+1. **`M2` 关账判据**＝D3 三条式实测全中：两语料 `main-digest` / `index-digest` / `payload` 全 `MATCH` + native 腿写计数如实 + 索引行数 == 主表 + 8 次 `dbdump --verify` 全 exit 0；单测与 Rust 测试全绿。未放宽判据、未改判据去凑结果。
+2. **范围**：只接 `Function Data` 与 `Thunk Functions` 两条 **symbolID 主表**；**标签两表未接**（D1 裁定，另开一单）；`forSchema` **未碰**（D6）。
+3. **子块行键复用缺陷按真实产品缺陷记账**（PR #70），修法用既有导出、**ABI 未 bump**；`MasterTable.flush()` 未动。
+4. **已知边界如实登记**（§八），不因关账而抹掉：已坏库不自愈、`recordCount` 相邻缺口未动、`Calling Convention ID` 原始值不可经公开 API 钉死、undo/redo strict 未纳入。
+5. 本单不改代码、ABI、`.gbf` 布局、开关默认；`M3` 未开工；历史 DA（含 `LS-7`/`LS-8` 关账正文）一律不改。
+
+### 二、`M2` 入库（PR #68–#70）
+
+| PR | 内容 | 规模 | master |
+|---|---|---|---:|
+| #68 | 产品接线：function native-row 开关接进两个 symbolID adapter | 6 文件 +519/−18 | `149a0dba` |
+| #69 | 写腿工具：function write-leg pair tooling | 3 文件 +750/−0 | `9cfe9535` |
+| #70 | 子块行键复用修复（stale `Sub Memory Blocks` key mark 复用 key 0） | 5 文件 +693/−14 | `c408e63d` |
+
+- 产品接线只覆盖 `Function Data` / `Thunk Functions`；标签两表（`Function Tags` / `Function Tag Map`）留在 D1 另一单。
+- PR #70 同时经 `-RefreshBaseline` 流程刷新 `thin-shell-baseline.json`（`entryCount=555` 未变、`grown=0`）。
+
+### 三、修前/修后对照（子块行键复用缺陷）
+
+| 项 | 修前 | 修后 |
+|---|---|---|
+| npp java 腿重开 | 崩 `Collections.sort(null)` | 正常 |
+| npp 落盘快照 | `blocks=9 subs=15 parentKeys=8 orphanBlocks=1` | `blocks=9 subs=16 parentKeys=9 orphanBlocks=0` |
+| npp `Sub Memory Blocks` | `key=0` 的 Parent ID 已被改成 **15**（Header 子行被覆盖） | `key=0` 的 Parent ID 仍为 **0**；新块 `key=15` 子行 `key=15` |
+| node | — | `blocks=9 subs=14 parentKeys=9 orphanBlocks=0`（导入基线 13 子行，非 15） |
+
+### 四、根因链与修复
+
+- **根因链**：内核按 master 第 7 列 `maxKey` 分配 → 该列落盘为 `INT64_MIN` → `INT64_MIN+1=0` → `gn_table_put` 的 insert-or-replace **覆盖 `key=0`**；上游是内核行 key **未回灌** Java `TableRecord.maxKey`，采纳新根把记录置 dirty，`MasterTable.flush()` 把旧值盖回。
+- **修复**：Rust `alloc_put_key`（分配键被占用时取树内**真实最大键 +1**，用既有导出、**无新 API**）+ Java `Table.updateMaxKeyFromNative` / `NativeMemoryView.adoptMaxKeyFromNative` / `MemoryMapDBAdapterV3Base` 建块成功后调用；`MasterTable.flush()` **未动**。
+
+### 五、D3 三条式实测与单测
+
+- 两语料 `main-digest` / `index-digest` / `payload` **全 `MATCH`**（npp `Function Data` **8,359**、node **64,899**）。
+- native 腿：`rowWrites=29 rowReads=20 nativeDecodes=20 javaDecodes=0 writeRefused=0 deleteRefused=0`、`fallbackWarnings=0`、`unsupportedIterators=1`。
+- 索引行数 == 主表：`thunk_main=1 thunk_index=1`。
+- **8 次 `dbdump --verify` 全 `exit 0`**。
+- 单测：`FunctionNativeRowWiringTest` **5/0/0/0**（独立 job，**非 CI 过滤漏跑**）；Rust 新增 **3 例全过**；`cargo test` **678 lib 无 FAILED**。
+
+### 六、门禁读数变化
+
+- `unexempted` 由 **857 → 858**：新增 `createBlockRowsThroughKernel` 的 R2 计数 **1→2**，经 `-RefreshBaseline` 流程刷新 `thin-shell-baseline.json`；`entryCount=555` 未变、`grown=0`。
+- `baseline=555`；`mem-regression` **151/0/0/0**。
+
+### 七、机制类契约事实（换项目仍会踩，必须记）
+
+1. **ABI 未 bump 时构建产物必须同源**：jar 与 `.so` 的 **build-id 必须对上**，否则新旧混编会在运行时出现无法归因的行为差异。
+2. **键守卫不能用 `>=0`，且「分配键」不能假定未占用**：负键是合法键（`>=0` 会误跳过合法行）；分配路径必须按「该键可能已被占用」处理，取树内真实最大键 +1，而不是假定分配结果空闲。
+
+### 八、已知边界
+
+- **已坏库不自愈**：被覆盖的 Header 子行回不来；下一次 `add` 会把第 7 列抬正，块 0 仍孤儿。
+- `recordCount` 相邻缺口未动。
+- `Calling Convention ID` 原始值不可经公开 API 钉死。
+- undo/redo strict 未纳入。
+
+### 九、落点
+
+1. 本条（`DA232`）。
+2. `design/l2-slice-function-design.md`：文首状态、§4.1 `M2` 行改「已关账」；新增 §4.1.2「`M2` 结果」表。
+3. `STAGE-INDEX.md`：`LS-6` 行改「`M0`/`M1`/`M2` 已关账、`M3` 未开工」。
+4. `decision-log.md`：全局索引加 `DA232` 行；收号自检改「最大正式号 `DA232`、首个可用 `DA233`」。
+
+### 十、残余
+
+- 标签两表接线**待另单**（D1）。
+- `forSchema` **独立小单**（D6）。
+- `nativeReferenceRowCodec` **无开关**（不属本片）。
+- `M3` 出口未开工；undo/redo strict 未纳入（§八）。
