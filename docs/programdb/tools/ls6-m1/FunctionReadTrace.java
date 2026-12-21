@@ -46,6 +46,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
+import db.NativeIndexFieldIterator;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.database.function.FunctionDB;
 import ghidra.program.database.function.FunctionManagerDB;
@@ -183,6 +184,19 @@ public class FunctionReadTrace extends GhidraScript {
 		finally {
 			out = null;
 		}
+
+		// Additional invariant `fallbackWarnings=0` (design 4.2): the read entries above are
+		// what drive the index iterators, so the counters have to be sampled in this same JVM,
+		// after they ran. Printed to the log, NOT written into the trace: the trace text, the
+		// comparison and the exit criteria stay exactly as they were. `servedRows=0` means this
+		// pass did not drive the native index iterator at all, i.e. the reading proves nothing
+		// about fallback on the path it never took.
+		println("COUNTERS fallbackWarnings=" + NativeIndexFieldIterator.fallbackWarnings() +
+			" servedRows=" + NativeIndexFieldIterator.servedRows() +
+			" pointQueries=" + NativeIndexFieldIterator.pointQueries() +
+			" maintenanceWrites=" + NativeIndexFieldIterator.maintenanceWrites() +
+			" unsupportedIterators=" + NativeIndexFieldIterator.unsupportedIterators() +
+			" source=NativeIndexFieldIterator(global,not-domain-attributed)");
 	}
 
 	private static String property(String name) {
