@@ -115,8 +115,10 @@ public class FunctionPayload extends GhidraScript {
 			}
 		}
 
-		// the legs read back what is on disk, so persist before they start
-		currentProgram.save("ls6-m1 constructed payload", monitor);
+		// No explicit program.save here: headless keeps a transaction/lock around script
+		// execution ("Unable to lock due to active transaction"), and it saves the program
+		// when the -process pass ends. The runner then reopens read-only, so the legs do
+		// read back persisted data.
 
 		out = Files.newBufferedWriter(manifestPath, StandardCharsets.UTF_8);
 		try {

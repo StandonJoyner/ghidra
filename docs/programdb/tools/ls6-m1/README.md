@@ -82,7 +82,9 @@ HEADLESS=... DBDUMP=... DLL=... SCRIPTS=$PWD \
 每腿独立复制 `SOURCE_PROJECT`（导入本身永不写入），然后：
 
 1. **可写趟**：`FunctionPayload.java` 在事务里建两条标签、写映射、并把第二个非外部函数设为第一个的 thunk
-   （`Function.setThunkedFunction` → `ThunkFunctions` 行 + `Thunk Functions#0` 索引行），随后 `program.save` 落盘；
+   （`Function.setThunkedFunction` → `ThunkFunctions` 行 + `Thunk Functions#0` 索引行）；本趟结束时由 headless
+   落盘（脚本内不显式 `save`：headless 在脚本执行期间持事务/锁，显式 `save` 会报
+   `Unable to lock due to active transaction`，而它在趟末本来就会保存）；
 2. **只读趟**：`FunctionReadTrace.java` 六入口（须仍 `RESULT: PASS`）、`TableDigest.java` 两张标签表、
    `TableRawDigest.java storedkeys` 的 `Function Tag Map#0` 与 `Thunk Functions#0`；
 3. `dbdump --verify` 逐 oracle 跑，退出码逐个记录。
@@ -98,5 +100,5 @@ HEADLESS=... DBDUMP=... DLL=... SCRIPTS=$PWD \
 六入口两腿仍 `RESULT: PASS` 且 trace 除 `LEG`/`TRACE-FNV` 外逐字节相同。
 
 **与片设计字面的差异（如实登记）**：设计写的是 `DBHandle.saveAs` 落盘。`saveAs` 出来的是**独立 `.gbf`**，
-`-process` 级的两条读腿只能读工程库、打不开独立文件，所以这里改为「每腿独立工程副本 + `program.save` 落盘」，
-落盘后的 `db-sha256` 逐腿记录在 `verify.txt`。判据意图不变：两腿各自从**已落盘**的数据读回并比对。
+`-process` 级的两条读腿只能读工程库、打不开独立文件，所以这里改为「每腿独立工程副本 + 由 headless 在可写趟末
+落盘」，落盘后的 `db-sha256` 逐腿记录在 `verify.txt`。判据意图不变：两腿各自从**已落盘**的数据读回并比对。
