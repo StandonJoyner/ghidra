@@ -2378,3 +2378,90 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - `maintenanceWrites`/`fallbackWarnings` 计数留 `M3`；`M3` 出口未开工。
 - `testStalePageMidPageContinuesAtNeighbour` 仍需 full 引擎或 `native-table-real.init.gradle`；`ignoreFailures` 掩盖退出码的问题未修。
 - 门禁 `unexempted=857` 本轮未动；`staleEntries=3` 读数照记，处置沿用 DA224 未决项。
+
+---
+
+## DA229 `LS-8` `M3` 关账（出口取证：两语料 digest 差分对 + 全库掩码行比对 + 两计数断言）与四项门禁、DB/SM 非退化复跑（2026-12-21）
+
+**日期**：2026-12-21　**基线**：`6993cdcecec6ec3ab363b14d0c55ad4fe90cbed0`（`master`；PR #48 merge）
+**状态**：`LS-8` `M3` **已关账**；`LS-8` 全片 `M0`–`M3` 全部关账。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，不改历史 DA 正文。
+**编号**：`DA229`。收号自检（2026-12-21，`6993cdce`）：`decision-log*.md` 内最大正式号为 `DA228`（2026-12-21 `LS-8` `M2` 关账单），`DA229` 未被占用（全库仅 DA228 §八「首个可用号」与 `decision-log.md`「未发号条目」的前向引用里出现 `DA229`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、`M3` 入库（PR #48，`ls8/m3`，5 文件 +602/−4：3 改 2 新）
+
+| 文件 | 增/删 | 性质 |
+|---|---:|---|
+| `docs/programdb/tools/ls8-m3/run-ls8-reloc-m3-pair.sh` | +373/−0 | 新增：出口 runner（digest 差分对 + 4 次 `dbdump --verify` + 全库掩码比对 + 两计数断言） |
+| `docs/programdb/tools/ls8-m3/full_db_mask_compare.py` | +205/−0 | 新增：全库掩码行比对 |
+| `docs/programdb/design/l2-slice-relocation-design.md` | +22/−3 | 新增 §4.2.1「`M3` 两个计数的口径」 |
+| `docs/programdb/decision-log-da153-slices.md` | +1/−0 | DA228 §七第 8 条订正 |
+| `docs/programdb/STAGE-INDEX.md` | +1/−1 | `LS-8` 行状态 |
+
+- 改动全部是 **docs + tools**：**产品 Java/Rust 0 改动**；`db` 层、ABI、开关默认、`M1`/`M2` 四项计数语义、`M2` runner 及其正则均未动。
+- 首轮四项门禁全绿、无 Maven 429：`base-tests` 4m50s、`build` 9m27s、`mem-regression` 4m39s、`thin-shell-gate` 2m39s。
+- merge **`6993cdce`**，本单基线即此提交。
+
+### 二、出口取证（run `50734276216`，success，head `351436e8`；两个 job `pair` + `nondegradation`）
+
+证据**只在 artifact** `ls8-m3-pair` / `ls8-m3-nondegradation`，**未入仓**。
+
+| 项 | node（`node.exe` v22.24.0 win-x64） | npp（v8.9.8.1） |
+|---|---|---|
+| pair 退出码 | `pair_exit_node=0` | `pair_exit_npp=0` |
+| main / index digest | MATCH / MATCH | MATCH / MATCH |
+| `dbdump --verify` | 4 次全 PASS（`Relocations` / `Relocations#0` 各 `count=83109` ×2 腿，exit 0） | 4 次全 PASS（各 `count=13279` ×2 腿，exit 0） |
+| 全库掩码比对 | `RESULT: MASKED-IDENTICAL tables=114 compared=85 unsupported=0 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 presenceDiff=0 rowCountDiff=0` | `RESULT: MASKED-IDENTICAL tables=100 compared=71 unsupported=0 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 presenceDiff=0 rowCountDiff=0` |
+| native 写腿计数 | `maintenanceWrites=171 >= rowWrites=45` | 同 |
+| Java 写腿计数 | `maintenanceWrites=0 rowWrites=0 verdict=N/A` | 同 |
+| `fallbackWarnings`（写/读 × 两腿 4 条） | 全 0 | 全 0 |
+
+- 整库指纹（**不作判据**，DA218）：node 两腿 170,672,128 B（fnv `2297545e517eb0ea` / `ed69c0fd7582a825`）；npp 20,250,624 B（`41b3a3713430a070` / `6b07120b5383597c`）。两腿 sha256 不同（各腿各自落盘，见 artifact `store-manifest.json`）。
+- 行数：83,109 / 13,279 = 语料基线 83,064 / 13,234 + 构造负载 45。
+- 计数证据沿用 `M2` 的既有 `DB-COUNTERS` 行（`servedRows`/`pointQueries`/`maintenanceWrites`/`unsupportedIterators`/`fallbackWarnings`），`M3` 不新增计数面。
+
+### 三、四项门禁（合 #48 后）
+
+- 薄壳门禁：`declarations=321 exports=321`；`SUMMARY total=906 exempted=1 roleMarked=48 unexempted=857 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=0`。
+- Ratchet：`RATCHET new=0 grown=0 stale=0 unexempted=857 baseline=555`。
+- `mem-regression`：`{'tests': 151, 'failures': 0, 'errors': 0, 'skipped': 0}`，22 类。
+
+### 四、DB/SM 非退化（native 口径，同 run 的 `nondegradation` job）
+
+口径：`native-mem.init.gradle` + `native-table-module.init.gradle`。
+
+| 套件 | 本轮读数 | 锚点（DA220，`d0665be6`） |
+|---|---|---|
+| `db-native` | **643 / 0 / 0 / 30**（53 类，exit 0） | 641 / 0 / 0 / 30 |
+| `sm-native` | **1205 / 0 / 0 / 4**（136 类，exit 0） | 1196 / 0 / 0 / 3 |
+
+- DB 的 +2 正是 schema 修复（#45）新增的两例（DA228 §二）。
+- SM 的 +1 skip 是 `SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree`：该 job 不构建 `dbdump`，`Assume` 跳过（artifact XML 原文 `dbdump was not built, so the JVM-free read is not verified in this run`）。
+- **SM 的 +9 例总数差已逐类对上**（依据：`compare d0665be6...6993cdce` 内 `SoftwareModeling/src/test` 只新增 2 个文件、修改 1 个；例数取同 run artifact 内 `build/test-results/test/TEST-*.xml` 的 `tests=` 属性）：
+  - `RelocationNativeRowWiringTest` **+4**（`8ff7d97c`，`M2`）；
+  - `FunctionNativeRowSwitchTest` **+4**（`ed830d60`，LS-6 开关骨架）；
+  - `RelocationNativeRowSwitchTest` **7 → 8**（`8ff7d97c`，`M2` 增加 `testCounterSurfaceCoversOnlyAdapterVisibleQuantities`）。
+  - 4 + 4 + 1 = 9，与总数差一致；0 failures / 0 errors。
+
+### 五、裁定
+
+1. **`LS-8` `M3` 关账**；`LS-8` 全片 `M0`–`M3` 关账（`M0` DA216、`M1` DA227、`M2` DA228、`M3` 本条）。
+2. **全局口径、不按域归因**（片设计 §4.2.1 第 1 条）：两计数仍为 `db.NativeIndexFieldIterator` 的全局静态量；按域归因是实现层额外收益，不属 `M3` 出口，记残余。
+3. `maintenanceWrites >= rowWrites` **只在 native 腿生效**；Java 腿记 `N/A`，**不用 0 冒充通过**。
+4. `fallbackWarnings` 保持全局、**6 个落点全计**，断言全程 `== 0`（本轮 4 条读数全 0）。
+5. **机制不动**：不改 `db` 层、不新增 public API、ABI 不动；证据走既有 `DB-COUNTERS` 行；`WIRING-COUNTS` 与 `RelocationNativeRowSwitchTest` 的「不含这两项」断言保持原样。
+6. 整库指纹只作同次运行配对标识，**不作判据**（DA218）。
+7. 本单不改代码、ABI、`.gbf` 布局、开关默认；不改历史 DA 正文。
+
+### 六、落点
+
+1. 本条（`DA229`）。
+2. `design/l2-slice-relocation-design.md`：§4.1 `M3` 行状态改「已关账」；新增 §4.2.2「`M3` 结果」；同步文首状态行与「当前卡点」。
+3. `STAGE-INDEX.md` 的 `LS-8` 行：`M3` 改「已关账」，并写明全片 `M0`–`M3` 已关账。
+4. `decision-log.md` 全局索引加行；收号自检改「最大正式号 `DA229`、首个可用 `DA230`」。
+
+### 七、残余
+
+- **按域归因未做**（全局口径的既定取舍，§4.2.1 第 1 条）。
+- **掩码只套 DA186 Q4=a 的 7 组**，未扩。
+- **证据只在 artifact**（`ls8-m3-pair` / `ls8-m3-nondegradation`），未入仓。
+- `testStalePageMidPageContinuesAtNeighbour` 的既有失败与 `dbtest_exit` 恒 0 的问题（DA228 §五）未修。
