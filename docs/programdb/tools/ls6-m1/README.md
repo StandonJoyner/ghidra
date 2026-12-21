@@ -10,6 +10,8 @@
 |---|---|
 | `FunctionReadTrace.java` | Ghidra headless 只读探针：按片设计 §3.3 的六个读入口输出返回序列 |
 | `run-ls6-function-pair.sh` | 两腿（Java / native）编排：trace → 索引 oracle → 主表 digest → `dbdump --verify` → trace/oracle 比对 |
+| `FunctionPayload.java` | ⑤ 构造负载：经公开 API 造两条带标记的标签 + 映射 + 一条 thunk 关系（`Function.setThunkedFunction`），并落 manifest |
+| `run-ls6-function-payload.sh` | ⑤ 两腿编排：每腿独立工程副本 → 可写负载 → 只读 digest/trace → `dbdump --verify` → 跨腿比对 |
 
 ## 用法
 
@@ -62,11 +64,39 @@ DLL=/path/to/libghidra_native_db.so SCRIPTS=$PWD \
 3. 若需逐字覆盖 `iterateFunctionRecords()` 本身，须产品侧开包可见性或另立测试，**不在 `M1-A` 放行范围**，
    按片设计 §5.2 停车另裁。
 
-## 不覆盖（本工具的边界）
+## 不覆盖（`run-ls6-function-pair.sh` 的边界）
 
 - **标签两表构造负载**：两语料 `Function Tags` / `Function Tag Map` 均 absent，absent 只证「不存在」；
-  行等价必须由构造负载背（`DBHandle.saveAs` → 双腿 digest → `dbdump --verify`），属 `M1` 另一条腿，
-  本工具不建表、不写库。
+  行等价由**另一条腿**背 —— `run-ls6-function-payload.sh`（见下节）。只读 pair 脚本本身不建表、不写库。
 - `Thunk Functions` 0 行按 **EMPTY** 记（只证空表形状），**不作行等价**；oracle 里 `count=0`/`missing=1`
   条目被剔除并在 `verify.txt` 记 `main_empty` / `index_empty`。
-- 本沙箱未跑语料：只做 `bash -n` 与 Python 片段 `py_compile` 静态校验，未跑 Java 编译/Gradle/Ghidra。
+
+## ⑤ 构造负载（`run-ls6-function-payload.sh`）
+
+```bash
+TAG=npp SOURCE_PROJECT=/path/to/proj PROGRAM=notepad++.exe EVIDENCE=/path/to/evidence \
+HEADLESS=... DBDUMP=... DLL=... SCRIPTS=$PWD \
+./run-ls6-function-payload.sh
+```
+
+每腿独立复制 `SOURCE_PROJECT`（导入本身永不写入），然后：
+
+1. **可写趟**：`FunctionPayload.java` 在事务里建两条标签、写映射、并把第二个非外部函数设为第一个的 thunk
+   （`Function.setThunkedFunction` → `ThunkFunctions` 行 + `Thunk Functions#0` 索引行），随后 `program.save` 落盘；
+2. **只读趟**：`FunctionReadTrace.java` 六入口（须仍 `RESULT: PASS`）、`TableDigest.java` 两张标签表、
+   `TableRawDigest.java storedkeys` 的 `Function Tag Map#0` 与 `Thunk Functions#0`；
+3. `dbdump --verify` 逐 oracle 跑，退出码逐个记录。
+
+构造数据的标记写在数据自身里，便于一眼辨认、且不会混进语料统计：
+
+- 标签名 `LS6M1-CONSTRUCTED-TAG-A` / `-B`，注释 `constructed payload for LS-6 M1 evidence (LS6M1-CONSTRUCTED); not corpus data`；
+- manifest（`<program>.payload-manifest.txt`）列出标签名/id、每条映射的函数入口偏移与标签名、thunk 的
+  `func` 与 `target` 偏移；两腿 manifest 必须逐字节相同。
+
+判据（任一不中即 exit 1）：`Function Tags` count=2、`Function Tag Map` 与 `Function Tag Map#0` count>0 且相等、
+`Thunk Functions#0` count=1；两腿全部 DIGEST 与 manifest 逐字节相同；三份 `dbdump --verify` 退出码全 0；
+六入口两腿仍 `RESULT: PASS` 且 trace 除 `LEG`/`TRACE-FNV` 外逐字节相同。
+
+**与片设计字面的差异（如实登记）**：设计写的是 `DBHandle.saveAs` 落盘。`saveAs` 出来的是**独立 `.gbf`**，
+`-process` 级的两条读腿只能读工程库、打不开独立文件，所以这里改为「每腿独立工程副本 + `program.save` 落盘」，
+落盘后的 `db-sha256` 逐腿记录在 `verify.txt`。判据意图不变：两腿各自从**已落盘**的数据读回并比对。
