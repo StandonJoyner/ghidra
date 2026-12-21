@@ -2465,3 +2465,49 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - **掩码只套 DA186 Q4=a 的 7 组**，未扩。
 - **证据只在 artifact**（`ls8-m3-pair` / `ls8-m3-nondegradation`），未入仓。
 - `testStalePageMidPageContinuesAtNeighbour` 的既有失败与 `dbtest_exit` 恒 0 的问题（DA228 §五）未修。
+
+---
+
+## `DA-待定-ls6`：`LS-6` 立项与 `M1` 准入订正（首个可用 `DA230`）
+
+- **日期**：2026-12-21
+- **状态**：已生效（docs-only + `M1-A` 工具，产品零接线；基线 `e3d98c2b`）
+- **编号**：`DA-待定-ls6`（分支内编号；master 合入时按 `STAGE-INDEX.md` §6.1 规则发号）
+- **依据**：DA148、DA213 §7.1.3、DA214/DA215、DA219（`M0`）、DA221、DA222（npp 腿）、DA226（`node.exe`）；owner 2026-12-21 裁定
+
+### 一、裁定
+
+1. **`LS-6` 立项**：分支 `l2/function` 登记（`STAGE-INDEX.md` §6.1）；`M0` 保持已关账（DA219），不重开。
+2. **① 不折算**：`A12` 的 `node.exe` 19 表对拍**不得**作为 `LS-6` ① 的第二语料腿。依据：该轮 10 张索引表
+   `mode=off` 只有 digest 级；本片判据落在 `Thunk Functions` 这类**索引入口**上；**索引表无行腿证据，
+   digest 级不等价于逐键等价**。⇒ **必须本片立目复跑**（`run-ls6-function-pair`：主表 `TableDigest.java` +
+   索引 `TableRawDigest.java -StoredKeys` + 同库两腿 `dbdump --verify`）；**不保留「能否折算」的口子**，
+   后续折算提案须另立单重裁。复跑前 ① 未闭、`M1` 不得关账。
+3. **⑤ 构造负载口径**：`Thunk Functions` 0 行按 **EMPTY**（只证空表形状 `ver=0`/`root=-1`/`rows=0`），
+   **不作行等价**；`Function Tags` / `Function Tag Map` 两语料 **absent** 只证「不存在」，行等价必须由
+   **构造负载**背（`DBHandle.saveAs` 落盘 → 双腿 `TableDigest`/`TableRawDigest -StoredKeys` → `dbdump --verify`）；
+   ⑤ 闭条件＝「两语料立目 digest 对」+「标签两表构造负载腿」，缺一不闭。
+4. **契约 §10.7 定稿**：去掉「草案…`M1` 开工前定稿」的悬挂表述，补「索引表须逐键行腿」「`A12` 不折算」。
+5. **`M1` 只放行工具层（`M1-A`）**：落在 `docs/programdb/tools/ls6-m1/`，产品零接线、不跑语料、不出证据、
+   不关账；`M1` 取证由 CI 另派会话。
+
+### 二、落点
+
+1. 本条（`DA-待定-ls6`）。
+2. `design/l2-slice-function-design.md`：文首状态、§2.1 ①④⑤、§2.2 裁定与构造负载段、§2.3 里程碑表、
+   §3.8 骨架现状（登记 `forSchema` 未落）、§4.1 `M0`/`M1-A`/`M1`、§5.4、§6.4。
+3. `rust-core-boundary-contract.md` §10.7：定稿 banner、证据口径 1/2、停车条件 6、回退段。
+4. `STAGE-INDEX.md`：§2 `LS-6` 行、§4 第 5 行、§4.1 `LS-6` 行、§6.1 新行。
+5. `decision-log.md`：全局索引加行；未发号条目 5→6 条。
+6. `docs/programdb/tools/ls6-m1/`：`run-ls6-function-pair.sh`、`FunctionReadTrace.java`、`README.md`（`M1-A`）。
+
+### 三、发现的规格/实现差额（只登记，不补）
+
+- `M0` 交付的 `FunctionNativeRowSwitch` 只有 `isEnabled()`；设计 §3.8 的 `forSchema(Schema)` **未落**。
+  属 M0 差额，本单不补实现；`M2` 若需要，按片设计 §5.2 另立单。
+- `Thunk Functions` 0 行在 npp 只是空表形状（DA222 `EMPTY`），第二语料未按本片立目取证。
+
+### 四、未验证
+
+- 两语料立目 digest 对未跑（待 CI 另派会话）；`M1-A` 只做 `bash -n` / `py_compile` 静态校验。
+- 未跑 Java 编译、未跑 Ghidra/Gradle、未跑 CI，未产出任何 `M1` 证据。

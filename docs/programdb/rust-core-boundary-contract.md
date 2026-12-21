@@ -708,10 +708,12 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 ### 10.7 `LS-6`：Function 域（`program.database.function`）
 
-> **草案（2026-12-20，`LS-6` `M0` 准入补齐；`M1` 开工前定稿）**。依据：DA148（`LS-6` 登记，须先于 `LS-7`）、
+> **定稿（2026-12-21，`LS-6` 准入订正单；`M1` 工具层放行）**。依据：DA148（`LS-6` 登记，须先于 `LS-7`）、
 > DA85、DA213 §7.1.3、DA214/DA215、DA216–DA218（`LS-8` 的 `M0`/语料 pin 形态）、
-> 入口裁定 `LS5C-M1-ENTRY-ADJUDICATION.md` §5/§6 与 owner 2026-12-20 的五条裁决。
-> 片设计：`design/l2-slice-function-design.md`。状态：**`LS-6` 仍是候选，未立项；`M0` 只落文档，`M1` 未开工**。
+> 入口裁定 `LS5C-M1-ENTRY-ADJUDICATION.md` §5/§6 与 owner 2026-12-20 的五条裁决、owner 2026-12-21
+> 「`A12` 19 表对拍不折算」裁定。
+> 片设计：`design/l2-slice-function-design.md`。状态：**`LS-6` 已立项（分支 `l2/function`）；`M0` 已关账；
+> `M1-A` 工具层已落（`docs/programdb/tools/ls6-m1/`，产品零接线）；`M1` 取证/关账待 ① 双语料立目复跑。**
 > 本条只写义务与不变量，不写实现方案。
 
 **范围（内核可以拿走的）**
@@ -759,11 +761,14 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 **证据口径**
 
 1. **逐表 digest 差分对**（两语料，`-noanalysis`）：`Function Data` 主表用 `TableDigest.java` vs
-   `dbdump --digest`；`Thunk Functions` shell32 169 行同判；索引兄弟用 `TableRawDigest.java -StoredKeys` vs
+   `dbdump --digest`；`Thunk Functions` 两语料同判；索引兄弟用 `TableRawDigest.java -StoredKeys` vs
    `dbdump --verify`。判据是表数 / 行数 / 逐键 `keyfnv` / 逐体 `bodyfnv`，**不用整文件 sha 或固定 `bytes`**
    （DA218：`.gbf` 无字节级确定性）。
-2. **零行兜底**：npp `Thunk Functions` 0 行只验空表形状（`ver` / `root=-1` / `rows=0`）；
-   两语料标签两表 absent 只验「不存在」。
+   **索引表必须有逐键行腿**：`digest` 级（`mode=off`）**不等价于逐键等价**；`LS-8`/`A12` 的 `node.exe`
+   19 表对拍（DA226）**不折算**为本条 ① 的第二语料腿，第二语料必须**本片立目复跑**（2026-12-21 裁定）。
+2. **零行兜底**：npp `Thunk Functions` 0 行只验空表形状（`ver` / `root=-1` / `rows=0`），记 **EMPTY**、
+   **不作行等价证据**；两语料标签两表 absent 只验「不存在」，记 **ABSENT**、**不得声称行等价**；
+   两张表（`Thunk Functions` 的 0 行形态与标签两表）的行等价只能由第 3 条的**构造负载**背。
 3. **构造负载**：`DBHandle.saveAs` 产真实落盘 `.gbf`，覆盖 `Flags` 位组合、`Return Storage` null/非 null、
    `Calling Convention ID` 原值、thunk 正反向、标签 + 映射增删；两腿逐字节同。
 4. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump` 同值。
@@ -778,7 +783,8 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 3. 需要把删除级联编排迁进内核 ⇒ 停（不变量 3）。
 4. 实测发现标签两表存在「毁表」路径且无法在既有 `Table` 生命周期内等价 ⇒ 停，重裁是否出片。
 5. 遇到 `0x30`/`0x80` 的 Byte 索引分量时，不得把带界定位当作已等价（DA213 §7.1.3）。
-6. shell32 语料在 `A12` 完成前无法 pin/取证，却要求双语料通过 ⇒ 停并报数。
+6. 第二语料（`node.exe`，DA226）未按本片**立目**复跑、或试图用 `A12` 的 19 表对拍（索引表 `mode=off`）
+   折算为本条第二语料腿 ⇒ 停并报数（2026-12-21 裁定）。
 7. 任何要求翻开关默认、或改事件产生位置以「配合」本片的设计 ⇒ 停（DA215；不变量 4）。
 
 **回退**
@@ -787,7 +793,8 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 §10.1 的 `nativeL2IndexRow` 相互独立、互不牵连）。语义＝**域分类/取证门，不是第二存储路径选择器**：
 单独开它零行为变化，真正走内核仍要全局三开关同调（`NativeTableStorage.java:516-519`）。
 回退＝测试树内对拍回退（§10 前言注，DA172）；关闭时字节不变、产物仍可被纯 Java 引擎打开（共同不变量 1）。
-开关骨架与单测**不在 `M0` 文档单内落地**，须在 DB 批次 2/3 合入 master 之后再提交（DB 批次 2/3 已随 `d125fc99` 合入，前置已满足；片设计 §6.2/§6.3）。
+开关骨架与单测**已落**（PR #22，`0e1ad113`；`FunctionNativeRowSwitch.isEnabled()` 默认 `false`、产品零调用点；
+单测 4 例）。设计原列的 `forSchema(Schema)` 未随该 PR 落地，属 M0 规格/实现差额，只登记不补（片设计 §3.8）。
 
 ### 10.8 `LS-7`：References 域（`program.database.references`）
 
