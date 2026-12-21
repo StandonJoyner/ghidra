@@ -90,7 +90,9 @@ headless() { # $1=logfile, rest=args
 # dropped from the oracle because dbdump --verify rejects them (they are recorded
 # as EMPTY/ABSENT in the leg summary instead of being counted as equivalence).
 digest_lines() {
-	grep -E '^DIGEST ' "$1" \
+	# Not anchored: a headless log prefixes every script line with "INFO  <Script>.java> ",
+	# and the sed below is what strips it. An anchored '^DIGEST ' matches nothing.
+	grep -E 'DIGEST ' "$1" \
 		| sed -E 's/.*(DIGEST )/\1/' \
 		| sed -E 's/[[:space:]]+$//' \
 		| sed -E 's/[[:space:]]+\([A-Za-z]+\)$//'
