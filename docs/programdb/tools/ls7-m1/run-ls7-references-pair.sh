@@ -107,9 +107,9 @@ set_leg() {
 # Every script line in a headless log carries "INFO  <Script>.java> " in front and
 # " (GhidraScript)" behind. Nothing below anchors on line start before stripping both.
 script_lines() { # $1=log
-	sed -E 's/^.*\.java> //' "$1" \
-		| sed -E 's/[[:space:]]+\([A-Za-z]+\)$//' \
-		| sed -E 's/[[:space:]]+$//'
+	sed -E 's/[[:space:]]+$//' "$1" \
+		| sed -E 's/^.*\.java> //' \
+		| sed -E 's/[[:space:]]+\([A-Za-z]+\)$//'
 }
 
 digests() { # $1=log
