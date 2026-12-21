@@ -798,10 +798,10 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 ### 10.8 `LS-7`：References 域（`program.database.references`）
 
-> **草案（2026-12-20，`LS-7` `M0` 准入补齐；`M1` 开工前定稿）**。依据：DA148（`LS-7` 登记，须在 `LS-6` 之后；
-> 动态 `BigRefList_*` 所有权须先裁定）、DA85、DA213 §7.1.3（`0x30`/`0x80` Byte 分量键序债务）、
-> DA214/DA215、DA216–DA218（`LS-8` 的 `M0` 形态与 `-StoredKeys`/整文件指纹退出判据）、DA220（native 基线钉正）。
-> 片设计：`design/l2-slice-references-design.md`。状态：**`LS-7` 仍是候选，未立项；`M0` 只落文档，`M1` 未开工**。
+> **定稿（2026-12-22）**。依据：DA148（`LS-7` 登记，须在 `LS-6` 之后；动态 `BigRefList_*` 所有权须先裁定）、
+> DA85、DA213 §7.1.3（`0x30`/`0x80` Byte 分量键序债务）、DA214/DA215、DA216–DA218（`LS-8` 的 `M0` 形态与
+> `-StoredKeys`/整文件指纹退出判据）、DA220（native 基线钉正）。
+> 片设计：`design/l2-slice-references-design.md`。状态：**`LS-7` 已立项（`DA-待定-ls7`，2026-12-22），`M1` 进行中**。
 > 本条只写义务与不变量，不写实现方案。
 
 **范围（内核可以拿走的）**
