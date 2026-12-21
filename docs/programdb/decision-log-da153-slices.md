@@ -2295,3 +2295,85 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - 交付脚本三处缺陷未修（第六节）。
 - `node.exe` 的 `keyfnv=75a1baf87e22da9a` 以 trace 原文为准；未按 16 位补齐改写。
 - 两语料均为 `-noanalysis` 口径；analysis 口径未对拍。
+
+---
+
+## DA228 `LS-8` `M2` 关账（范围 A：reloc 行写切换 + 计数器）与期间缺陷修复：schema 校验 #45、交付脚本三处 #46、既有失败登记（2026-12-21）
+
+**日期**：2026-12-21　**基线**：`49782b915f7be179e4d795d43b4ced67c85b9404`（`master`；PR #45 merge `5cccbb8b`、PR #46 merge `49782b91` 均已并入）
+**状态**：`LS-8` `M2` **已关账**（口径「范围 A：reloc 行写切换 + 计数器」）。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，不改历史 DA 正文。
+**编号**：`DA228`。收号自检（2026-12-21，`49782b91`）：`decision-log*.md` 内最大正式号为 `DA227`（2026-12-21 `LS-8` `M1` 收口单），`DA228` 未被占用（全库仅 DA227 §八「首个可用号」的前向引用里出现 `DA228`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、`M2` 关账与范围 A 落地
+
+- `M2`（reloc 行写切换 + 计数器）已合入 `master`，merge **`2d755dab`**。
+- **范围 A 落地**：计数放在 `RelocationNativeRowSwitch`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/reloc/RelocationNativeRowSwitch.java`）——`rowWrites` / `reads` / `nativeDecodes` / `javaDecodes` 四项。
+- `maintenanceWrites` / `fallbackWarnings` 在 `wiring-counts.txt` 标注 **"deferred to M3"**，按裁定**不写 0**；`M2` 不加跨模块访问器（两者只在 `db.NativeIndexFieldIterator`/`db` 包内可达）。
+
+### 二、schema 缺陷修复（PR #45，merge `5cccbb8b`，2 文件 +126/−1）
+
+- **现象**：`DBRecord schema mismatch` 出现在 C2 首跑 `RelocationManager.add` → `NativeTableStorage.put:1436`（`Ghidra/Framework/DB/src/main/java/db/NativeTableStorage.java`）。
+- **根因**：`Values` 列声明 `BinaryField`，adapter 传子类 `BinaryCodedField`；`Field.isSameType`（`Field.java:322`）用 `field.getClass() == getClass()` **精确类比**直接拒绝；Java 路径不做这项校验。
+- **「导入成功、重开后写入才崩」的由来**：`hasSameSchema` 首行有实例同一性短路（`otherSchema == this.schema`，`DBRecord.java:141`）；同实例走短路，重开的记录才逐列比，于是缺陷只在重开后的写路径暴露。
+- **修法**：`declared.getFieldType() == value.getFieldType() && declared.getClass().isAssignableFrom(value.getClass())`（`DBRecord.java:171-174`），**保留类型码相等**。
+- 文件：`Ghidra/Framework/DB/src/main/java/db/DBRecord.java`（+24/−1）、`Ghidra/Framework/DB/src/test/java/db/NativeTableStorageTest.java`（+102/−0）。
+
+### 三、C2 判据结果（run `50718186783`，两语料）
+
+| 项 | npp（v8.9.8.1） | `node.exe`（v22.24.0 win-x64） |
+|---|---:|---:|
+| trace 行数 | 46,432 | 290,778 |
+| 比较行 | 46,430 | 290,776 |
+| 差异 | 0 | 0 |
+| 索引行数 == 主表行数 | 13,279 | 83,109 |
+| db 体积 | 20,250,624 B | 170,672,128 B |
+
+- `fallbackWarnings=0`（写读两趟、两腿全 0）。
+- 4 个 oracle（每腿 main + index）`dbdump --verify` 全部 `RESULT: PASS` 且 `exit 0`。
+- 两腿 fnv/sha256 **不同**（leg 各自落盘）；digest 比较排除 `LEG` 与派生 `TRACE-FNV` 后**逐字节相等**。
+- run `50718186783`（`scratch: LS-8 M2 C2 evidence run on master 5cccbb8b`，head `c8fee0ef`）command 级 success；artifact `ls8-m2-pair` **17,615,657 B**。
+
+### 四、交付脚本三处缺陷修复（PR #46，merge `49782b91`，2 文件 +18/−8）
+
+- 文件：`Ghidra/Framework/DB/ghidra_scripts/RelocationWritePayload.java`（+3/−3）、`docs/programdb/tools/ls8-m2/run-ls8-reloc-write-pair.sh`（+15/−5）。
+1. `GhidraScript.startTransaction` 不存在 → 改 `currentProgram.startTransaction` / `currentProgram.endTransaction`（共 **3 处调用**）。
+2. headless 日志行尾带 ` (GhidraScript)` 后缀未剥离 → digest 抽取加 `sed -E 's/[[:space:]]+\([A-Za-z]+\)$//'`。
+3. 两腿 payload 比较含必然不同的首行 `LEG` → 改为 `tail -n +2` 后比较。
+- 三处修复均在 `master` 上确认存在（`49782b91`）。
+
+### 五、既有失败登记（非本轮引入）
+
+- `testStalePageMidPageContinuesAtNeighbour` 在 `test-table-engine` 扁平内存引擎 + `-I docs/programdb/tools/native-table.init.gradle` 下**必失败**：`java.lang.IllegalArgumentException: gn_table_bind_master: the in-memory engine has no master table to bind`；栈 `NativeTableStorage.check:1839` → `bindMaster:1067` → `Table.selectNativeStorage:176` → `Table.<init>:136` → `DBHandle.createTable:1222/1203`。
+- 基线 `2d755dab`（run `50725814891`）同样失败：`{'tests': 21, 'failures': 1, 'errors': 0, 'skipped': 0}`；`master` 加入 schema 修复后 `23/1/0/0`，多出的两例是新增用例且**均通过**。
+- 结论：**需要 full 引擎或 `native-table-real.init.gradle` 才可跑**；扁平内存引擎下该用例无解。
+- **附带坑**：DB 的 `Test` 任务配了 `ignoreFailures`，`dbtest_exit` **恒为 0**，判据只能看 totals。
+
+### 六、门禁读数（合 #46 后）
+
+- 薄壳门禁：`declarations=321 exports=321`；`SUMMARY total=906 exempted=1 roleMarked=48 unexempted=857 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=0`。
+- Ratchet：`new=0 grown=0 stale=0 unexempted=857 baseline=555`。
+- `mem-regression`：`{'tests': 151, 'failures': 0, 'errors': 0, 'skipped': 0}`，22 类。
+- CI 期间 `build (ubuntu-latest)` 两次因 Maven Central **429**（`commons-io:commons-io:2.21.0`）失败，属基础设施；空提交重触发后通过。
+
+### 七、裁定
+
+1. **`LS-8` `M2` 关账**，口径「范围 A：reloc 行写切换 + 计数器」；`maintenanceWrites`/`fallbackWarnings` 记 `deferred to M3`，**不写 0**、不补访问器。
+2. schema 校验（#45）是**真实缺陷修复**，修法保留「类型码相等 + 子类可赋值」；不改 ABI/`.gbf` 布局。
+3. 交付脚本三处缺陷（#46）属**工具面**，不改产品行为；三处修复均在 `master` 上确认存在。
+4. `testStalePageMidPageContinuesAtNeighbour` 登记为**既有失败**（基线 `2d755dab` 即失败），不归本轮；`dbtest_exit` 不作判据，只看 totals。
+5. 第三节 `fallbackWarnings=0`（run 实测）与第一节「`deferred to M3`」（`wiring-counts` 口径）**分属不同出处**，本单不换算、不合并口径。
+6. 门禁读数照抄实测绝对数，不推算减量。
+7. 本单不改代码、ABI、`.gbf` 布局、开关默认；不改历史 DA 正文。
+
+### 八、落点
+
+1. 本条（`DA228`）。
+2. `STAGE-INDEX.md` 的 `LS-8` 行：`M2` 改「已关账（范围 A：reloc 行写切换 + 计数器）」。
+3. `design/l2-slice-relocation-design.md`：`M2` 行状态改「已关账」；新增 §4.1.2「`M2` 结果」（两语料判据数字、#45/#46 引用）；同步片内状态行与「当前卡点」。
+4. `decision-log.md` 全局索引加行；「首个可用号」顺延 `DA229`。
+
+### 九、残余
+
+- `maintenanceWrites`/`fallbackWarnings` 计数留 `M3`；`M3` 出口未开工。
+- `testStalePageMidPageContinuesAtNeighbour` 仍需 full 引擎或 `native-table-real.init.gradle`；`ignoreFailures` 掩盖退出码的问题未修。
+- 门禁 `unexempted=857` 本轮未动；`staleEntries=3` 读数照记，处置沿用 DA224 未决项。
