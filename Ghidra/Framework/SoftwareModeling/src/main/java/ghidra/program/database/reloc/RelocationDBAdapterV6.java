@@ -88,6 +88,40 @@ public class RelocationDBAdapterV6 extends RelocationDBAdapter {
 		r.setBinaryData(BYTES_COL, bytes);
 		r.setString(SYMBOL_NAME_COL, symbolName);
 		relocTable.putRecord(r);
+		if (classified()) {
+			// LS-8 M2 (scope A): count after putRecord returned, so a refused write
+			// throws above and is never counted. This is the adapter-issued write
+			// count, not the kernel-acceptance count (db.NativeTableStorage
+			// .rowWrites() is package-private and stays out of M2 by ruling).
+			RelocationNativeRowSwitch.recordRowWrite();
+		}
+	}
+
+	/**
+	 * LS-8 M2 (scope A): true when the switch classifies this table. The result is
+	 * only used to count what this adapter itself can see; it never selects a
+	 * storage path (design §3.3 item 1, §3.5 option A: flipping the switch alone
+	 * changes no behaviour). While the switch is off {@code forSchema} returns
+	 * null here, so no counter moves.
+	 * @return true when this table is the classified relocation cluster
+	 */
+	private boolean classified() {
+		return RelocationNativeRowSwitch.forSchema(relocTable.getSchema()) ==
+			RelocationNativeRowSwitch.Table.RELOCATIONS;
+	}
+
+	/**
+	 * LS-8 M2 (scope A): count one read entry point and the index-stream decoder it
+	 * asked for. {@code Relocations#0} is a {@code 0x33} index, a key shape the
+	 * kernel serves (M0 report §5 W3), so {@code nativeL2IndexRow} decides which
+	 * decoder the read requests; a per-call fallback is counted in the db package
+	 * ({@code fallbackWarnings}) and is therefore deferred to M3, not reported
+	 * here as zero.
+	 */
+	private void countRead() {
+		if (classified()) {
+			RelocationNativeRowSwitch.recordRead(NativeIndexFieldIterator.isEnabled());
+		}
 	}
 
 	@Override
@@ -97,20 +131,26 @@ public class RelocationDBAdapterV6 extends RelocationDBAdapter {
 
 	@Override
 	RecordIterator iterator() throws IOException {
-		return new KeyToRecordIterator(relocTable, new AddressIndexPrimaryKeyIterator(relocTable,
-			ADDR_COL, addrMap, true));
+		RecordIterator it = new KeyToRecordIterator(relocTable,
+			new AddressIndexPrimaryKeyIterator(relocTable, ADDR_COL, addrMap, true));
+		countRead();
+		return it;
 	}
 
 	@Override
 	RecordIterator iterator(AddressSetView set) throws IOException {
-		return new KeyToRecordIterator(relocTable, new AddressIndexPrimaryKeyIterator(relocTable,
-			ADDR_COL, addrMap, set, true));
+		RecordIterator it = new KeyToRecordIterator(relocTable,
+			new AddressIndexPrimaryKeyIterator(relocTable, ADDR_COL, addrMap, set, true));
+		countRead();
+		return it;
 	}
 
 	@Override
 	RecordIterator iterator(Address start) throws IOException {
-		return new KeyToRecordIterator(relocTable, new AddressIndexPrimaryKeyIterator(relocTable,
-			ADDR_COL, addrMap, start, true));
+		RecordIterator it = new KeyToRecordIterator(relocTable,
+			new AddressIndexPrimaryKeyIterator(relocTable, ADDR_COL, addrMap, start, true));
+		countRead();
+		return it;
 	}
 
 	@Override

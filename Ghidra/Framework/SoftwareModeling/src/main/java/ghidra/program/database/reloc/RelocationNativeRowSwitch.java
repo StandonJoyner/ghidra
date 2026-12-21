@@ -15,6 +15,8 @@
  */
 package ghidra.program.database.reloc;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 import db.BinaryField;
 import db.ByteField;
 import db.Field;
@@ -27,17 +29,21 @@ import db.StringField;
  * LS-8 feature switch for the native relocation-cluster row path
  * ({@code ghidra.db.nativeRelocationRowCodec.enabled}, default off).
  * <p>
- * <b>M0 ships the switch and the schema classifier only.</b> Nothing in
- * product code calls {@link #forSchema(Schema)} and no adapter is bound, so
- * enabling the property changes no behaviour: the storage path of
- * {@code Relocations} stays where it already is. The long-key rows
- * ({@code 0x03}) are served by {@code NativeTableStorage} only when the global
- * {@code ghidra.db.nativeTable.*} switches are on, and the address index
+ * <b>M0 shipped the switch and the schema classifier only.</b> The long-key
+ * rows ({@code 0x03}) are served by {@code NativeTableStorage} only when the
+ * global {@code ghidra.db.nativeTable.*} switches are on, and the address index
  * ({@code Relocations#0}, {@code 0x33}) is served by
  * {@code NativeIndexFieldIterator} only when
  * {@code ghidra.db.nativeL2IndexRow.enabled} is on. This switch is a
  * classification/evidence gate, not a second path selector (design §3.5
  * option A; DA213 §二.1 ruling A2 gives the same shape for LS-5c).
+ * <p>
+ * <b>LS-8 M2 wires the gate into {@code RelocationDBAdapterV6} for counting
+ * only</b> (design §3.3 items 1-2). While the switch is off
+ * {@link #forSchema(Schema)} returns null, no counter moves and no product
+ * behaviour changes; while it is on the adapter still uses the same
+ * {@code getKey()}/{@code putRecord}/iterator calls as before. The counters
+ * below are therefore evidence, never a path selector.
  * <p>
  * Scope reminder (design §3.2): the cluster is one long-key table plus a
  * {@code 0x33} index, so the field-key seam ({@code gn_table_put_fieldkey},
@@ -87,6 +93,77 @@ final class RelocationNativeRowSwitch {
 			return null;
 		}
 		return isRelocations(schema) ? Table.RELOCATIONS : null;
+	}
+
+	/*
+	 * LS-8 M2 (scope A) counters: only the quantities RelocationDBAdapterV6 can
+	 * observe from its own call sites. They are evidence, never a path selector.
+	 *
+	 * rowWrites        adapter-issued writes that returned successfully. This is
+	 *                  NOT the kernel-acceptance counter: db.NativeTableStorage
+	 *                  .rowWrites() is package-private and unreachable from this
+	 *                  module, and M2 deliberately does not add a db-side
+	 *                  accessor for it.
+	 * reads            iterator entry points created on the classified table.
+	 * nativeDecodes   those reads for which the index stream decoder was
+	 *                  requested from the kernel (ghidra.db.nativeL2IndexRow on;
+	 *                  Relocations#0 is a 0x33 index, a shape the kernel serves).
+	 * javaDecodes     those reads for which the Java B+ tree index stream was
+	 *                  requested instead.
+	 *
+	 * Deliberately absent: maintenanceWrites and fallbackWarnings. Both live in
+	 * db.NativeIndexFieldIterator and are only reachable from the db package;
+	 * wiring-counts.txt reports them as "deferred to M3", never as 0, and M2 does
+	 * not add a cross-module accessor (scope A ruling, 2026-12-21).
+	 */
+	private static final AtomicLong ROW_WRITES = new AtomicLong();
+	private static final AtomicLong READS = new AtomicLong();
+	private static final AtomicLong NATIVE_DECODES = new AtomicLong();
+	private static final AtomicLong JAVA_DECODES = new AtomicLong();
+
+	/**
+	 * Count one adapter-issued write that returned successfully.
+	 */
+	static void recordRowWrite() {
+		ROW_WRITES.incrementAndGet();
+	}
+
+	/**
+	 * Count one read entry point and the index-stream decoder it asked for.
+	 * @param nativeIndexStream true when the kernel index stream was requested
+	 */
+	static void recordRead(boolean nativeIndexStream) {
+		READS.incrementAndGet();
+		if (nativeIndexStream) {
+			NATIVE_DECODES.incrementAndGet();
+		}
+		else {
+			JAVA_DECODES.incrementAndGet();
+		}
+	}
+
+	static long rowWrites() {
+		return ROW_WRITES.get();
+	}
+
+	static long reads() {
+		return READS.get();
+	}
+
+	static long nativeDecodes() {
+		return NATIVE_DECODES.get();
+	}
+
+	static long javaDecodes() {
+		return JAVA_DECODES.get();
+	}
+
+	/**
+	 * @return the four counters as one deterministic line fragment
+	 */
+	static String countersText() {
+		return "rowWrites=" + rowWrites() + " reads=" + reads() + " nativeDecodes=" +
+			nativeDecodes() + " javaDecodes=" + javaDecodes();
 	}
 
 	/**

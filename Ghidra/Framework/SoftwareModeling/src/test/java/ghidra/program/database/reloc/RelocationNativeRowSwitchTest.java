@@ -164,4 +164,38 @@ public class RelocationNativeRowSwitchTest extends AbstractGenericTest {
 				new Field[] { StringField.INSTANCE }, new String[] { "Name" })));
 		assertNull(RelocationNativeRowSwitch.forSchema(null));
 	}
+
+	/**
+	 * LS-8 M2 (scope A): the counter surface reports exactly the four quantities
+	 * the adapter can see, and only those. {@code maintenanceWrites} /
+	 * {@code fallbackWarnings} are deliberately not mirrored here - they live in
+	 * the db package and are deferred to M3.
+	 */
+	@Test
+	public void testCounterSurfaceCoversOnlyAdapterVisibleQuantities() {
+		long writes = RelocationNativeRowSwitch.rowWrites();
+		long reads = RelocationNativeRowSwitch.reads();
+		long nativeDecodes = RelocationNativeRowSwitch.nativeDecodes();
+		long javaDecodes = RelocationNativeRowSwitch.javaDecodes();
+
+		RelocationNativeRowSwitch.recordRowWrite();
+		RelocationNativeRowSwitch.recordRead(true);
+		RelocationNativeRowSwitch.recordRead(false);
+		RelocationNativeRowSwitch.recordRead(false);
+
+		assertEquals(writes + 1, RelocationNativeRowSwitch.rowWrites());
+		assertEquals(reads + 3, RelocationNativeRowSwitch.reads());
+		assertEquals(nativeDecodes + 1, RelocationNativeRowSwitch.nativeDecodes());
+		assertEquals(javaDecodes + 2, RelocationNativeRowSwitch.javaDecodes());
+
+		String text = RelocationNativeRowSwitch.countersText();
+		assertTrue("counters text must start with rowWrites", text.startsWith("rowWrites="));
+		assertTrue("counters text must carry reads", text.contains(" reads="));
+		assertTrue("counters text must carry nativeDecodes", text.contains(" nativeDecodes="));
+		assertTrue("counters text must carry javaDecodes", text.contains(" javaDecodes="));
+		assertFalse("maintenanceWrites is deferred to M3, not reported as zero",
+			text.contains("maintenanceWrites"));
+		assertFalse("fallbackWarnings is deferred to M3, not reported as zero",
+			text.contains("fallbackWarnings"));
+	}
 }

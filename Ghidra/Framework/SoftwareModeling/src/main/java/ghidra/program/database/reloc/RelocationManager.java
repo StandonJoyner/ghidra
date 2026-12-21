@@ -53,6 +53,23 @@ public class RelocationManager implements RelocationTable, ProgramDBModule {
 	private Lock lock;
 
 	/**
+	 * LS-8 M2 evidence hook (read-only). Returns the counters
+	 * {@link RelocationNativeRowSwitch} records from the adapter call sites, in a
+	 * deterministic {@code key=value} line fragment.
+	 * <p>
+	 * This is not part of {@link RelocationTable} and no product path calls it; it
+	 * exists so the headless M2 evidence script can report per-leg liveness the
+	 * same way {@code db.NativeIndexFieldIterator} exposes its counters. The
+	 * counters cover only what the adapter itself can see; {@code maintenanceWrites}
+	 * and {@code fallbackWarnings} live in the db package and are deferred to M3
+	 * (scope A ruling, 2026-12-21).
+	 * @return {@code rowWrites=<n> reads=<n> nativeDecodes=<n> javaDecodes=<n>}
+	 */
+	public static String nativeRowWiringCounts() {
+		return RelocationNativeRowSwitch.countersText();
+	}
+
+	/**
 	 * Constructs a new relocation manager.
 	 * @param handle the database handle
 	 * @param addrMap the address map
