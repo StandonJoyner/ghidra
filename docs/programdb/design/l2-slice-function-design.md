@@ -8,13 +8,16 @@
 > 入口裁定 `LS5C-M1-ENTRY-ADJUDICATION.md`（sha256 `91b4c63d…b296b`）§5/§6，以及 owner 2026-12-20 的五条裁决。
 > 模板口径：`docs/programdb/design/l2-slice-relocation-design.md`（`LS-8`）§1/§2/§3/§4/§5。
 >
-> **状态：`M0` 准入补齐（docs-only，2026-12-20）；`LS-6` 仍是「候选」，未立项、`M1` 未开工。**
-> 六条进入判据中 ②③ 满足、⑥ 本单落字、④ 部分闭（三类清单已落盘、契约 §10.7 仍是草案）、
-> ①⑤ **未闭**（无 `LS-6` 立目的逐表 digest 差分对；`Thunk Functions#0` 只有 LS-4 `M1` **之前**的
-> `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226，exe 87,428,936 B /
-> `f691be79…ca825`），但该轮是 `LS-8`/`A12` 口径的 19 表对拍，不是本片立目复跑）。详见 §2。
-> 本单**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；
-> 交付物是设计、契约草案、盘点、台账回填与补丁，`M1` 等 ①④⑤⑥ 闭后再开。
+> **状态（2026-12-21 更新）：`M0` 已关账（DA219 文档面 + PR #22 开关骨架）；`LS-6` 已立项
+> （`DA-待定-ls6`）、分支 `l2/function` 已登记；判据 ① 仍未闭且**不可折算**，本片立目复跑是硬前置；
+> `M1` 只放行工具层（`M1-A`，产品零接线），取证与关账待 ① 双语料立目对（CI 另派会话）。**
+> 六条进入判据中 ②③ 满足、⑥ 已落字、④ **已闭（契约 §10.7 于 2026-12-21 定稿）**、①⑤ 未闭：
+> `node.exe` 的 `LS-8`/`A12` 19 表对拍（DA226）**不折算**为本片 ① 的第二语料腿——该轮 10 张索引表
+> `mode=off` 只有 digest 级，而本片判据落在 `Thunk Functions` 这类**索引入口**上，
+> **索引表无行腿证据，digest 级不等价于逐键等价**；`Thunk Functions#0` 的 `reader=unsupported` 快照
+> 仍早于 LS-4 `M1`。裁定与依据见 §2.2 末段。
+> 本单**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；`M1` 工具层落在
+> `docs/programdb/tools/ls6-m1/`（`run-ls6-function-pair.sh` + `FunctionReadTrace.java`），产品零接线。
 
 ## 0 一句话
 
@@ -152,11 +155,11 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 
 | # | 判据 | 现状 | 判定 | 依据 |
 |---|---|---|---|---|
-| ① | 存储侧先就位 + 差分/一致性证据 | 主表两语料 `reader=ok`、行数 8,351/32,134；但**没有 `LS-6` 立目的逐表 digest 差分对**；`Thunk Functions#0` 只有 LS-4 `M1` **之前**的 `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：`Function Data` 64,891 行 MATCH，但非本片立目复跑） | **未闭** | §2.2；盘点 §3/§4 |
+| ① | 存储侧先就位 + 差分/一致性证据 | 主表两语料 `reader=ok`、行数 8,351/32,134；但**没有 `LS-6` 立目的逐表 digest 差分对**；`Thunk Functions#0` 只有 LS-4 `M1` **之前**的 `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：`Function Data` 64,891 行 MATCH，但非本片立目复跑，且 **`A12` 轮 10 张索引表 `mode=off` 只有 digest 级 ⇒ 不可折算**） | **未闭** | §2.2；盘点 §3/§4 |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
-| ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点以 `M1` 动工前复跑为准（本次 `d125fc99` 实测 DB `638/6/0/30`、SM `1196/0/0/4`） | **满足** | DA65、DA214、DA215、DA219 |
-| ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.7 **仍是草案**（本单） | **部分闭** | 本文件；契约 §10.7 |
-| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | `Function Data` 两语料均有行；`Thunk Functions` npp 0 行、shell32 169 行；`Function Tags`/`Function Tag Map` 两语料 **absent** ⇒ 只能构造负载兜底；**无 digest 差分对** | **部分（未闭）** | §2.2、§4.2 |
+| ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点以 `M1` 动工前复跑为准（本次 `d125fc99` 实测 DB `638/6/0/30`、SM `1196/0/0/4`；现行锚点见 DA220） | **满足** | DA65、DA214、DA215、DA219、DA220 |
+| ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.7 已于 2026-12-21 **定稿**（去「草案」、补索引表逐键证据要求） | **满足（2026-12-21 定稿）** | 本文件；契约 §10.7 |
+| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | `Function Data` 两语料均有行；`Thunk Functions` npp 0 行（**EMPTY，不作行等价**）、`node.exe` 侧未按本片立目取证；`Function Tags`/`Function Tag Map` 两语料 **absent** ⇒ 必须**构造负载**（建表后双腿读回）；**无第二语料 digest 差分对** | **部分（未闭）** | §2.2、§4.2 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.2/§5.3 数值化 | **满足（本单落字）** | 本文件 |
 
 > 与 DA148 的差异：DA148 只写「① 部分 … ④ 部分 … ⑤ 部分 … ⑥ 部分」。本单不改变判据口径，只把**每一条的
@@ -196,18 +199,33 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 > `dbdump --verify` **25 PASS / 0 FAIL**。**该轮是读路径对，且不是 `LS-6` 立目复跑** ⇒ G4 由「shell32 未 pin」
 > 改记为「第二语料＝`node.exe`，待本片立目复跑」；**① 判定不变**（上面 G1–G5 与 DA222 段保留为历史）。
 
+> **2026-12-21 裁定（① 不折算，owner）：`LS-8`/`A12` 的 `node.exe` 19 表对拍不得作为 `LS-6` ①
+> 的第二语料腿，必须本片立目复跑。** 依据：该轮行腿只覆盖 9 张长键表，**10 张索引表 `mode=off`
+> 只有 digest 级**（DA226 §一），而本片 ① 的判据恰恰落在 `Thunk Functions#0` 这类**索引入口**上——
+> **索引表无行腿证据，digest 级不等价于逐键等价**。复跑口径：主表 `TableDigest.java`、索引兄弟
+> `TableRawDigest.java -StoredKeys`、同库两腿 `dbdump --verify`（工具 `docs/programdb/tools/ls6-m1/`）。
+> 复跑前 ① 判未闭、`M1` 不得关账；**不再保留「能否折算」的口子**，后续任何「折算」提案须另立单重裁。
+
+> **2026-12-21 落字（⑤ 的构造负载口径）**：npp `Thunk Functions` 0 行按 **EMPTY** 处理——只证空表形状
+> （`ver=0`、`root=-1`、`rows=0`），**不作行等价证据**；`Function Tags` / `Function Tag Map` 两语料
+> **absent**，absent 只证「不存在」，行等价必须由**构造负载**背：`DBHandle.saveAs` 落盘 → 双腿
+> `TableDigest.java`（主表）/ `TableRawDigest.java -StoredKeys`（`Function Tag Map#0`）→ `dbdump --verify`。
+> ⑤ 的闭条件 = 「两语料立目 digest 对」+「标签两表构造负载腿」，缺一不闭。
+
+
 ### 2.3 ① 未闭时能做什么、必须等什么
 
 | 里程碑（DA67 口径） | ① 未闭时能否开工 | 硬依赖 | 说明 |
 |---|---|---|---|
-| `M0` 盘点 / 设计 / 契约草案 | **可以** | 无（只读代码与既有证据） | 本文件 + 盘点 + §10.7 草案 + 停车条件；不改存储路径 |
-| `M1` 只读路径（npp 单语料预演） | **可以开工，不能关账** | npp 语料 pin（v8.9.8.1）+ `dbdump` + JDK 25 | 只写「npp 已判」，不得推及第二语料（`node.exe`，DA226）；`M1` 关账仍要求两语料 |
-| `M1` 关账（双语料） | **不可以** | ① 双语料闭 + 第二语料 pin（`node.exe`，DA226） | 判据 ⑤ 的双语料口径 |
+| `M0` 盘点 / 设计 / 契约定稿 | **已完成**（DA219；§10.7 于 2026-12-21 定稿） | 无（只读代码与既有证据） | 本文件 + 盘点 + 定稿 §10.7 + 停车条件；不改存储路径 |
+| `M1-A` 工具层（产品零接线） | **可以**（2026-12-21 批准） | 无（只写取证脚本与只读探针） | `docs/programdb/tools/ls6-m1/`；只出工具，不出证据、不关账、不接线产品 |
+| `M1` 只读路径（npp 单语料预演） | **已由 DA222 完成**（8,351 行 MATCH、`diffs=0`），不能关账 | npp 语料 pin（v8.9.8.1）+ `dbdump` + JDK 25 | 只写「npp 已判」，不得推及第二语料（`node.exe`，DA226）；`M1` 关账仍要求两语料 |
+| `M1` 关账（双语料） | **不可以** | ① 双语料**立目**闭（第二语料必须复跑，**不折算**）+ ⑤ 构造负载 | 判据 ⑤ 的双语料口径 |
 | `M2` 写路径（行级） | **不可以** | ① 闭 + `M1` 关账 | 写后读回必须在与判据同口径的语料上判；删除只做**行级**（§1.6） |
 | `M3` 出口取证 | **不可以** | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | 出口含两语料 digest 差分对与构造负载；基线库不存在即无法出数 |
 
-一句话：**`M0` 全做、`M1` 只能做 npp 预演，`M2`/`M3` 必须等**。任何「`M1` 已合入」都不得替代 ① 或记为该片完成
-（`STAGE-INDEX.md:121-122`）。
+一句话：**`M0` 已关、`M1-A` 只做工具、`M1` 的 npp 预演已由 DA222 出数，`M1` 关账与 `M2`/`M3` 必须等 ①**。
+任何「`M1` 已合入」都不得替代 ① 或记为该片完成（`STAGE-INDEX.md:121-122`）。
 
 ### 2.4 裁定：`Function Tags` / `Function Tag Map` 留在本片（owner 裁决 4）
 
@@ -356,11 +374,12 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 - 语义：与 `LS-8` 的 `ghidra.db.nativeRelocationRowCodec.enabled`、`LS-5c` 的
   `ghidra.db.nativeDataTypeSignatureRowCodec.enabled` 同形——**域分类/取证门，不是第二存储路径选择器**。
   单独开它零行为变化；真正走内核仍要全局三开关同开（`NativeTableStorage.java:516-519`；DA215 §一.1）。
-- **骨架本单不落**（本单是 docs-only、不改产品代码）；落点与形态见 §4.1 `M0` 行的「待落」项，必须
-  **在 DB 批次 2（RC-2）合并进 master 之后**再提交，理由是批次 2 可能改 `Table`/`NativeTableStorage`/
-  `NativeIndexFieldIterator` 的语义（§6.2）。
-- 骨架形态（照 `RelocationNativeRowSwitch` / `DataTypeSignatureNativeRowSwitch`）：
-  1. `isEnabled()` 读属性，默认 `false`；
+- **骨架已落**（PR #22，`0e1ad113`；`FunctionNativeRowSwitch` + `FunctionNativeRowSwitchTest`，产品零调用点）：
+  落地形态只有 `ENABLED_PROP` 与 `isEnabled()`（默认 `false`、trim 后解析、非布尔值按 `false`），单测 4 例。
+  **设计原列的 `forSchema(Schema)` 精确认表未随该 PR 落地**（代码内无该方法），属 M0 的规格/实现差额，
+  本订正单只登记、不补实现；若 `M2` 需要 `forSchema`，按 §5.2 停车条件另立单，不夹带。
+- 骨架（后续 `M2` 若需补 `forSchema`）应照 `RelocationNativeRowSwitch` / `DataTypeSignatureNativeRowSwitch`：
+  1. `isEnabled()` 读属性，默认 `false`（已落）；
   2. `forSchema(Schema)` 精确认表：`Function Data` 按「键名 `ID` + 7 列
      `[Long,Int,Int,Int,Byte,Byte,String]` + 列名序列」匹配；`Thunk Functions` 按「键名 `ID` + 1 列 `Long` +
      列名 `Linked Function ID`」匹配；`Function Tags` 按「`ID` + `[String,String]` + `[Tag,Comment]`」；
@@ -374,8 +393,9 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 
 | 阶段 | 内容 | 交付物 | 依赖 | 状态 |
 |---|---|---|---|---|
-| `M0` | 准入补齐：四表盘点（§1）、六条判据现状（§2.1）、边界裁定（§2.4/§2.5/§2.6）、停车与回滚（§5）、契约 §10.7 草案、开关骨架设计（§3.8）、基线钉死步骤（§6.2） | ① 本文件；② 盘点 `evidence/ls6-m0/20261220-inventory/report.md`；③ 契约 §10.7 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关骨架（**待批次 2 合并后落**） | 无（只读） | **本单完成（docs-only，2026-12-20）**；开关骨架待落 |
-| `M1` | 只读路径取证：npp 先跑 `dbdump --digest Function Data` vs Java `TableDigest.java`；`Thunk Functions` 空表形状 + 索引兄弟 `TableRawDigest.java -StoredKeys` 复跑；`Function Tags`/`Function Tag Map` 构造负载建表后读回 | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭或 npp 预演许可；npp pin v8.9.8.1；`dbdump`；JDK 25 | **未开工** |
+| `M0` | 准入补齐：四表盘点（§1）、六条判据现状（§2.1）、边界裁定（§2.4/§2.5/§2.6）、停车与回滚（§5）、契约 §10.7 草案、开关骨架设计（§3.8）、基线钉死步骤（§6.2） | ① 本文件；② 盘点 `evidence/ls6-m0/20261220-inventory/report.md`；③ 契约 §10.7 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关骨架（**待批次 2 合并后落**） | 无（只读） | **已完成（docs-only 2026-12-20，DA219；开关骨架 PR #22 已落）** |
+| `M1-A` | 工具层（产品零接线）：`run-ls6-function-pair.sh` 两腿编排（trace → 索引 oracle → 主表 digest → `dbdump --verify` → trace/oracle 比对）+ `FunctionReadTrace.java` 覆盖 §3.3 六个读入口；只做 `bash -n` / `py_compile` 级静态校验 | `docs/programdb/tools/ls6-m1/` 下的脚本、探针与 README | 无（不跑语料；不接线产品） | **已完成（2026-12-21，`DA-待定-ls6`；未跑语料）** |
+| `M1` | 只读路径取证：npp 先跑 `dbdump --digest Function Data` vs Java `TableDigest.java`；`Thunk Functions` 空表形状 + 索引兄弟 `TableRawDigest.java -StoredKeys` 复跑；`Function Tags`/`Function Tag Map` 构造负载建表后读回 | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 双语料**立目**闭（第二语料不折算）；语料 pin；`dbdump`；JDK 25 | **工具已备（M1-A）；取证未跑、未关账**（npp 预演见 DA222） |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（`Flags` 八位组合、`Return Storage` null/非 null、`Calling Convention ID` 0/2/255、thunk 正反向、标签+映射增删）、索引维护写、跨引擎互读、undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 | **未开工** |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls6-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
 
@@ -447,17 +467,20 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 - 关闭时字节不变：不改 `.gbf` 布局、不改 schema、不改列类型，产物仍可被纯 Java 引擎直接打开。
 - 回退自证：`M1`/`M2` 各留「开关关」腿的 `-noanalysis` 基线与 `dbdump --digest`（与开工前逐字节同）。
 
-### 5.4 未验证项（截至本单）
+### 5.4 未验证项（截至 2026-12-21 订正单）
 
-1. `Function Data` 在 `-noanalysis` 语料上的 digest 差分对（8,351 / 32,134 行）——未跑。
-2. `Thunk Functions#0` 在 LS-4 `M1` 之后的可读性与 digest——未跑（只有 M1 前 `unsupported` 快照）。
-3. `Function Tags` / `Function Tag Map` 的惰性建表在 `.gbf` 里的实际表序与 schema 字节——未跑（两语料 absent）。
+1. `Function Data` 在两语料 `-noanalysis` 上的**立目** digest 差分对——npp 已跑（DA222，8,351 行 MATCH）；
+   第二语料（`node.exe`，基线 64,891 行）**未按本片立目复跑**，且 `A12` 对拍**不折算**。
+2. `Thunk Functions#0` 在 LS-4 `M1` 之后的可读性与逐键 digest——npp 已复跑为 0 行 EMPTY；
+   `node.exe` 侧未按本片立目取证（`A12` 索引表 `mode=off` 无行腿）。
+3. `Function Tags` / `Function Tag Map` 的惰性建表在 `.gbf` 里的实际表序与 schema 字节——未跑（两语料 absent，须构造负载）。
 4. 写路径（行写 + 索引维护）在 Function 域上的等价——未跑（`M2` 才做）。
 5. 构造负载形态（`Flags` 位组合分布、`Return Storage` null 比例、同址多函数、thunk 环）——由 `M2` 定。
 6. 升级库（V0–V2 `Function Data`）在本片开关下的可读性——本片出片，未测。
 7. 事件序列（E1–E11）在 native 行写下是否逐条同序——`M2` 才做（本片不改事件）。
 8. 第二语料（`node.exe`）的 `Function Data` / `Thunk Functions` 表清单与行数——DA226 的 19 表对拍按 `LS-8`/`A12` 口径，不构成本片表清单复核，未测。
-9. 开关骨架与单测——本单未落（§3.8，待批次 2 合并后）。
+9. 开关骨架与单测——**已落**（PR #22，`FunctionNativeRowSwitch` + `FunctionNativeRowSwitchTest`；产品零调用点）。
+10. `M1-A` 工具（`run-ls6-function-pair.sh` + `FunctionReadTrace.java`）——**未跑语料**，只做 `bash -n` / `py_compile` 静态校验。
 
 ## 6 交付形态、基线钉死与批次 2 串行
 
@@ -521,9 +544,9 @@ native 口径实测 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/
 
 ### 6.4 待裁定
 
-1. **`LS-6` 是否立项**：本单只做 `M0`，不立项；决策条目已随本版发号为 `DA219`（收号自检见该条「编号」行），立项仍待裁定。
-2. **worktree/分支名**：`STAGE-INDEX.md` §6.1 要求每片一个 worktree 与分支；本单不建分支，故**不登记**，
-   由 owner 在开工 `M1` 时补 `l2/function` 之类的行与路径。
+1. **`LS-6` 是否立项**：**已裁定——立项**（`DA-待定-ls6`，2026-12-21，master 合入时统一发号）；`M0` 已关账（DA219）。
+2. **worktree/分支名**：分支已登记为 **`l2/function`**（`STAGE-INDEX.md` §6.1）；worktree 物理路径由 owner 指派。
+   本单 A 以 `docs/ls6-m1-admission` 分支提交（docs-only），B 以 `ls6/m1a-tools` 分支叠在其上（产品零接线）。
 3. **`LS-5c` 文档债（2026-12-20 已订正）**：契约 §5 的 `LS-5c` 行已随 DA219 §八 改为「已关账（DA213，PR #6–#9）」；
    本轮独立 docs-only 单（同基线 `84238e0d`）订正了剩余两处——契约 **§10.5 正文**原写「`M1`/`M2`/`M3` 未开工」，
    改为已关账（签名开关仍默认关、翻默认另立单）；`LS-5c` 片设计 §5 的旧基线读数（626/46/30、1176/1/3）
