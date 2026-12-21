@@ -7,7 +7,7 @@
 > DA208/DA209/DA212（ABI 现值 `0x0001_0006`，T2 冻结点 `0x0001_0007`）。
 > 模板口径：`docs/programdb/design/l2-slice-datatype-signature-design.md`（LS-5c）§1/§4/§5/§7.1。
 >
-> **状态：`M0` 已完成并验证（DA216）；`M1` 已关账（DA227，2026-12-21：「`Relocation` 读路径对，两语料」）；`M2` 已关账（DA228，2026-12-21：范围 A「reloc 行写切换 + 计数器」）；`M3` 进行中（2026-12-21：出口 runner 已落盘，两计数口径见 §4.2.1，CI 取证未跑）**：
+> **状态：`M0` 已完成并验证（DA216）；`M1` 已关账（DA227，2026-12-21：「`Relocation` 读路径对，两语料」）；`M2` 已关账（DA228，2026-12-21：范围 A「reloc 行写切换 + 计数器」）；`M3` 已关账（DA229，2026-12-21：出口取证两语料 digest 差分对 + 全库掩码行比对 + 两计数断言，见 §4.2.2）——`LS-8` 全片 `M0`–`M3` 关账**：
 > 前置 ① 已闭（DA226：第二语料改 `node.exe`；npp 侧 DA218 33/33 PASS），`LS-4` 未片级关闭（§2.4）。
 > 交付不改代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认；`STAGE-INDEX.md` 与 `decision-log*` 只回填状态与
 > 片设计路径，**不动**判据、立项与取值范围口径（回填内容见 §6 第 5 项）。
@@ -18,7 +18,7 @@
 长键行读写走 `NativeTableStorage`，索引读走 `NativeIndexFieldIterator`，索引维护写走 `FieldIndexTable.tryNativeMaintain`。
 所以本片的交付**不是**新增下沉代码，而是把「本域已在内核」这件事按片口径**证成并关账**：两语料逐表 digest 差分对、
 写路径双腿等价、无 JVM 读回、索引与主表一致；再由 `M3` 出口判据把它钉死。
-当前卡点：前置 ① 已于 2026-12-21 由 `node.exe` 闭合（DA226），`M1` 已关账（DA227），`M2` 已关账（DA228）；`M3` 进行中（runner 已落盘，§4.2.1 口径已定，CI 取证未跑）。
+当前卡点：无。前置 ① 已于 2026-12-21 由 `node.exe` 闭合（DA226），`M1` 已关账（DA227），`M2` 已关账（DA228），`M3` 已关账（DA229）——全片 `M0`–`M3` 关账；残余见 §4.2.2 与 DA229 §七（按域归因未做、掩码未扩、证据只在 artifact）。
 
 ## 1 范围与非目标
 
@@ -252,7 +252,7 @@
 | `M0` | 盘点与骨架：表/列/键/索引/事件/调用点台账（本文件 §1/§3），现状证据清单（npp 有、shell32 缺），开关骨架（若选 A），证据目录与脚本形态 | ① 本设计；② `RelocationNativeRowSwitch`（默认关、只分类计数）；③ `docs/programdb/evidence/ls8-reloc/README` 级落盘约定与 `run-ls8-reloc-pair.ps1` 骨架（照 `run-ls5c-rawtable-pair.ps1` 形态） | 无 | **已完成并验证（DA216）**：开关默认关、产品零调用点、7 单测 7/7 |
 | `M1` | 只读路径取证：两语料（先 npp）`dbdump --digest Relocations,Relocations#0` vs Java oracle（主表 `TableDigest.java`、索引列 `TableRawDigest.java -StoredKeys`）+ `dbdump --verify`（同文件两腿）+ 五个读入口的返回序列 trace | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 闭（§2.2）；npp 可先预演 | **已关账（DA227，2026-12-21）**：npp 33/33（DA218）；第二语料 `node.exe` 19 表全 MATCH；`M1-B` 两腿 trace 0 差异、data-only FNV 两腿同，`Relocations` 13,234（npp）/ 83,064（node），详见 §4.1.1 |
 | `M2` | 写路径取证：构造负载双腿（`status` 0..6 × `Bytes` null/非 null × `Values` 0/1/3 元素 × 同址多行），行写 + 索引维护，跨引擎互读，undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`（`rowWrites`/`maintenanceWrites`/`fallbackWarnings`）、`report.md` | `M1` 关账；`A13` 现状（只用 `allocKey`，不依赖 delete） | **已关账（DA228，2026-12-21）**：「范围 A：reloc 行写切换 + 计数器」，计数在 `RelocationNativeRowSwitch`；C2 run `50718186783` 两语料 trace 差异 0、索引行数==主表行数 83,109 / 13,279、`fallbackWarnings=0`、4 个 oracle `dbdump --verify` 全 PASS；`maintenanceWrites`/`fallbackWarnings` 记 "deferred to M3"，详见 §4.1.2 |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料基线库（`node.exe`；`A12` 已完成，DA226） | **进行中（2026-12-21）**：出口 runner `docs/programdb/tools/ls8-m3/run-ls8-reloc-m3-pair.sh`（digest 差分对 + 4 次 `dbdump --verify` + `full_db_mask_compare.py` 全库掩码行比对 + 两计数断言）与计数口径 §4.2.1 已落盘；CI 取证未跑 |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、全库逐字节（掩码口径）、非退化基线复跑 | 目录 `evidence/ls8-reloc/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料基线库（`node.exe`；`A12` 已完成，DA226） | **已关账（DA229，2026-12-21）**：出口 runner `docs/programdb/tools/ls8-m3/run-ls8-reloc-m3-pair.sh` + `full_db_mask_compare.py` 随 PR #48 入库（5 文件 +602/−4，产品 Java/Rust 0 改动）；run `50734276216` 两语料 digest 全 MATCH、4 次 `dbdump --verify` 全 PASS（`count=83109` / `13279` ×2 腿）、全库掩码 `MASKED-IDENTICAL`（114/85 与 100/71）、`maintenanceWrites=171 >= rowWrites=45`（native 腿）、`fallbackWarnings` 4 条全 0；非退化 `db-native 643/0/0/30`、`sm-native 1205/0/0/4`，详见 §4.2.2 |
 
 ### 4.1.1 `M1` 结果（2026-12-21，DA227，已关账）
 
@@ -336,6 +336,27 @@
    `docs/programdb/tools/ls8-m3/run-ls8-reloc-m3-pair.sh`，**不改** `M2` 的 `run-ls8-reloc-write-pair.sh` 及其正则。
 5. **边界**：两个计数是 `M3` 的出口子项，不是前置补丁。**不重跑** `M2` 写路径对、不补造 `M2` 证据入仓；
    `M3` 自己的 digest 差分对顺带产出 `DB-COUNTERS` 即为举证。
+
+### 4.2.2 `M3` 结果（2026-12-21，DA229，已关账）
+
+`M3` 出口取证跑在 PR #48 head（merge 后 `master` 为 `6993cdce`；runner + 掩码比对工具入库，5 文件 +602/−4，**产品 Java/Rust 0 改动**）。run `50734276216` success，两个 job `pair` + `nondegradation`；证据**只在 artifact** `ls8-m3-pair` / `ls8-m3-nondegradation`，未入仓。
+
+| 项 | node（`node.exe` v22.24.0 win-x64） | npp（v8.9.8.1） |
+|---|---|---|
+| pair 退出码 | `pair_exit_node=0` | `pair_exit_npp=0` |
+| main / index digest | MATCH / MATCH | MATCH / MATCH |
+| `dbdump --verify`（4 次） | 全 PASS，`Relocations` / `Relocations#0` 各 `count=83109` ×2 腿，exit 0 | 全 PASS，各 `count=13279` ×2 腿，exit 0 |
+| 全库掩码比对 | `MASKED-IDENTICAL tables=114 compared=85 unsupported=0 diffRows=0` | `MASKED-IDENTICAL tables=100 compared=71 unsupported=0 diffRows=0`（其余字段同为 0） |
+| native 写腿计数 | `maintenanceWrites=171 >= rowWrites=45`（PASS） | 同 |
+| Java 写腿计数 | `maintenanceWrites=0 rowWrites=0 verdict=N/A` | 同 |
+| `fallbackWarnings`（写/读 × 两腿） | 4 条全 0 | 4 条全 0 |
+| 整库指纹（**不作判据**） | 170,672,128 B（fnv `2297545e517eb0ea` / `ed69c0fd7582a825`） | 20,250,624 B（`41b3a3713430a070` / `6b07120b5383597c`） |
+
+- 行数 83,109 / 13,279 = 语料基线 83,064 / 13,234 + 构造负载 45。
+- 判据读数：行等价（判据 1）与索引一致（判据 2）由两腿 main/index digest 差分对（全 MATCH）与 4 次 `dbdump --verify` 落定；无 JVM 读回（判据 4）由 `dbdump --verify` 对同一落盘库出摘要；另加全库掩码行比对（`MASKED-IDENTICAL`）。非退化（判据 5）：`db-native 643/0/0/30`（53 类）、`sm-native 1205/0/0/4`（136 类），均 exit 0。DB 相对锚点 641/0/0/30 的 +2 即 schema 修复（#45）新增两例；SM 相对 1196/0/0/3 的 +9 已逐类对上（`RelocationNativeRowWiringTest` +4、`FunctionNativeRowSwitchTest` +4、`RelocationNativeRowSwitchTest` 7→8），+1 skip 为 `SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree`（该 job 不构建 `dbdump`，`Assume` 跳过）。
+- 计数口径按 §4.2.1：全局、不按域归因；`maintenanceWrites >= rowWrites` 只在 native 腿生效，Java 腿记 `N/A`；`fallbackWarnings` 6 个落点全计、断言全程 0；机制不动（不改 `db` 层、不新增 public API、ABI 不动），证据走既有 `DB-COUNTERS` 行，`WIRING-COUNTS` 与 `RelocationNativeRowSwitchTest` 的「不含这两项」断言保持原样。
+- 门禁读数：`declarations=321 exports=321`；`SUMMARY total=906 exempted=1 roleMarked=48 unexempted=857 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=0`；`RATCHET new=0 grown=0 stale=0 unexempted=857 baseline=555`；`mem-regression` 151/0/0/0（22 类）。
+- 残余：按域归因未做；掩码只套 DA186 Q4=a 的 7 组、未扩；证据只在 artifact。详见 DA229 §七。
 
 ### 4.3 证据落盘口径（沿用 `evidence/ls5c-signature` 形态）
 
