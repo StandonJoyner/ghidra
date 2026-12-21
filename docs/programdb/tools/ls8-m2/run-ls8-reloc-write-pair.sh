@@ -130,10 +130,15 @@ run_leg() { # $1=leg $2=native(true|false) $3=dir
 	grep -qE 'fallbackWarnings=0$' "$dir/wiring-counts-read.txt" \
 		|| fatal "$leg leg: fallbackWarnings != 0 in the read pass (see $dir/wiring-counts-read.txt)"
 
+	# GhidraScript.println appends " (GhidraScript)" to every headless log line; dbdump's
+	# oracle parser rejects a field without '=', so that suffix must go before the line is
+	# written into an oracle (same defect the M1-B port fixed, see ls8-m1b/PORT-NOTES.md).
 	grep -E 'DIGEST ' "$dir/$leg-read.log" | sed -E 's/.*(DIGEST )/\1/' \
-		| sed -E 's/[[:space:]]+$//' | grep -v '#' >"$dir/main-digest.txt" || true
+		| sed -E 's/[[:space:]]+$//' | sed -E 's/[[:space:]]+\([A-Za-z]+\)$//' \
+		| grep -v '#' >"$dir/main-digest.txt" || true
 	grep -E 'DIGEST ' "$dir/$leg-read.log" | sed -E 's/.*(DIGEST )/\1/' \
-		| sed -E 's/[[:space:]]+$//' | grep '#' >"$dir/index-digest.txt" || true
+		| sed -E 's/[[:space:]]+$//' | sed -E 's/[[:space:]]+\([A-Za-z]+\)$//' \
+		| grep '#' >"$dir/index-digest.txt" || true
 	[ -s "$dir/main-digest.txt" ] || fatal "$leg leg: no main table DIGEST line"
 	[ -s "$dir/index-digest.txt" ] || fatal "$leg leg: no index DIGEST line"
 
@@ -238,11 +243,16 @@ else
 	SAME_INDEX=0
 fi
 
-if cmp -s "$JAVA_DIR/payload.txt" "$NATIVE_DIR/payload.txt"; then
-	echo "payload: MATCH" >"$ROOT/payload-diff.txt"
+# payload: line 1 is "LEG requested <five switches>" and therefore differs by construction;
+# the rows themselves (POOL / PAYLOAD / PAYLOAD-END / PAYLOAD-SIZE / RESULT) must be byte
+# identical, which is what this compares.
+tail -n +2 "$JAVA_DIR/payload.txt" >"$ROOT/java-payload-cmp.txt"
+tail -n +2 "$NATIVE_DIR/payload.txt" >"$ROOT/native-payload-cmp.txt"
+if cmp -s "$ROOT/java-payload-cmp.txt" "$ROOT/native-payload-cmp.txt"; then
+	echo "payload: MATCH (LEG line excluded)" >"$ROOT/payload-diff.txt"
 	SAME_PAYLOAD=1
 else
-	diff -u "$JAVA_DIR/payload.txt" "$NATIVE_DIR/payload.txt" >"$ROOT/payload-diff.txt" || true
+	diff -u "$ROOT/java-payload-cmp.txt" "$ROOT/native-payload-cmp.txt" >"$ROOT/payload-diff.txt" || true
 	SAME_PAYLOAD=0
 fi
 

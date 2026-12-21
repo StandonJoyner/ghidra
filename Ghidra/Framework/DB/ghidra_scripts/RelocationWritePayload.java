@@ -95,7 +95,7 @@ public class RelocationWritePayload extends GhidraScript {
 
 			long fnv = FNV_OFFSET;
 			int index = 0;
-			int transaction = startTransaction("ls8-m2-payload");
+			int transaction = currentProgram.startTransaction("ls8-m2-payload");
 			boolean committed = false;
 			try {
 				for (Status status : Status.values()) {
@@ -123,12 +123,12 @@ public class RelocationWritePayload extends GhidraScript {
 					fnv = fnvString(fnv, line);
 					index++;
 				}
-				endTransaction(transaction, true);
+				currentProgram.endTransaction(transaction, true);
 				committed = true;
 			}
 			finally {
 				if (!committed) {
-					endTransaction(transaction, false);
+					currentProgram.endTransaction(transaction, false);
 				}
 			}
 
