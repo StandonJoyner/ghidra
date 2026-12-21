@@ -8,16 +8,15 @@
 > 入口裁定 `LS5C-M1-ENTRY-ADJUDICATION.md`（sha256 `91b4c63d…b296b`）§5/§6，以及 owner 2026-12-20 的五条裁决。
 > 模板口径：`docs/programdb/design/l2-slice-relocation-design.md`（`LS-8`）§1/§2/§3/§4/§5。
 >
-> **状态（2026-12-21 更新）：`M0` 已关账（DA219 文档面 + PR #22 开关骨架）；`LS-6` 已立项
-> （`DA-待定-ls6`）、分支 `l2/function` 已登记；判据 ① 仍未闭且**不可折算**，本片立目复跑是硬前置；
-> `M1` 只放行工具层（`M1-A`，产品零接线），取证与关账待 ① 双语料立目对（CI 另派会话）。**
-> 六条进入判据中 ②③ 满足、⑥ 已落字、④ **已闭（契约 §10.7 于 2026-12-21 定稿）**、①⑤ 未闭：
-> `node.exe` 的 `LS-8`/`A12` 19 表对拍（DA226）**不折算**为本片 ① 的第二语料腿——该轮 10 张索引表
-> `mode=off` 只有 digest 级，而本片判据落在 `Thunk Functions` 这类**索引入口**上，
-> **索引表无行腿证据，digest 级不等价于逐键等价**；`Thunk Functions#0` 的 `reader=unsupported` 快照
-> 仍早于 LS-4 `M1`。裁定与依据见 §2.2 末段。
+> **状态（2026-12-22 更新）：`M0` 已关账（DA219 文档面 + PR #22 开关骨架）；`M1` **已关账**
+> （DA230，2026-12-22：两语料两腿逐行相等 + 六入口 oracle + 4 份 `dbdump --verify` exit 0 + ⑤ 构造负载两腿全 MATCH，
+> 见 §4.1.1）；`LS-6` 已立项（`DA-待定-ls6`）、分支 `l2/function` 已登记。**
+> 六条进入判据：① **已闭（DA230）**、②③ 满足、④ **已闭（契约 §10.7 于 2026-12-21 定稿）**、
+> ⑤ **已闭（DA230：两语料立目 digest 对 + 标签两表/thunk 索引构造负载）**、⑥ 已落字。
+> 历史口径保留：`node.exe` 的 `LS-8`/`A12` 19 表对拍（DA226）**不折算**为本片 ① 的第二语料腿——该轮 10 张索引表
+> `mode=off` 只有 digest 级，**索引表无行腿证据，digest 级不等价于逐键等价**；本片已另行立目复跑。
 > 本单**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；`M1` 工具层落在
-> `docs/programdb/tools/ls6-m1/`（`run-ls6-function-pair.sh` + `FunctionReadTrace.java`），产品零接线。
+> `docs/programdb/tools/ls6-m1/`，产品零接线；`M2`/`M3` 未开工。
 
 ## 0 一句话
 
@@ -155,11 +154,11 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 
 | # | 判据 | 现状 | 判定 | 依据 |
 |---|---|---|---|---|
-| ① | 存储侧先就位 + 差分/一致性证据 | 主表两语料 `reader=ok`、行数 8,351/32,134；但**没有 `LS-6` 立目的逐表 digest 差分对**；`Thunk Functions#0` 只有 LS-4 `M1` **之前**的 `reader=unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：`Function Data` 64,891 行 MATCH，但非本片立目复跑，且 **`A12` 轮 10 张索引表 `mode=off` 只有 digest 级 ⇒ 不可折算**） | **未闭** | §2.2；盘点 §3/§4 |
+| ① | 存储侧先就位 + 差分/一致性证据 | 主表两语料 `reader=ok`、行数 8,351/64,891；**已按本片立目复跑**（2026-12-22，DA230：npp/node 两语料两腿 trace 33,414/33,414、259,574/259,574，比较行 33,412/33,412、259,572/259,572 全 `MATCH`，`oracle MATCH digests=1`，4 份 `dbdump --verify` exit 0） | **已闭（2026-12-22，DA230）** | §2.2；§4.1.1；盘点 §3/§4 |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
 | ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点以 `M1` 动工前复跑为准（本次 `d125fc99` 实测 DB `638/6/0/30`、SM `1196/0/0/4`；现行锚点见 DA220） | **满足** | DA65、DA214、DA215、DA219、DA220 |
 | ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.7 已于 2026-12-21 **定稿**（去「草案」、补索引表逐键证据要求） | **满足（2026-12-21 定稿）** | 本文件；契约 §10.7 |
-| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | `Function Data` 两语料均有行；`Thunk Functions` npp 0 行（**EMPTY，不作行等价**）、`node.exe` 侧未按本片立目取证；`Function Tags`/`Function Tag Map` 两语料 **absent** ⇒ 必须**构造负载**（建表后双腿读回）；**无第二语料 digest 差分对** | **部分（未闭）** | §2.2、§4.2 |
+| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | `Function Data` 两语料均有行（8,351 / 64,891）；`Thunk Functions` 两语料 0 行按 **EMPTY**（不作行等价）；`Function Tags`/`Function Tag Map` 两语料 **absent** ⇒ 已由**构造负载**背（2026-12-22，DA230：负载后 `Function Tags` 2、`Function Tag Map` 3、`Function Tag Map#0` 3、`Thunk Functions#0` 1，四项两腿全 `MATCH`） | **已闭（2026-12-22，DA230）** | §2.2、§4.1.1、§4.2 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.2/§5.3 数值化 | **满足（本单落字）** | 本文件 |
 
 > 与 DA148 的差异：DA148 只写「① 部分 … ④ 部分 … ⑤ 部分 … ⑥ 部分」。本单不改变判据口径，只把**每一条的
@@ -226,6 +225,10 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 
 一句话：**`M0` 已关、`M1-A` 只做工具、`M1` 的 npp 预演已由 DA222 出数，`M1` 关账与 `M2`/`M3` 必须等 ①**。
 任何「`M1` 已合入」都不得替代 ① 或记为该片完成（`STAGE-INDEX.md:121-122`）。
+
+> **2026-12-22 DA230 回填：① ⑤ 已闭、`M1` 已关账**（两语料立目复跑两腿逐行 `MATCH`、六入口 `RESULT: PASS`、
+> 4 份 `dbdump --verify` exit 0、⑤ 构造负载四项两腿全 `MATCH`；计数口径「native 腿归因、java 腿结构性 0」见 DA230 §一）。
+> 本节准入判断保留为历史，`M2` 的硬依赖已满足、但 `M2` 尚未开工。
 
 ### 2.4 裁定：`Function Tags` / `Function Tag Map` 留在本片（owner 裁决 4）
 
@@ -395,9 +398,31 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 |---|---|---|---|---|
 | `M0` | 准入补齐：四表盘点（§1）、六条判据现状（§2.1）、边界裁定（§2.4/§2.5/§2.6）、停车与回滚（§5）、契约 §10.7 草案、开关骨架设计（§3.8）、基线钉死步骤（§6.2） | ① 本文件；② 盘点 `evidence/ls6-m0/20261220-inventory/report.md`；③ 契约 §10.7 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关骨架（**待批次 2 合并后落**） | 无（只读） | **已完成（docs-only 2026-12-20，DA219；开关骨架 PR #22 已落）** |
 | `M1-A` | 工具层（产品零接线）：`run-ls6-function-pair.sh` 两腿编排（trace → 索引 oracle → 主表 digest → `dbdump --verify` → trace/oracle 比对）+ `FunctionReadTrace.java` 覆盖 §3.3 六个读入口；只做 `bash -n` / `py_compile` 级静态校验 | `docs/programdb/tools/ls6-m1/` 下的脚本、探针与 README | 无（不跑语料；不接线产品） | **已完成（2026-12-21，`DA-待定-ls6`；未跑语料）** |
-| `M1` | 只读路径取证：npp 先跑 `dbdump --digest Function Data` vs Java `TableDigest.java`；`Thunk Functions` 空表形状 + 索引兄弟 `TableRawDigest.java -StoredKeys` 复跑；`Function Tags`/`Function Tag Map` 构造负载建表后读回 | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 双语料**立目**闭（第二语料不折算）；语料 pin；`dbdump`；JDK 25 | **工具已备（M1-A）；取证未跑、未关账**（npp 预演见 DA222） |
+| `M1` | 只读路径取证：npp 先跑 `dbdump --digest Function Data` vs Java `TableDigest.java`；`Thunk Functions` 空表形状 + 索引兄弟 `TableRawDigest.java -StoredKeys` 复跑；`Function Tags`/`Function Tag Map` 构造负载建表后读回 | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 双语料**立目**闭（第二语料不折算）；语料 pin；`dbdump`；JDK 25 | **已关账（DA230，2026-12-22）**：两语料两腿 trace 33,414/33,414、259,574/259,574，比较行 33,412/33,412、259,572/259,572 全 `MATCH`；六入口 `RESULT: PASS`（npp `count=8351` / node `count=64891`）；4 份 `dbdump --verify` exit 0；⑤ 构造负载四项两腿全 `MATCH`，详见 §4.1.1 |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（`Flags` 八位组合、`Return Storage` null/非 null、`Calling Convention ID` 0/2/255、thunk 正反向、标签+映射增删）、索引维护写、跨引擎互读、undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 | **未开工** |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls6-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
+
+### 4.1.1 `M1` 结果（2026-12-22，DA230，已关账）
+
+两语料两腿取证跑在 PR #50–#63 之后的 `master` `cbda4fe8`；证据只在 artifact `ls6-m1-pair` / `ls6-m1-payload`，未入仓。
+
+| 项 | npp | node（`node.exe`） |
+|---|---|---|
+| trace 行数（两腿） | 33,414 / 33,414 | 259,574 / 259,574 |
+| 比较行（两腿） | 33,412 / 33,412 | 259,572 / 259,572 |
+| 逐行判定 | `MATCH` | `MATCH` |
+| `TRACE-FNV` 逐行重算（`no_derived` / `data_only`） | 两语料一致 | 同 |
+| oracle | `MATCH digests=1` | `MATCH digests=1` |
+| `dbdump --verify` | 4 份全 `exit: 0`（两语料各 2 份） | — |
+| 六入口（⑤ 负载后，两腿 `RESULT: PASS`） | `count=8351 full=8351 points=8351 thunks=8351 tags=8351 tagtable=2` | `count=64891 … tagtable=2` |
+| ⑤ 负载后行数 | `Function Tags` 2 / `Function Tag Map` 3 / `Function Tag Map#0` 3 / `Thunk Functions#0` 1 | 同（四项两腿全 `MATCH`） |
+| 索引兄弟 == 主表（负载后） | 1/1、3/3 | 同 |
+| 计数（native 腿） | `servedRows=10843 pointQueries=18 maintenanceWrites=126 fallbackWarnings=0` | `servedRows=79120 pointQueries=18 maintenanceWrites=126 fallbackWarnings=0` |
+
+- **计数口径（DA230 §一）**：`fallbackWarnings` 按「native 腿归因、java 腿结构性 0」记——`NativeIndexFieldIterator` 只在 native L2 index row 开关打开时才构造，java 腿没有 native 迭代器，`servedRows`/`pointQueries`/`maintenanceWrites` 必然为 0；`fallbackWarnings` 的 0 是空真值，不作证据、不算失败。两语料 native 腿 `unsupportedIterators=1` 为明确拒绝并记账，不并入 `fallbackWarnings`。
+- **⑤ 构造负载（run `50807690074`）**：负载前 `Thunk Functions` 0 / `#0` 0（两语料两腿同），`Function Tags`/`Function Tag Map` 与 `Function Tag Map#0` 为 **ABSENT**（不折算成 0）；负载后 tag-digest / index-digest / payload-manifest / read-trace 四项两腿全 `MATCH`，每腿 3 次 `dbdump --verify` 全 `exit: 0`，构造数据带 `LS6M1-CONSTRUCTED` 标记。
+- **K1**：`Function Data` 8,351 / 64,891 行、`Thunk Functions` 1 行（负载后），`hits=0`；键全落在符号 id 空间且等于函数自身符号 id，非稠密 `1..N`。
+- **三处偏差**（照实记，详见 DA230 §六）：设计写 `DBHandle.saveAs`，实际「每腿独立工程副本 + 可写趟末落盘」（`-process` 级读腿打不开独立 `.gbf`）；索引腿走 `TableRawDigest storedkeys` + `dbdump --verify`（与 `LS-8` 同法）；§3.3 第 2 行 `adapter.iterateFunctionRecords()` 产品无调用点且 adapter 包私有，trace 走公开入口 `FunctionManager.getFunctions(true)`，`table.iterator()` 缝隙由 `TableDigest` 覆盖。
 
 ### 4.2 验收判据（`M3` 出口，五条）
 
