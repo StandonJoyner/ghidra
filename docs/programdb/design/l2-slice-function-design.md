@@ -356,6 +356,11 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 任一侧失败只记计数并回退该条（`FieldIndexTable.java:310-330`）。`M2` 必须断言「索引行数 == 主表行数」且
 `fallbackWarnings=0`，否则不能宣称写路径等价（同 `LS-8` §5.1 风险 4）。
 
+> **订正（2026-12-22，`M2` 准入裁定）**：上一句的 `fallbackWarnings=0` **只对 native 腿成立**。按 `DA230` §一.1，
+> java 腿没有 `NativeIndexFieldIterator`，其 `fallbackWarnings=0` 是结构性空真值，**不作证据、不算失败**；
+> `M2` 报告按此口径复述，不把 java 腿的 0 当断言。正文其余不动；`maintenanceWrites`/`fallbackWarnings`
+> 仍属 `db` 层全局量，**只读、不按域归因、不互相折抵**。
+
 ### 3.6 事件与事务（沿用先例）
 
 - 行写下沉、**事件留壳**（§1.4 裁定）；事件类型、顺序、参数在本片不改。
