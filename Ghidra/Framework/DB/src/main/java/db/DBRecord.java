@@ -128,6 +128,12 @@ public class DBRecord implements Comparable<DBRecord> {
 	 * Determine if this record's schema is compatible with the specified schema.  
 	 * This check factors column count and column field types only.
 	 * Index and sparse column checks are not performed.
+	 * <p>
+	 * A column accepts a value whose class is the declared class or a subclass of
+	 * it, as long as both carry the same encoded field type. A
+	 * {@link BinaryCodedField} value in a {@link BinaryField} column is such a
+	 * pair: the schema declares the base type and the record stores the coded
+	 * subclass.
 	 * @param otherSchema other schema
 	 * @return true if records schemas are the same
 	 */
@@ -143,11 +149,28 @@ public class DBRecord implements Comparable<DBRecord> {
 		}
 		Field[] otherFields = otherSchema.getFields();
 		for (int i = 0; i < fieldValues.length; i++) {
-			if (!fieldValues[i].isSameType(otherFields[i])) {
+			if (!acceptsColumnValue(otherFields[i], fieldValues[i])) {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Determine if a schema-declared column type can hold a record field value.
+	 * <p>
+	 * The encoded field type must be identical, and the value's class must be the
+	 * declared class or a subclass of it, so that every reader may cast the value
+	 * to the declared type. The type equality is what keeps a subclass from a
+	 * different encoding out: {@link FixedField10} is a {@link BinaryField}
+	 * subclass too, but carries {@link Field#FIXED_10_TYPE} and is still refused.
+	 * @param declared schema column field type
+	 * @param value record field value
+	 * @return true if the column accepts the value
+	 */
+	private static boolean acceptsColumnValue(Field declared, Field value) {
+		return declared.getFieldType() == value.getFieldType() &&
+			declared.getClass().isAssignableFrom(value.getClass());
 	}
 
 	/**

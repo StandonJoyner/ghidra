@@ -68,6 +68,26 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 		new Field[] { IntField.INSTANCE, StringField.INSTANCE, BinaryField.INSTANCE },
 		new String[] { "id", "name", "data" }, null);
 
+	/**
+	 * Table-side schema of the relocation {@code Values} shape, as rebuilt on reopen:
+	 * the table declares {@link BinaryField} while the writer stores a
+	 * {@link BinaryCodedField} subclass.
+	 * <p>
+	 * This is deliberately a <b>second</b> instance of {@link #CODED_RECORD_SCHEMA}.
+	 * {@link DBRecord#hasSameSchema(Schema)} short-circuits on instance identity, and
+	 * an in-process create keeps the caller's instance in its {@link TableRecord},
+	 * which is exactly why an import can write these rows while a reopen can not.
+	 * Using a distinct instance here makes the column comparison actually run.
+	 */
+	private static final Schema CODED_TABLE_SCHEMA = new Schema(0, LongField.INSTANCE, "Key",
+		new Field[] { IntField.INSTANCE, BinaryField.INSTANCE },
+		new String[] { "id", "values" }, null);
+
+	/** Recorder-side schema (the adapter's own static instance), same encoded layout. */
+	private static final Schema CODED_RECORD_SCHEMA = new Schema(0, LongField.INSTANCE, "Key",
+		new Field[] { IntField.INSTANCE, BinaryField.INSTANCE },
+		new String[] { "id", "values" }, null);
+
 	private String oldBufferMgrSwitch;
 	private String oldManagedSwitch;
 	private String oldTableSwitch;
@@ -179,6 +199,88 @@ public class NativeTableStorageTest extends AbstractGenericTest {
 			assertFalse(storage.has(42));
 			assertNull(storage.get(42));
 			assertFalse("deleting a missing key reports false", storage.delete(42).deleted);
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/**
+	 * A {@link BinaryCodedField} value in a schema-declared {@link BinaryField}
+	 * column must be accepted by the native put and come back byte for byte.
+	 * This is the relocation {@code Values} shape: the adapter writes
+	 * {@code new BinaryCodedField(long[])} into a column declared as
+	 * {@code BinaryField.INSTANCE}. The table side uses a distinct schema instance
+	 * (see {@link #CODED_TABLE_SCHEMA}), like the schema rebuilt on reopen; on that
+	 * path the exact-class comparison refused the record with
+	 * {@code IOException: DBRecord schema mismatch}. An in-process import kept the
+	 * caller's own instance, so {@code hasSameSchema} short-circuited on identity
+	 * and the very same rows went in.
+	 */
+	@Test
+	public void testPutAcceptsCodedValueInDeclaredBinaryColumn() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		long[] values = { 0x1122334455667788L, -2L, 0L, Long.MIN_VALUE };
+		BinaryCodedField coded = new BinaryCodedField(values);
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1,
+				CODED_TABLE_SCHEMA)) {
+
+			DBRecord record = CODED_RECORD_SCHEMA.createRecord(1);
+			record.setIntValue(0, 7);
+			record.setField(1, coded);
+
+			assertTrue("the coded value is compatible with the table's BinaryField column",
+				record.hasSameSchema(CODED_TABLE_SCHEMA));
+			TableStorage.PutResult put = storage.put(record);
+			assertTrue("the coded value must be accepted as an insert", put.inserted);
+
+			DBRecord fetched = storage.get(1);
+			assertNotNull(fetched);
+			assertEquals(7, fetched.getIntValue(0));
+			assertArrayEquals("the coded payload is stored unchanged", coded.getBinaryData(),
+				fetched.getBinaryData(1));
+			assertArrayEquals("the long[] survives the native roundtrip", values,
+				new BinaryCodedField((BinaryField) fetched.getFieldValue(1)).getLongArray());
+		}
+		finally {
+			bmgr.dispose();
+		}
+	}
+
+	/**
+	 * The relaxed check is not an empty one: a value from the same
+	 * {@link BinaryField} hierarchy but with a different encoded field type
+	 * ({@link FixedField10}, {@link Field#FIXED_10_TYPE}) is still refused.
+	 * Had the check only tested {@code instanceof BinaryField}, this record would
+	 * have been accepted and the fixed-length bytes would have been read as a
+	 * length-prefixed binary value.
+	 */
+	@Test
+	public void testPutStillRejectsDifferentEncodingInBinaryColumn() throws IOException {
+		BufferMgr bmgr = nativeBufferMgr();
+		Schema fixedSchema = new Schema(0, LongField.INSTANCE, "Key",
+			new Field[] { IntField.INSTANCE, FixedField10.INSTANCE },
+			new String[] { "id", "values" }, null);
+		try (NativeTableStorage storage =
+			NativeTableStorage.openWithHandleForTest(bmgr.getNativeHandle(), -1,
+				CODED_TABLE_SCHEMA)) {
+
+			DBRecord record = fixedSchema.createRecord(1);
+			record.setIntValue(0, 7);
+			record.setField(1,
+				new FixedField10(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }));
+
+			assertFalse("a different field type is not the same schema",
+				record.hasSameSchema(CODED_TABLE_SCHEMA));
+			try {
+				storage.put(record);
+				fail("a different encoding must still be refused");
+			}
+			catch (IOException e) {
+				assertEquals("DBRecord schema mismatch", e.getMessage());
+			}
+			assertFalse("the refused record must not be stored", storage.has(1));
 		}
 		finally {
 			bmgr.dispose();
