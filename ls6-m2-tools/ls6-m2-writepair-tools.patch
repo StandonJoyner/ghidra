@@ -1,0 +1,768 @@
+diff --git a/docs/programdb/tools/ls6-m2/FunctionWritePayload.java b/docs/programdb/tools/ls6-m2/FunctionWritePayload.java
+new file mode 100644
+index 00000000..485e2b83
+--- /dev/null
++++ b/docs/programdb/tools/ls6-m2/FunctionWritePayload.java
+@@ -0,0 +1,292 @@
++/* ###
++ * IP: GHIDRA
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++// LS-6 M2 writable payload (rulings D1/D2/D3/D4, 2026-12-22).
++//
++// Scope is D1: only the two symbolID-keyed tables are wired
++// (`Function Data` via FunctionAdapterV3, `Thunk Functions` via
++// ThunkFunctionAdapterV0), so this payload only writes THOSE rows and their
++// `Thunk Functions#0` index. The tag tables are deliberately not touched here
++// (their adapters are unwired in M2, and `ls6-m1/run-ls6-function-payload.sh`
++// already carries the tag + mapping construction).
++//
++// Everything is built on a scratch block so no corpus row is rewritten:
++//   * one uninitialized block  LS6M2-SCRATCH  at 0x70000000 (4 KiB),
++//   * eight functions LS6M2-FLAGS-0..7, one per Flags bit combination of
++//     varargs / inline / noReturn (bits 0-2 of the Flags column),
++//   * one function with SourceType.USER_DEFINED (signature-source bits 4-6),
++//   * the program's first non-default calling convention, when one exists
++//     (otherwise the line says SKIP and no claim is made),
++//   * void return on one function and a 16-byte structure return on another
++//     (the return-storage column follows the return type),
++//   * thunk create A->B, thunk create C->D, then thunk clear C->D, so both the
++//     insert and the delete direction of `Thunk Functions` + `#0` are exercised
++//     and exactly one thunk row survives for the positive index case,
++//   * one created function is deleted again (row-level delete path).
++//
++// No program.save() in this script: headless holds a transaction/lock around
++// script execution ("Unable to lock due to active transaction") and saves the
++// program when the writable -process pass ends (DA230 section 6 deviation 1).
++//
++// Guards use existence / equality only -- never `key >= 0`; function row keys
++// are symbol ids and may be negative.
++//
++// Counters are sampled AFTER the transaction commits, in this same JVM, through
++// the public evidence hook FunctionManagerDB.nativeRowWiringCounts() (the switch
++// class itself is package-private). `fallbackWarnings` / `unsupportedIterators`
++// are the db package's global quantities: read, never attributed per domain.
++//
++// Writes <output-dir>/<program>.write-manifest.txt:
++//   PAYLOAD block=... base=... size=...
++//   PAYLOAD flags func=<hex> varargs=.. inline=.. noReturn=..
++//   PAYLOAD signatureSource func=<hex> source=USER_DEFINED
++//   PAYLOAD callingConvention func=<hex> name=... | PAYLOAD callingConvention SKIP reason=...
++//   PAYLOAD returnType func=<hex> type=void|struct
++//   PAYLOAD thunk-create func=<hex> target=<hex>
++//   PAYLOAD thunk-clear func=<hex> prior=<hex|null>
++//   PAYLOAD delete func=<hex> removed=true
++//   PAYLOAD COUNT created=.. flags=8 thunkCreate=2 thunkClear=1 deleted=1
++//   WIRING switch=<true|false|unset>
++//   WIRING counters rowWrites=.. rowReads=.. nativeDecodes=.. javaDecodes=.. writeRefused=.. deleteRefused=..
++//   WIRING globals fallbackWarnings=.. unsupportedIterators=..
++//   RESULT: PASS manifest=<name>
++
++import java.io.BufferedWriter;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.file.Paths;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.List;
++
++import db.NativeIndexFieldIterator;
++import ghidra.app.script.GhidraScript;
++import ghidra.program.database.function.FunctionManagerDB;
++import ghidra.program.model.address.Address;
++import ghidra.program.model.address.AddressSet;
++import ghidra.program.model.data.DataType;
++import ghidra.program.model.data.StructureDataType;
++import ghidra.program.model.data.VoidDataType;
++import ghidra.program.model.lang.PrototypeModel;
++import ghidra.program.model.listing.Function;
++import ghidra.program.model.listing.FunctionManager;
++import ghidra.program.model.mem.Memory;
++import ghidra.program.model.mem.MemoryBlock;
++import ghidra.program.model.symbol.SourceType;
++
++public class FunctionWritePayload extends GhidraScript {
++
++	private static final String SWITCH_PROP = "ghidra.db.nativeFunctionRowCodec.enabled";
++	private static final String BLOCK_NAME = "LS6M2-SCRATCH";
++	private static final long BLOCK_BASE = 0x70000000L;
++	private static final long BLOCK_SIZE = 0x1000L;
++	private static final long STEP = 0x100L;
++	private static final long BODY = 0x40L;
++	private static final int FLAG_FUNCTIONS = 8;
++
++	@Override
++	public void run() throws Exception {
++		String[] args = getScriptArgs();
++		if (args.length != 1) {
++			printerr("usage: FunctionWritePayload.java <output-dir>");
++			return;
++		}
++		Path dir = Paths.get(args[0]);
++		Files.createDirectories(dir);
++		Path manifest = dir.resolve(sanitize(currentProgram.getName()) + ".write-manifest.txt");
++
++		FunctionManager functionManager = currentProgram.getFunctionManager();
++		Memory memory = currentProgram.getMemory();
++		Address base = currentProgram.getAddressFactory()
++				.getDefaultAddressSpace()
++				.getAddress(BLOCK_BASE);
++
++		List<String> lines = new ArrayList<>();
++		lines.add("PAYLOAD block=" + BLOCK_NAME + " base=" + hex(BLOCK_BASE) + " size=" + hex(BLOCK_SIZE));
++
++		int transaction = currentProgram.startTransaction("ls6-m2-write-payload");
++		boolean committed = false;
++		try {
++			MemoryBlock block = memory.getBlock(BLOCK_NAME);
++			if (block == null) {
++				memory.createUninitializedBlock(BLOCK_NAME, base, BLOCK_SIZE, false);
++			}
++
++			List<Function> flagFunctions = new ArrayList<>();
++			for (int i = 0; i < FLAG_FUNCTIONS; i++) {
++				Function function = create(functionManager, "LS6M2-FLAGS-" + i, base, i);
++				flagFunctions.add(function);
++			}
++
++			// Flags bits 0-2: the eight varargs / inline / noReturn combinations.
++			for (int i = 0; i < flagFunctions.size(); i++) {
++				Function function = flagFunctions.get(i);
++				boolean varargs = (i & 1) != 0;
++				boolean inline = (i & 2) != 0;
++				boolean noReturn = (i & 4) != 0;
++				function.setVarArgs(varargs);
++				function.setInline(inline);
++				function.setNoReturn(noReturn);
++				lines.add("PAYLOAD flags func=" + hex(offset(function)) + " varargs=" + varargs +
++					" inline=" + inline + " noReturn=" + noReturn);
++			}
++
++			// Flags bits 4-6: a non-default signature source.
++			Function sourced = flagFunctions.get(0);
++			sourced.setSignatureSource(SourceType.USER_DEFINED);
++			lines.add("PAYLOAD signatureSource func=" + hex(offset(sourced)) + " source=USER_DEFINED");
++
++			// Calling convention: first alternative the program actually offers.
++			String alternative = alternativeCallingConvention(functionManager);
++			if (alternative == null) {
++				lines.add("PAYLOAD callingConvention SKIP reason=no-alternative");
++			}
++			else {
++				Function custom = flagFunctions.get(3);
++				custom.setCallingConvention(alternative);
++				lines.add(
++					"PAYLOAD callingConvention func=" + hex(offset(custom)) + " name=" + alternative);
++			}
++
++			// Return storage follows the return type: void vs a 16-byte structure.
++			Function voidReturn = flagFunctions.get(4);
++			voidReturn.setReturnType(VoidDataType.dataType, SourceType.USER_DEFINED);
++			lines.add("PAYLOAD returnType func=" + hex(offset(voidReturn)) + " type=void");
++
++			Function structReturn = flagFunctions.get(5);
++			DataType structure = new StructureDataType("LS6M2-RET", 16);
++			structReturn.setReturnType(structure, SourceType.USER_DEFINED);
++			lines.add("PAYLOAD returnType func=" + hex(offset(structReturn)) + " type=struct");
++
++			// Thunk insert twice, clear once: one thunk row survives.
++			Function first = flagFunctions.get(0);
++			Function second = flagFunctions.get(1);
++			first.setThunkedFunction(second);
++			if (first.getThunkedFunction(false) == null) {
++				throw new IllegalStateException("thunk create A->B did not stick");
++			}
++			lines.add("PAYLOAD thunk-create func=" + hex(offset(first)) + " target=" +
++				hex(offset(second)));
++
++			Function third = flagFunctions.get(2);
++			Function fourth = flagFunctions.get(3);
++			third.setThunkedFunction(fourth);
++			if (third.getThunkedFunction(false) == null) {
++				throw new IllegalStateException("thunk create C->D did not stick");
++			}
++			lines.add("PAYLOAD thunk-create func=" + hex(offset(third)) + " target=" +
++				hex(offset(fourth)));
++
++			Function prior = third.getThunkedFunction(false);
++			third.setThunkedFunction(null);
++			if (third.getThunkedFunction(false) != null) {
++				throw new IllegalStateException("thunk clear C->D did not stick");
++			}
++			lines.add("PAYLOAD thunk-clear func=" + hex(offset(third)) + " prior=" +
++				(prior == null ? "null" : hex(offset(prior))));
++
++			// Row-level delete: create one more function, then remove it.
++			Function doomed = create(functionManager, "LS6M2-DELETED", base, FLAG_FUNCTIONS);
++			long doomedOffset = offset(doomed);
++			if (!functionManager.removeFunction(doomed.getEntryPoint())) {
++				throw new IllegalStateException("row delete did not report success");
++			}
++			if (functionManager.getFunctionAt(doomed.getEntryPoint()) != null) {
++				throw new IllegalStateException("row delete left the function behind");
++			}
++			lines.add("PAYLOAD delete func=" + hex(doomedOffset) + " removed=true");
++
++			lines.add("PAYLOAD COUNT created=" + (FLAG_FUNCTIONS + 1) + " flags=" +
++				FLAG_FUNCTIONS + " thunkCreate=2 thunkClear=1 deleted=1");
++			currentProgram.endTransaction(transaction, true);
++			committed = true;
++		}
++		finally {
++			if (!committed) {
++				currentProgram.endTransaction(transaction, false);
++			}
++		}
++
++		// Sampled after commit, in the JVM that did the writes: the counters are
++		// process wide and the adapters only move them while the switch is on.
++		lines.add("WIRING switch=" + switchState());
++		lines.add("WIRING counters " + FunctionManagerDB.nativeRowWiringCounts());
++		lines.add("WIRING globals fallbackWarnings=" + NativeIndexFieldIterator.fallbackWarnings() +
++			" unsupportedIterators=" + NativeIndexFieldIterator.unsupportedIterators());
++
++		write(manifest, lines);
++		println("FunctionWritePayload> " + manifest);
++	}
++
++	private Function create(FunctionManager manager, String name, Address base, int slot)
++			throws Exception {
++		Address entry = base.add(slot * STEP);
++		AddressSet body = new AddressSet(entry, entry.add(BODY - 1));
++		Function function = manager.createFunction(name, entry, body, SourceType.USER_DEFINED);
++		if (function == null) {
++			throw new IllegalStateException("function creation failed for " + name);
++		}
++		return function;
++	}
++
++	private static String alternativeCallingConvention(FunctionManager manager) {
++		String defaultName = null;
++		PrototypeModel model = manager.getDefaultCallingConvention();
++		if (model != null) {
++			defaultName = model.getName();
++		}
++		Collection<String> names = manager.getCallingConventionNames();
++		if (names == null) {
++			return null;
++		}
++		for (String name : names) {
++			if (name == null || name.isEmpty()) {
++				continue;
++			}
++			if (!name.equals(defaultName)) {
++				return name;
++			}
++		}
++		return null;
++	}
++
++	private static String switchState() {
++		String value = System.getProperty(SWITCH_PROP);
++		return value == null ? "unset" : value.trim();
++	}
++
++	private static long offset(Function function) {
++		return function.getEntryPoint().getOffset();
++	}
++
++	private static String hex(long value) {
++		return String.format("%016x", value);
++	}
++
++	private static String sanitize(String name) {
++		return name.replaceAll("[^A-Za-z0-9._-]", "_");
++	}
++
++	private static void write(Path path, List<String> lines) throws Exception {
++		try (BufferedWriter out = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
++			for (String line : lines) {
++				out.write(line);
++				out.write('\n');
++			}
++			out.write("RESULT: PASS manifest=" + path.getFileName() + "\n");
++		}
++	}
++}
+diff --git a/docs/programdb/tools/ls6-m2/README.md b/docs/programdb/tools/ls6-m2/README.md
+new file mode 100644
+index 00000000..bf08dd05
+--- /dev/null
++++ b/docs/programdb/tools/ls6-m2/README.md
+@@ -0,0 +1,99 @@
++# LS-6 `M2` 写腿工具（产品零改动；范围 D1：两张 `symbolID` 主表）
++
++本目录是 `LS-6` `M2` 的**写路径证据工具**，形态照 `docs/programdb/tools/ls6-m1/`。
++**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；产品接线由另一张 patch 承担
++（`ls6-m2` 交付单：`FunctionNativeRowSwitch` 六计数 + 两个适配器接线 + `nativeRowWiringCounts()`）。
++
++> **依赖顺序**：本目录的探针调用 `FunctionManagerDB.nativeRowWiringCounts()`，该方法随**产品 patch** 引入。
++> 因此先合产品 patch，再合本目录；单独合本目录会编译失败。两个 patch 都以 `738d37ff` 为基线。
++
++## 范围（`D1`）
++
++只覆盖**有 `#0` 索引兄弟、M1 已量过 K1 与行数相等**的两张 `symbolID` 主表：
++
++| 表 | 适配器（产品接线点） | 本目录覆盖 |
++|---|---|---|
++| `Function Data` | `FunctionAdapterV3` create/update/remove/iterate | 写 + 读 + 删 |
++| `Thunk Functions` + `Thunk Functions#0` | `ThunkFunctionAdapterV0` 同上 + `iterate(long)` | 写 + 清（删）+ 索引 |
++
++标签两表（`Function Tags` / `Function Tag Map`）**不在本工具范围**：其适配器按 `D1` 本单不接，
++且标签 + 映射的构造负载已由 `ls6-m1/run-ls6-function-payload.sh` 背过；`M3` 出口再统一收。
++
++## 文件
++
++| 文件 | 作用 |
++|---|---|
++| `FunctionWritePayload.java` | 可写趟探针：在临时 scratch 块上造 8 个函数（`Flags` 八位组合）、签名来源、调用约定、返回值（void/struct）、thunk 建两条 + 清一条、建一个再删一个；事务提交后**同一 JVM** 采计数 |
++| `run-ls6-function-writepair.sh` | 两腿编排：每腿独立工程副本 → 可写趟（探针 + 落盘）→ 只读 digest → `dbdump --verify` → 跨腿比对 → D3 判定 |
++| `README.md` | 本文件 |
++
++`TableDigest.java` / `TableRawDigest.java` 不复制到本目录，由 `TABLE_SCRIPTS` 指向
++`Ghidra/Framework/DB/ghidra_scripts/`（`SCRIPTS` 只放本目录的探针）。
++
++## 用法
++
++```bash
++TAG=npp SOURCE_PROJECT=/path/to/proj PROGRAM=notepad++.exe EVIDENCE=/path/to/evidence \
++HEADLESS=/path/to/ghidra/support/analyzeHeadless DBDUMP=/path/to/dbdump \
++DLL=/path/to/libghidra_native_db.so \
++SCRIPTS=$PWD TABLE_SCRIPTS=/path/to/ghidra/Ghidra/Framework/DB/ghidra_scripts \
++./run-ls6-function-writepair.sh
++```
++
++- `SOURCE_PROJECT` 下需已有 `ls6-m1.rep`（`PROJECT_NAME` 可覆盖）与一次 `-noanalysis` 导入。
++- 每腿把 `SOURCE_PROJECT` **完整复制**到 `$WORK/<leg>/`（默认 `build/ls6-m2/$TAG`），再在副本上写；
++  源工程与导入本身永不写入。
++- 两腿差异面只有开关：java 腿 `nativeFunctionRowCodec=false`、native 腿 `true`；全局 C7 三开关两腿都开
++  （没有它们连程序都构造不出来）。`nativeL2IndexRow` 与腿同值。
++
++退出码：`0`=三条判据全中；`1`=FAIL（任何一条不中，**不降级成 warning**）；`3`=ENV-GAP（缺 JDK/Ghidra/`dbdump`/DLL/脚本）。
++
++## D3 三条式判定（本工具的判据）
++
++| # | 判据 | 工具落点 |
++|---|---|---|
++| ① | 两腿主表与 `#0` 的 digest 逐字节同 | `main-digests.txt`（`Function Data`、`Thunk Functions`）与 `index-digests.txt`（`Thunk Functions#0`）`cmp`；不等即 fatal |
++| ② | native 腿 `rowWrites>0` 前提下 `writeRefused=0`、`deleteRefused=0`、`fallbackWarnings=0`；java 腿记 N/A | 可写趟提交后采 `FunctionManagerDB.nativeRowWiringCounts()` 与 `db.NativeIndexFieldIterator.fallbackWarnings()`；native 腿逐项断言，java 腿按 `DA230` §一.1 记 N/A，但**额外断言开关关时六计数全 0**（门控不动的接线自检） |
++| ③ | 索引行数 == 主表行数，且四次 `dbdump --verify` exit 0 | `Thunk Functions` 与 `Thunk Functions#0` 的 `count=` 相等且 `>0`；每腿 2 次 `--verify`（主表 oracle + 索引 oracle），合计 4 次，逐次记退出码 |
++
++`fallbackWarnings` 与 `unsupportedIterators` 是 `db` 包**全局量**：只读、不按域归因、不与 `writeRefused`/`deleteRefused` 折抵。
++java 腿的 `fallbackWarnings=0` 是结构性空真值，**不作证据、不算失败**（`DA230` §一.1，本片设计 §3.5 订正注）。
++
++## 产物（`$EVIDENCE/$TAG/`）
++
++`java/`、`native/` 各一份：`write-manifest.txt`、`payload-only.txt`、`main-digests.txt`、`index-digests.txt`、
++`main-oracle.txt` + `main-verify.{out,err}`、`index-oracle.txt` + `index-verify.{out,err}`、`verify.txt`（provenance +
++计数 + 判定）、`*-payload.log` / `*-digest.log` / `*-index.log`。根目录：`main-digest-diff.txt`、
++`index-digest-diff.txt`、`payload-diff.txt`、`report.md`。
++
++每个 manifest 带 `RESULT: PASS`；`verify.txt` 带 `tag / leg / project / database / db-sha256 / db-bytes /
++dll-sha256 / rows / switch / counters / globals / verdict / verify-exit` 头。
++
++## 工具契约坑（`ls6-m1` 六条 + 本片新增一条）
++
++1. **headless 前缀**：日志每行带 `INFO  <Script>.java> ` 前缀，`DIGEST` 必须**先剥前缀**再剥尾部空白、最后剥
++   `(Script)` 后缀，顺序不能换；**不要**用行首锚定的 `^DIGEST ` 去 grep 日志。
++2. **`null` 契约**：`getThunkFunctionIds` 允许返回 `null`；本工具不调用它。manifest 里 thunk 清除前的原值写成
++   `prior=null`（不是空串、不是 `[]`），且清除后一律用 `getThunkedFunction(false) != null` 判定，不做真假合并。
++3. **脚本内不 `save`**：headless 在脚本执行期间持事务/锁，脚本内 `save` 会报
++   `Unable to lock due to active transaction`；落盘由 headless 在可写趟结束时完成（`DA230` §六 偏差 1）。
++4. **oracle 头字段不带空格**：表名在头里写成 `Function_Data,Thunk_Functions`、`table=Thunk_Functions#0`。
++5. **比较排除 `LEG` 与派生 FNV**：本工具不产 trace，因此天然没有 `LEG`/`TRACE-FNV`；manifest 跨腿比对只取
++   `PAYLOAD` 行（`payload-only.txt`），`WIRING` 行按设计两腿不同（java 结构性 0）。
++6. **缺表记 `ABSENT`**：主表或 `#0` 出现 `missing=1` 一律 fatal 并按 `ABSENT` 记账，**不折算成 `count=0`**；
++   `count=0` 的空表也只验空表形状，不作行等价。
++7. **（本片新增）负键表守卫不用 `>=0`**：函数行键 = `symbolID`，可能为负。本工具的守卫一律用存在性与相等性
++   （`!= null`、`count` 相等、`removed=true`），**没有**任何 `key >= 0` 形式的判断。
++
++## 与设计字面的差异（如实登记）
++
++1. **不用 `DBHandle.saveAs`**：`saveAs` 产出独立 `.gbf`，`-process` 级两腿打不开独立文件；改为「每腿独立工程副本 +
++   headless 在可写趟末落盘」（`DA230` §六 偏差 1），判据意图不变（两腿各自从**已落盘**数据读回）。
++2. **`Calling Convention ID` 不是原值 0/2/255**：公开 API 只有按**名字**设调用约定（`Function.setCallingConvention`），
++   原始行 id 由 `Calling Conventions`（`LS-5c`）分配，脚本无法钉 0/2/255。本工具在程序提供非默认调用约定时切换一次并记
++   `name=...`，不提供则记 `callingConvention SKIP reason=no-alternative`，**不虚构 id 覆盖**。
++3. **`Return Storage` 只经返回值类型驱动**：void 与 16 字节结构各一例，覆盖「该列随返回类型写入」这条路径；
++   不直接写列值。
++4. **undo/redo strict 未纳入**：设计 §3.6 要求 `M2` 用 strict 形态验行与索引句柄，但 `D3` 的三条式出口判据未列此项；
++   本工具按 `D3` 落判据，undo/redo strict 作为 `M2` 残余登记，需另派（不在本工具内静默略过）。
++5. **标签两表不在本工具**：见「范围」。
+diff --git a/docs/programdb/tools/ls6-m2/run-ls6-function-writepair.sh b/docs/programdb/tools/ls6-m2/run-ls6-function-writepair.sh
+new file mode 100755
+index 00000000..6566afab
+--- /dev/null
++++ b/docs/programdb/tools/ls6-m2/run-ls6-function-writepair.sh
+@@ -0,0 +1,359 @@
++#!/usr/bin/env bash
++# LS-6 M2 write leg (rulings D1-D5, 2026-12-22), two legs, per corpus.
++#
++# Scope (D1): only the two symbolID-keyed tables are wired --
++# `Function Data` (FunctionAdapterV3) and `Thunk Functions`
++# (ThunkFunctionAdapterV0) plus its `Thunk Functions#0` index. Tag adapters are
++# not wired in M2 and are not touched here.
++#
++# Per leg (java = switches off, native = switches on):
++#   1. copy the source project (the import itself is never written),
++#   2. writable pass: FunctionWritePayload.java builds the M2 payload on a
++#      scratch block (flags combinations, signature source, calling convention,
++#      return type, thunk create x2 + clear x1, one row delete) and samples
++#      FunctionManagerDB.nativeRowWiringCounts() plus the db globals in the same
++#      JVM; headless saves the program at the end of the pass (DA230 section 6
++#      deviation 1: no DBHandle.saveAs, no script-side save),
++#   3. read-only pass: TableDigest.java for the two main tables,
++#      TableRawDigest.java storedkeys for `Thunk Functions#0`,
++#   4. dbdump --verify against both oracles (2 per leg, 4 per corpus).
++#
++# Judgement (D3, fatal on any miss -- never downgraded to a warning):
++#   (1) both legs' main-table and #0 digests are byte identical,
++#   (2) native leg: rowWrites>0 and writeRefused=0 and deleteRefused=0 and
++#       fallbackWarnings=0; java leg records N/A (DA230 section 1.1: its
++#       counters are structurally 0, an empty truth, not evidence),
++#   (3) index rows == main rows and all four dbdump --verify exit 0.
++#
++# Contract traps avoided (ls6-m1 lessons + this slice):
++#   * headless line prefixes are stripped BEFORE the trailing "(Script)" suffix,
++#   * no anchored '^DIGEST ' grep on the headless log,
++#   * the manifest records the thunk-clear prior value as `null` when it is null
++#     (the getThunkFunctionIds contract allows null and is never treated as []),
++#   * no program.save() inside a script (headless owns the transaction/lock),
++#   * oracle header fields never carry spaces (table names use underscores),
++#   * comparisons exclude the `LEG` line and the derived TRACE-FNV: this runner
++#     emits neither, and the PAYLOAD-only manifest diff excludes the counters,
++#   * a missing table is recorded ABSENT, never folded into count=0,
++#   * guards use existence / equality only, never `key >= 0` (function row keys
++#     are symbol ids and may be negative).
++#
++# Usage:
++#   TAG=<npp|node> SOURCE_PROJECT=... PROGRAM=... EVIDENCE=... HEADLESS=... \
++#   DBDUMP=... DLL=... SCRIPTS=<this dir> [TABLE_SCRIPTS=<ghidra_scripts dir>] \
++#   ./run-ls6-function-writepair.sh
++#
++# Exit: 0 = every criterion holds; 1 = FAIL; 3 = ENV-GAP.
++
++set -u
++
++TAG=${TAG:?}
++SOURCE_PROJECT=${SOURCE_PROJECT:?}
++PROGRAM=${PROGRAM:?}
++EVIDENCE=${EVIDENCE:?}
++HEADLESS=${HEADLESS:?}
++DBDUMP=${DBDUMP:?}
++DLL=${DLL:?}
++SCRIPTS=${SCRIPTS:?}
++TABLE_SCRIPTS=${TABLE_SCRIPTS:-$SCRIPTS}
++PROJECT_NAME=${PROJECT_NAME:-ls6-m1}
++WORK=${WORK:-$PWD/build/ls6-m2/$TAG}
++MAIN_TABLES=("Function Data" "Thunk Functions")
++INDEX_TABLE="Thunk Functions"
++
++fatal() { echo "LS6-M2-TOOLS: FAIL $*" >&2; exit 1; }
++
++# ---------------------------------------------------------------- 0) preflight (env-gap)
++missing=()
++for item in HEADLESS DBDUMP DLL SCRIPTS SOURCE_PROJECT; do
++	eval "value=\${$item:-}"
++	[ -n "$value" ] || missing+=("$item（未设置）")
++done
++[ -x "$HEADLESS" ] || missing+=("$HEADLESS（不可执行）")
++[ -x "$DBDUMP" ] || missing+=("$DBDUMP（不可执行；cargo build --release --bin dbdump）")
++[ -f "$DLL" ] || missing+=("$DLL（共享库不存在）")
++[ -f "$SCRIPTS/FunctionWritePayload.java" ] || missing+=("$SCRIPTS/FunctionWritePayload.java（写腿探针）")
++for script in TableDigest.java TableRawDigest.java; do
++	[ -f "$TABLE_SCRIPTS/$script" ] || missing+=("$TABLE_SCRIPTS/$script（Ghidra/Framework/DB/ghidra_scripts）")
++done
++if [ "${#missing[@]}" -ne 0 ]; then
++	echo "LS6-M2-TOOLS: BLOCKED env-gap" >&2
++	for item in "${missing[@]}"; do echo "  missing: $item" >&2; done
++	exit 3
++fi
++
++[ -d "$SOURCE_PROJECT" ] || fatal "source project missing: $SOURCE_PROJECT"
++DLL_SHA=$(sha256sum "$DLL" | cut -d' ' -f1)
++
++script_path() {
++	if [ "$SCRIPTS" = "$TABLE_SCRIPTS" ]; then
++		printf '%s' "$SCRIPTS"
++	else
++		printf '%s;%s' "$SCRIPTS" "$TABLE_SCRIPTS"
++	fi
++}
++
++set_leg() {
++	local on=$1
++	local sw="-Dghidra.db.nativeBufferMgr.enabled=true -Dghidra.db.nativeManaged.enabled=true -Dghidra.db.nativeTable.enabled=true"
++	sw="$sw -Dghidra.db.nativeL2IndexRow.enabled=$on -Dghidra.db.nativeFunctionRowCodec.enabled=$on"
++	export GHIDRA_JAVA_OPTIONS="-Xmx6g --enable-native-access=ALL-UNNAMED -Dghidra.db.nativeBufferMgr.dll=$DLL -Dghidra.db.nativeManaged.dll=$DLL -Dghidra.db.nativeTable.dll=$DLL -Dghidra.db.native.buffers.dll=$DLL $sw"
++	export GHIDRA_HEADLESS_JAVA_OPTIONS="$GHIDRA_JAVA_OPTIONS"
++	export GHIDRA_HEADLESS_MAXMEM=6G
++}
++
++headless() { # $1=project-dir $2=logfile $3=readonly(true|false) rest=args
++	local proj=$1 log=$2 readonly=$3
++	shift 3
++	local ro=""
++	[ "$readonly" = true ] && ro="-readOnly"
++	"$HEADLESS" "$proj" "$PROJECT_NAME" -process "$PROGRAM" -noanalysis $ro \
++		-scriptPath "$(script_path)" "$@" >"$log" 2>&1
++	local rc=$?
++	if [ "$rc" -ne 0 ] || grep -qE 'REPORT SCRIPT ERROR|Open failed' "$log"; then
++		return 1
++	fi
++	return 0
++}
++
++# DIGEST lines only. Order matters: strip the headless prefix first, then the
++# trailing whitespace, then the "(Script)" suffix. Never anchored at line start:
++# a headless log prefixes every script line.
++digest_lines() {
++	grep -E 'DIGEST ' "$1" \
++		| sed -E 's/.*(DIGEST )/\1/' \
++		| sed -E 's/[[:space:]]+$//' \
++		| sed -E 's/[[:space:]]+\([A-Za-z]+\)$//'
++}
++
++db_of() { # $1=project-dir
++	find "$1/$PROJECT_NAME.rep/idata/00/~00000000.db" -maxdepth 1 -name '*.gbf' \
++		-printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-
++}
++
++count_of() { # $1=digest text  $2=table prefix
++	printf '%s\n' "$1" | grep -E "^DIGEST ${2}( |#)" | head -1 | sed -E 's/.*count=([0-9]+).*/\1/'
++}
++
++token_of() { # $1=manifest  $2=prefixed line regex  $3=key
++	local line
++	line=$(grep -E "$2" "$1" | tail -1)
++	printf '%s\n' "$line" | tr ' ' '\n' | sed -nE "s/^$3=(.*)$/\1/p" | tail -1
++}
++
++run_leg() { # $1=leg $2=native(true|false) $3=dir
++	local leg=$1 native=$2 dir=$3
++	mkdir -p "$dir"
++	rm -rf "$WORK/$leg"
++	mkdir -p "$WORK/$leg"
++	cp -a "$SOURCE_PROJECT/." "$WORK/$leg/"
++	local proj="$WORK/$leg"
++	set_leg "$native"
++
++	# 1) writable pass: payload + counters, then headless saves on exit
++	headless "$proj" "$dir/$leg-payload.log" false -postScript FunctionWritePayload.java "$dir" \
++		|| fatal "$leg leg: payload pass failed (see $dir/$leg-payload.log)"
++	local manifest
++	manifest=$(find "$dir" -maxdepth 1 -name '*.write-manifest.txt' | head -1)
++	[ -n "$manifest" ] || fatal "$leg leg: no write manifest"
++	grep -q '^RESULT: PASS' "$manifest" \
++		|| fatal "$leg leg: payload did not report RESULT: PASS"
++	cp "$manifest" "$dir/write-manifest.txt"
++	grep -E '^PAYLOAD' "$manifest" >"$dir/payload-only.txt"
++
++	local db
++	db=$(db_of "$proj")
++	[ -n "$db" ] || fatal "$leg leg: no .gbf after the payload pass"
++	local db_sha bytes identity
++	db_sha=$(sha256sum "$db" | cut -d' ' -f1)
++	identity=$("$DBDUMP" "$db" --identity 2>/dev/null | tr -d '\r' | tail -1)
++	[[ "$identity" =~ ^IDENTITY[[:space:]]+basename=[^[:space:]]+[[:space:]]+bytes=([0-9]+)[[:space:]]+fnv=[0-9a-f]{16}$ ]] \
++		|| fatal "$leg leg: dbdump --identity did not report a fingerprint: '$identity'"
++	bytes=${BASH_REMATCH[1]}
++
++	# 2) read-only pass: main tables, then the #0 index
++	headless "$proj" "$dir/$leg-digest.log" true -postScript TableDigest.java "${MAIN_TABLES[@]}" \
++		|| fatal "$leg leg: main digest failed (see $dir/$leg-digest.log)"
++	local main_all main_kept
++	main_all=$(digest_lines "$dir/$leg-digest.log")
++	[ -n "$main_all" ] || fatal "$leg leg: TableDigest produced no DIGEST line"
++	printf '%s\n' "$main_all" | grep -q '^DIGEST Function Data ' \
++		|| fatal "$leg leg: Function Data digest missing (main criterion table)"
++	printf '%s\n' "$main_all" | grep -q '^DIGEST Thunk Functions ' \
++		|| fatal "$leg leg: Thunk Functions digest missing"
++	if printf '%s\n' "$main_all" | grep -qE '^DIGEST (Function Data|Thunk Functions) .*missing=1'; then
++		fatal "$leg leg: a main table is ABSENT after the payload (recorded ABSENT, never folded into 0)"
++	fi
++	main_kept=$(printf '%s\n' "$main_all" | grep -v 'count=0 ' | grep -v 'missing=1' || true)
++	[ -n "$main_kept" ] || fatal "$leg leg: every main table digest is EMPTY/missing"
++	printf '%s\n' "$main_kept" >"$dir/main-digests.txt"
++
++	headless "$proj" "$dir/$leg-index.log" true -postScript TableRawDigest.java storedkeys "$INDEX_TABLE" \
++		|| fatal "$leg leg: index digest failed (see $dir/$leg-index.log)"
++	local idx_all idx_kept thunk_n idx_n
++	idx_all=$(digest_lines "$dir/$leg-index.log")
++	[ -n "$idx_all" ] || fatal "$leg leg: TableRawDigest produced no DIGEST line"
++	if printf '%s\n' "$idx_all" | grep -qE '^DIGEST Thunk Functions#0 .*missing=1'; then
++		fatal "$leg leg: Thunk Functions#0 is ABSENT (recorded ABSENT, never folded into 0)"
++	fi
++	idx_kept=$(printf '%s\n' "$idx_all" | grep -v 'missing=1' || true)
++	[ -n "$idx_kept" ] || fatal "$leg leg: no Thunk Functions#0 digest"
++	printf '%s\n' "$idx_kept" >"$dir/index-digests.txt"
++	thunk_n=$(count_of "$main_kept" "Thunk Functions")
++	idx_n=$(count_of "$idx_kept" "Thunk Functions#0")
++	[ -n "$thunk_n" ] && [ -n "$idx_n" ] || fatal "$leg leg: could not read Thunk Functions / #0 counts"
++	# criterion 3a: index rows == main rows
++	[ "$idx_n" = "$thunk_n" ] \
++		|| fatal "$leg leg: Thunk Functions#0 count=$idx_n != main count=$thunk_n"
++	[ "$idx_n" -gt 0 ] 2>/dev/null \
++		|| fatal "$leg leg: Thunk Functions#0 count=$idx_n, expected > 0 (positive index case)"
++
++	# 3) counters (sampled inside the writable pass) and D3 criterion 2
++	local switch_state rw rr nd jd wr dr fw ui verdict
++	switch_state=$(token_of "$manifest" '^WIRING switch=' 'switch')
++	rw=$(token_of "$manifest" '^WIRING counters ' 'rowWrites')
++	rr=$(token_of "$manifest" '^WIRING counters ' 'rowReads')
++	nd=$(token_of "$manifest" '^WIRING counters ' 'nativeDecodes')
++	jd=$(token_of "$manifest" '^WIRING counters ' 'javaDecodes')
++	wr=$(token_of "$manifest" '^WIRING counters ' 'writeRefused')
++	dr=$(token_of "$manifest" '^WIRING counters ' 'deleteRefused')
++	fw=$(token_of "$manifest" '^WIRING globals ' 'fallbackWarnings')
++	ui=$(token_of "$manifest" '^WIRING globals ' 'unsupportedIterators')
++	[ -n "$switch_state" ] && [ -n "$rw" ] && [ -n "$wr" ] && [ -n "$dr" ] && [ -n "$fw" ] \
++		|| fatal "$leg leg: the manifest carries no WIRING counters line (switch=$switch_state)"
++
++	if [ "$native" = true ]; then
++		[ "$switch_state" = "true" ] || fatal "$leg leg: switch=$switch_state on the native leg"
++		[ "$rw" -gt 0 ] 2>/dev/null || fatal "$leg leg: rowWrites=${rw}, expected > 0 (D3-2 precondition)"
++		[ "$wr" = "0" ] || fatal "$leg leg: writeRefused=${wr}, expected 0 (D3-2)"
++		[ "$dr" = "0" ] || fatal "$leg leg: deleteRefused=${dr}, expected 0 (D3-2)"
++		[ "$fw" = "0" ] || fatal "$leg leg: fallbackWarnings=${fw}, expected 0 on the native leg (D3-2)"
++		verdict="native: rowWrites=$rw writeRefused=0 deleteRefused=0 fallbackWarnings=0 PASS"
++	else
++		[ "$switch_state" = "false" ] || fatal "$leg leg: switch=$switch_state on the java leg"
++		[ "$rw" = "0" ] && [ "$wr" = "0" ] && [ "$dr" = "0" ] \
++			|| fatal "$leg leg: switch off but counters moved (rowWrites=$rw writeRefused=$wr deleteRefused=$dr)"
++		verdict="java: N/A (switch off; counters structurally 0, DA230 1.1)"
++	fi
++
++	# 4) dbdump --verify: main oracle + index oracle
++	local rc_main=0 rc_idx=0
++	{
++		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-writepair.sh tag=$TAG leg=$leg tables=Function_Data,Thunk_Functions"
++		printf '%s\n' "$main_kept"
++	} >"$dir/main-oracle.txt"
++	"$DBDUMP" "$db" --verify "$dir/main-oracle.txt" >"$dir/main-verify.out" 2>"$dir/main-verify.err"
++	rc_main=$?
++
++	{
++		echo "${identity/IDENTITY /# db } sha256=$db_sha produced=$(date -u +%Y-%m-%dT%H:%M:%SZ) by=run-ls6-function-writepair.sh tag=$TAG leg=$leg storedkeys=1 table=Thunk_Functions#0"
++		printf '%s\n' "$idx_kept"
++	} >"$dir/index-oracle.txt"
++	"$DBDUMP" "$db" --verify "$dir/index-oracle.txt" >"$dir/index-verify.out" 2>"$dir/index-verify.err"
++	rc_idx=$?
++
++	{
++		echo "tag: $TAG"
++		echo "leg: $leg native=$native"
++		echo "project: $proj"
++		echo "database: $db"
++		echo "db-sha256: $db_sha"
++		echo "db-bytes: $bytes"
++		echo "dll-sha256: $DLL_SHA"
++		echo "tables: Function Data, Thunk Functions, Thunk Functions#0"
++		echo "rows: function_data=$(count_of "$main_kept" "Function Data") thunk_main=$thunk_n thunk_index=$idx_n"
++		echo "switch: $switch_state"
++		echo "counters: rowWrites=$rw rowReads=$rr nativeDecodes=$nd javaDecodes=$jd writeRefused=$wr deleteRefused=$dr"
++		echo "globals: fallbackWarnings=$fw unsupportedIterators=$ui"
++		echo "verdict: $verdict"
++		echo "verify-exit: main=$rc_main index=$rc_idx"
++		echo
++		echo '-- main stdout --'
++		cat "$dir/main-verify.out"
++		echo '-- main stderr --'
++		cat "$dir/main-verify.err"
++		echo '-- index stdout --'
++		cat "$dir/index-verify.out"
++		echo '-- index stderr --'
++		cat "$dir/index-verify.err"
++	} >"$dir/verify.txt"
++
++	[ "$rc_main" -eq 0 ] || fatal "$leg leg: main verify failed exit=$rc_main (see $dir/verify.txt)"
++	[ "$rc_idx" -eq 0 ] || fatal "$leg leg: index verify failed exit=$rc_idx (see $dir/verify.txt)"
++
++	echo "LS6-M2-TOOLS: leg=$leg tag=$TAG thunk_main=$thunk_n thunk_index=$idx_n verify=0,0 db_sha=$db_sha"
++}
++
++ROOT="$EVIDENCE/$TAG"
++JAVA_DIR="$ROOT/java"
++NATIVE_DIR="$ROOT/native"
++mkdir -p "$JAVA_DIR" "$NATIVE_DIR"
++
++run_leg java false "$JAVA_DIR"
++run_leg native true "$NATIVE_DIR"
++
++# ---- cross-leg comparison -------------------------------------------------
++SAME_MAIN=0; SAME_INDEX=0; SAME_PAYLOAD=0
++if cmp -s "$JAVA_DIR/main-digests.txt" "$NATIVE_DIR/main-digests.txt"; then
++	echo "main-digest: MATCH" >"$ROOT/main-digest-diff.txt"
++	SAME_MAIN=1
++else
++	diff -u "$JAVA_DIR/main-digests.txt" "$NATIVE_DIR/main-digests.txt" >"$ROOT/main-digest-diff.txt" || true
++fi
++if cmp -s "$JAVA_DIR/index-digests.txt" "$NATIVE_DIR/index-digests.txt"; then
++	echo "index-digest: MATCH" >"$ROOT/index-digest-diff.txt"
++	SAME_INDEX=1
++else
++	diff -u "$JAVA_DIR/index-digests.txt" "$NATIVE_DIR/index-digests.txt" >"$ROOT/index-digest-diff.txt" || true
++fi
++# PAYLOAD lines only: the WIRING lines differ by design (java is structurally 0).
++if cmp -s "$JAVA_DIR/payload-only.txt" "$NATIVE_DIR/payload-only.txt"; then
++	echo "payload: MATCH (PAYLOAD lines only; WIRING excluded)" >"$ROOT/payload-diff.txt"
++	SAME_PAYLOAD=1
++else
++	diff -u "$JAVA_DIR/payload-only.txt" "$NATIVE_DIR/payload-only.txt" >"$ROOT/payload-diff.txt" || true
++fi
++
++verify_zeros=$(grep -h '^verify-exit: ' "$JAVA_DIR/verify.txt" "$NATIVE_DIR/verify.txt" \
++	| grep -c 'main=0 index=0' || true)
++
++{
++	echo "# LS-6 M2 write leg (D1-D5)"
++	echo
++	echo "tag: $TAG"
++	echo "program: $PROGRAM"
++	echo "dll-sha256: $DLL_SHA"
++	echo
++	echo "| leg | switch | rowWrites | writeRefused | deleteRefused | fallbackWarnings | thunk main/index | verify exits |"
++	echo "|---|---|---|---|---|---|---|---|"
++	for leg in java native; do
++		dir="$ROOT/$leg"
++		printf '| %s | %s | %s | %s | %s | %s | %s/%s | %s |\n' \
++			"$leg" \
++			"$(sed -nE 's/^switch: //p' "$dir/verify.txt")" \
++			"$(sed -nE 's/^counters: rowWrites=([0-9]+).*/\1/p' "$dir/verify.txt")" \
++			"$(sed -nE 's/^counters: .*writeRefused=([0-9]+) .*/\1/p' "$dir/verify.txt")" \
++			"$(sed -nE 's/^counters: .*deleteRefused=([0-9]+).*/\1/p' "$dir/verify.txt")" \
++			"$(sed -nE 's/^globals: fallbackWarnings=([0-9]+).*/\1/p' "$dir/verify.txt")" \
++			"$(sed -nE 's/^rows: .*thunk_main=([0-9]+) .*/\1/p' "$dir/verify.txt")" \
++			"$(sed -nE 's/^rows: .*thunk_index=([0-9]+).*/\1/p' "$dir/verify.txt")" \
++			"$(sed -nE 's/^verify-exit: main=([0-9]+) index=([0-9]+)/main=\1 index=\2/p' "$dir/verify.txt")"
++	done
++	echo
++	echo "- D3-(1) main digests: $([ $SAME_MAIN = 1 ] && echo MATCH || echo DIFF)"
++	echo "- D3-(1) #0 index digests: $([ $SAME_INDEX = 1 ] && echo MATCH || echo DIFF)"
++	echo "- payload (PAYLOAD lines only): $([ $SAME_PAYLOAD = 1 ] && echo MATCH || echo DIFF)"
++	echo "- D3-(2) native counters: $(sed -nE 's/^verdict: //p' "$NATIVE_DIR/verify.txt")"
++	echo "- D3-(2) java counters: $(sed -nE 's/^verdict: //p' "$JAVA_DIR/verify.txt")"
++	echo "- D3-(3) index == main and four dbdump --verify exit 0: legs with both verifies at 0 = $verify_zeros/2"
++	echo
++	echo "RESULT: $([ $SAME_MAIN = 1 ] && [ $SAME_INDEX = 1 ] && [ $SAME_PAYLOAD = 1 ] && [ "$verify_zeros" = 2 ] && echo PASS || echo FAIL)"
++} >"$ROOT/report.md"
++
++cat "$ROOT/report.md"
++
++[ "$SAME_MAIN" = 1 ] || fatal "cross-leg main digests differ (see $ROOT/main-digest-diff.txt)"
++[ "$SAME_INDEX" = 1 ] || fatal "cross-leg #0 digests differ (see $ROOT/index-digest-diff.txt)"
++[ "$SAME_PAYLOAD" = 1 ] || fatal "payload manifests differ (see $ROOT/payload-diff.txt)"
++[ "$verify_zeros" = 2 ] || fatal "dbdump --verify did not exit 0 on every oracle (see $ROOT/*/verify.txt)"
++echo "LS6-M2-TOOLS: PASS tag=$TAG (both legs identical; native counters PASS; four verifies exit 0)"
