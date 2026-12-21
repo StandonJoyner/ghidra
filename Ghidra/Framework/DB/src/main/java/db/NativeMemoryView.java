@@ -3496,6 +3496,24 @@ public final class NativeMemoryView {
 	}
 
 	/**
+	 * Adopt a record key a native write allocated, so the table's persisted
+	 * high-water mark (master record column 7) matches the rows the kernel wrote.
+	 * <p>
+	 * Bridged here because the memory-map adapter lives in another package and
+	 * {@code Table.updateMaxKeyFromNative} is package private. Without it a save
+	 * rewrites the dirty master record with the shell's stale mark, and the next
+	 * open hands out a key that an existing row already owns.
+	 * @param table the table the write belongs to, may be null
+	 * @param key the key the kernel reported, negative means "not reported"
+	 */
+	public static void adoptMaxKeyFromNative(Table table, long key) {
+		if (table == null || key < 0) {
+			return;
+		}
+		table.updateMaxKeyFromNative(key);
+	}
+
+	/**
 	 * One structure operation (header {@code GnMemStructOp}).
 	 * @param kind {@code GN_MEM_STRUCT_*}
 	 * @param blockId main block id

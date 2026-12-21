@@ -353,6 +353,27 @@ public class Table {
 	}
 
 	/**
+	 * Adopt a record key published by a native write that bypassed this table
+	 * object, so the persisted high-water mark can not go backwards.
+	 * <p>
+	 * {@link #putNativeRecord} is the only place that raises {@code maximumKey}
+	 * and writes it into the master record, so a row the kernel wrote leaves the
+	 * persisted mark behind. A later save ({@code MasterTable.flush()}) rewrites
+	 * every dirty record - and adopting a root already made this one dirty - so
+	 * the stale mark would be written back and the next {@link #getKey()} would
+	 * hand out a key an existing row already owns ({@code putRecord} replaces on
+	 * an equal key). Raising it here keeps the record ahead of every key the
+	 * kernel reported.
+	 * @param key a record key the kernel allocated or wrote, never negative
+	 */
+	void updateMaxKeyFromNative(long key) {
+		if (key > maximumKey) {
+			maximumKey = key;
+			tableRecord.setMaxKey(maximumKey);
+		}
+	}
+
+	/**
 	 * Mark this table as modified by a kernel write that bypassed the Java
 	 * B-tree (secondary-index maintenance, DA134).
 	 * <p>

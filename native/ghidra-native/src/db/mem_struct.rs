@@ -65,8 +65,8 @@ use super::ffi_chained::{
 };
 use super::ffi_mem::{self, GnMemSub};
 use super::ffi_table::{
-    gn_table_alloc_key, gn_table_delete, gn_table_get, gn_table_iter_close,
-    gn_table_iter_next_page, gn_table_iter_open, gn_table_put,
+    gn_table_alloc_key, gn_table_delete, gn_table_get, gn_table_has, gn_table_iter_close,
+    gn_table_iter_next_page, gn_table_iter_open, gn_table_last_key_in_range, gn_table_put,
 };
 use super::mem_addr_index::{self, GnMemBlockDesc};
 use super::row_codec_memory::{
@@ -593,6 +593,57 @@ fn put_body(table: u64, key: i64, body: &[u8], root: &mut i32) -> i32 {
         refresh_root(table, root);
     }
     rc
+}
+
+/// Allocate a key the following [`put_body`] can not collide with.
+///
+/// `gn_table_alloc_key` is Java's `Table.getKey()`: the persisted high-water
+/// mark (the table's master record, column 7) plus one. The shell mirrors that
+/// column in a `TableRecord` object, and a row written by the kernel never
+/// reaches the Java `putRecord` that raises it, so a save can write the stale
+/// mark back; a reopen then hands out a key an existing row already owns, and
+/// `put` is insert-or-replace, so the row would be silently replaced.
+///
+/// When that happens the mark is repaired from the tree: the real maximum key
+/// plus one, which the put's `note_key_used` then persists. The tree query only
+/// runs on the inconsistent path; every refusal is returned, never swallowed.
+fn alloc_put_key(table: u64) -> Result<i64, i32> {
+    let mut key = 0i64;
+    let rc = unsafe { gn_table_alloc_key(table, &mut key) };
+    if rc != GN_OK {
+        return Err(rc);
+    }
+    let mut occupied = 0u8;
+    let rc = unsafe { gn_table_has(table, key, &mut occupied) };
+    if rc != GN_OK {
+        return Err(rc);
+    }
+    if occupied == 0 {
+        return Ok(key);
+    }
+    let mut last = 0i64;
+    let mut found = 0u8;
+    let rc =
+        unsafe { gn_table_last_key_in_range(table, i64::MIN, i64::MAX, &mut last, &mut found) };
+    if rc != GN_OK {
+        return Err(rc);
+    }
+    if found == 0 {
+        // An occupied key proves the tree is not empty; a table that reports
+        // otherwise is inconsistent and must not be guessed at.
+        set_err(
+            "allocated record key is occupied but the table reports no rows",
+            GN_E_INTERNAL,
+        );
+        return Err(GN_E_INTERNAL);
+    }
+    match last.checked_add(1) {
+        Some(next) => Ok(next),
+        None => {
+            set_err("record key space exhausted", GN_E_INTERNAL);
+            Err(GN_E_INTERNAL)
+        }
+    }
 }
 
 /// Delete one row and hand its table's new root back through `root` (see
@@ -2749,16 +2800,15 @@ fn add_block_impl(
     }
     // 4. Allocate the block key. `gn_table_alloc_key` is `Table.getKey()`:
     // a pure read, so the key is only reserved by the row write that
-    // follows. An explicit non-zero key is used as given.
+    // follows; [`alloc_put_key`] keeps a stale persisted mark from naming an
+    // occupied row. An explicit non-zero key is used as given.
     let final_key = if block_key != 0 {
         block_key
     } else {
-        let mut key = 0i64;
-        let rc = unsafe { gn_table_alloc_key(blocks_table, &mut key) };
-        if rc != GN_OK {
-            return rc;
+        match alloc_put_key(blocks_table) {
+            Ok(key) => key,
+            Err(code) => return code,
         }
-        key
     };
     let block_id = match i32::try_from(final_key) {
         Ok(id) => id,
@@ -2800,13 +2850,13 @@ fn add_block_impl(
         let key = if requested[index] != 0 {
             requested[index]
         } else {
-            let mut key = 0i64;
-            let rc = unsafe { gn_table_alloc_key(subs_table, &mut key) };
-            if rc != GN_OK {
-                undo(&written, bm, block_id, blocks_table, roots);
-                return rc;
+            match alloc_put_key(subs_table) {
+                Ok(key) => key,
+                Err(code) => {
+                    undo(&written, bm, block_id, blocks_table, roots);
+                    return code;
+                }
             }
-            key
         };
         let mut sub_row = *source;
         sub_row.parent_id = final_key;
