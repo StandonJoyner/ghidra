@@ -1698,6 +1698,8 @@ owner 据此裁决「现在启动 `LS-6` `M0`（准入补齐），不做任何 `
 
 > **编号追记（2026-12-20，DA221）**：`DA221` 已由同批裁决单占用；本 `M0` 条目合入 master 时**首个可用正式号改为 `DA222`**。原「首个可用 `DA221`」作历史保留。
 
+> **状态追记（2026-12-22，DA231）**：`LS-7` `M1` 已由 `DA231` 关账；本条 `M0` 的待发号状态由 `DA231` 承接（正式号 `DA231`）。原「候选 / `M1` 未开工 / 待发号」表述作历史保留。
+
 ---
 
 ## DA221 台账落账：`LS-7` 所有权与 `FromBigRefList_*`、`LS-5d`、双账本、余片去留、A13 签收、技术债顺序与文档债一次清（2026-12-20）
@@ -2657,3 +2659,120 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
   `bash -n`、内嵌 Python `py_compile`、Java 括号平衡与 API 签名核对。
 - `M1` 出口判据第 6 条（非退化基线）**不在脚本内**，由 CI 按片设计 §7.2 另跑。
 - `M2`/`M3` 未开工；开关骨架未落（片设计 §6 仍是建议）。
+
+> **状态追记（2026-12-22，DA231）**：本条目待发号状态由 `DA231` 承接；`LS-7` `M1` 已于 2026-12-22 关账（`DA231`）。原「`M1` 进行中 / 两语料两腿未跑」表述作历史保留。
+
+---
+
+## DA231 `LS-7` `M1` 关账（References 域只读取证：两语料两腿 oracle/verify 一致、动态表实枚举、三处偏差、工具契约缺陷）（2026-12-22）
+
+**日期**：2026-12-22　**基线**：`795e89fc1d9514a203abf3fa2c5a569284f0e6d2`（`master`；`M1` 期间入库 PR #65、#66）
+**状态**：`LS-7` `M1` **已关账**（`M0` 保持已关账）；判据 ① ⑤ **已闭**、②③④⑥ 不变。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，**不动 `LS-6`/`LS-8` 已关账正文**，不改历史 DA 正文（本单指定替代的待发号状态以追记标注）。
+**编号**：`DA231`。收号自检（2026-12-22，`795e89fc`）：`decision-log*.md` 内最大正式号为 `DA230`（2026-12-22 `LS-6` `M1` 关账单），`DA231` 未被占用（仅 `DA-待定-ls7` / `DA-待定-ls7-m1` 的待发号表述与前向引用里出现 `DA231`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、裁定（先钉口径）
+
+1. **`M1` 关账判据**＝片设计 §4.2 六条全部实测 PASS：两语料两腿 oracle/verify 一致 + 五个读入口 trace 逐行相等 + 哨兵形态计数两腿相同 + 四层 digest 一致 + 非退化失败集 `new=0 gone=0`。全程未放宽判据、未改判据去凑结果；一次不中即停（首跑日志归一化缺陷见 §二，修后重跑）。
+2. **开关面如实标注**：`ghidra.db.nativeReferenceRowCodec.enabled` **目前没有产品开关**（片设计 §6 只有建议、未落代码），两腿都传该 `-D` 也不起作用（`LEG` 行仅记 `requested`）；两腿真实差异面＝**索引读路径**（`nativeL2IndexRow` java=false / native=true）与**读入口序列**；主表行等价由 `TableDigest`（Java `Table` API）对 `dbdump --verify`（Rust 原生读）承担。**不写成「两套实现逐行等价」**，不为凑「两腿不同」改开关或判据。
+3. **`fallbackWarnings=0` 的记账**：native 腿读后 `servedRows=0`，按规则（`servedRows>0` 才算数）本轮只**如实记录原始值、不记作已验证证据**；不因此改工具或判据。原因：R4 `Table.findRecords` 走点查（计入 `pointQueries`），`#0` 的 `table.indexIterator(col)` 走 `keyIterator()`（Java 路径），本轮读入口未驱动 `NativeIndexFieldIterator` 流式迭代。
+4. **K1/K2 与哨兵**：主表/动态表键原值往返，`K1 ... unmapped=0 roundtripMismatch=0`；动态表 `K2 dense=1 gaps=0`；`Ref Data` NULL 哨兵形态由两腿相同形态计数判，单看行数不作判据。
+
+### 二、`M1` 入库（PR #65、#66）
+
+- **PR #65**（合并 `5295313e8983d694e59e4331bf480c03525ac68a`）：LS-7 M1 只读取证工具 4 文件（`ReferencesReadTrace.java` / `ReferencesInvariantProbe.java` / `run-ls7-references-pair.sh` / `README.md`）+ 5 份文档（五条 owner 裁定落账、契约 §10.8 转正、片设计 §4.2 转正等）；9 文件 +1,596/−27，产品 Java/Rust **0 改动**；四项 CI（`thin-shell-gate` / `mem-regression` / `Build Ghidra` / `base-tests`）全绿，`--merge`。
+- **PR #66**（合并 `795e89fc1d9514a203abf3fa2c5a569284f0e6d2`）：修 `script_lines()` **剥离顺序**——原实现先剥 ` (GhidraScript)` 后缀再删尾随空格；headless 日志后缀后还有尾随空格，后缀未剥掉，导致 oracle 行带上 ` (GhidraScript)`，首跑 npp java 腿 `dbdump --verify` 以原文 `dbdump: oracle line 2 has a field without '=': (GhidraScript)` 停下。修复只调换两处 `sed` 次序（先删尾随空格，再剥前缀/后缀），不改判据/开关/探针/oracle 格式/digest 逻辑；四项 CI 全绿，`--merge`。正式两语料取证在 `795e89fc` 上执行。
+
+### 三、六条判据实测（§4.2，全部 PASS）
+
+**判据 1（主表）**：Java 与 native 的 oracle `DIGEST` 逐字节同：
+
+| 语料 | 表 | count | keyfnv | bodyfnv |
+|---|---|---:|---|---|
+| npp | `FROM REFS` | 32870 | `2cd1456fed1c7446` | `f82629b345735a2` |
+| npp | `TO REFS` | 18111 | `3f1970d58e41b7d1` | `9f08e5fb32f269a5` |
+| node | `FROM REFS` | 396333 | `ea8752f74d5dbc77` | `c8346cb42540cdd2` |
+| node | `TO REFS` | 188331 | `5baae8e3f83d1b40` | `69141e068bb66f4e` |
+
+**判据 2（动态主表，按 `dbdump --list` 实枚举）**：npp **1 张**、node **8 张**（7 张 `BigRefList_*` + 1 张 `FromBigRefList_fffffffffffffffe`；不写死 npp 1 / node 7 预期）。
+
+| 语料 | 表 | count | keyfnv | bodyfnv |
+|---|---|---:|---|---|
+| npp | `BigRefList_20000000003fcfa0` | 1707 | `5cd27938b9abf84a` | `536171264f5c3a7c` |
+| node | `BigRefList_2000000001d4caa0` | 3714 | `c73de1128217fd72` | `7f43b109ab7b58aa` |
+| node | `BigRefList_2000000004fc7d24` | 7281 | `2b3985d46d731319` | `4daf11a1ce8e6536` |
+| node | `BigRefList_2000000004fc7d30` | 1962 | `4ee2e5a1c0752f2` | `bc5041f5869416cc` |
+| node | `BigRefList_2000000004fc7d38` | 3335 | `d48227b3f9a141bd` | `b97838ce92a66db3` |
+| node | `BigRefList_2000000004fc7d58` | 1919 | `79ca6c2807da60e7` | `67f2b3d3a225037b` |
+| node | `BigRefList_2000000004fc7d68` | 2855 | `8c4a1fb59c059433` | `27e459b03ac3863d` |
+| node | `BigRefList_200000000508e9ac` | 4302 | `35aa382bde4df312` | `3d038f1b617f184e` |
+| node | `FromBigRefList_fffffffffffffffe` | 7629 | `b930eba084a2ee98` | `5211b367a966eaf1` |
+
+**判据 3（索引兄弟 `#0`）**：npp 1 张 / node 8 张 `#0`；`TableRawDigest.java -StoredKeys` 两腿逐字节同、并与 `dbdump --verify` 一致（index-verify `VERIFIED (exit=0)`）；键多重集 == 主表 `Address` 列编码值多重集、索引行数 == 主表行数（`IDXSET ... equal=1 index==main`：npp 1707=1707；node 3714=3714、7281=7281、1962=1962、3335=3335、1919=1919、2855=2855、4302=4302、7629=7629）。`#0` count/keyfnv（bodyfnv 均 `cbf29ce484222325`）：
+
+| 语料 | `#0` | count | keyfnv |
+|---|---|---:|---|
+| npp | `BigRefList_20000000003fcfa0#0` | 1707 | `6476220ee579ac80` |
+| node | `BigRefList_2000000001d4caa0#0` | 3714 | `db3f5cb985f0b0e7` |
+| node | `BigRefList_2000000004fc7d24#0` | 7281 | `c46ac26a0333be03` |
+| node | `BigRefList_2000000004fc7d30#0` | 1962 | `8e1bf826ad72b141` |
+| node | `BigRefList_2000000004fc7d38#0` | 3335 | `895f066e623bcc46` |
+| node | `BigRefList_2000000004fc7d58#0` | 1919 | `7131eee2f1e16724` |
+| node | `BigRefList_2000000004fc7d68#0` | 2855 | `80793097ebf95aa2` |
+| node | `BigRefList_200000000508e9ac#0` | 4302 | `35511732bbb22ed9` |
+| node | `FromBigRefList_fffffffffffffffe#0` | 7629 | `acf9027a07f57b6d` |
+
+**判据 4（哨兵形态计数，两腿相同）**：
+
+- npp：`FORM FROM_REFS rows=32870 null=0 zero=0 nonnull=32870 paired=0 orphanNull=0 leaked=0`；`FORM TO_REFS rows=18111 null=1 zero=0 nonnull=18110 paired=1 orphanNull=0 leaked=0`；`BigRefList_20000000003fcfa0 pairedNullRows=1 orphan=0`；`DYNFAMILY BigRefList_ registered=1 absent=0`、`FromBigRefList_ registered=0 absent=1`。
+- node：`FORM FROM_REFS rows=396333 null=1 zero=0 nonnull=396332 paired=1 orphanNull=0 leaked=0`；`FORM TO_REFS rows=188331 null=7 zero=0 nonnull=188324 paired=7 orphanNull=0 leaked=0`；7 张 `BigRefList_*` 各 `pairedNullRows=1 orphan=0`；`DYNFAMILY BigRefList_ registered=7 absent=0`、`FromBigRefList_ registered=1 absent=0`。
+- 两语料 `RESULT: PASS orphanNull=0 leaked=0 k1Unmapped=0 fallbackWarnings=0`。
+
+**判据 5（无 JVM 读，四层 digest）**：对同一落盘库：
+
+- npp：db sha256 `beaa461538da2b4bfe5730946b1a29b658209000b7c25bf255c81ed7d2ce1193`（19,857,408 B），main oracle 保留 3 张表 + index oracle 保留 1 张 `#0`，共 **4 个 oracle digest 条目**；每语料 4 份 oracle（两腿 × main/index）verify 全 `exit=0`、`RESULT: PASS`。
+- node：db sha256 `0c7e9c25cd79c4be496c3c8dfa333b745d46345349a6558cdc0fa9e942e6b59d`（167,346,176 B），main oracle 保留 10 张表 + index oracle 保留 8 张 `#0`，共 **18 个 oracle digest 条目**；4 份 oracle verify 全 `exit=0`。
+- 四层 = 表数 / 行数 / 逐键 `keyfnv` / 逐体 `bodyfnv`；两腿 Java oracle 与 native `dbdump --verify` 逐表一致且 `oracle: MATCH`。未用整文件 sha 或固定 `bytes` 作判据（db sha256 仅 provenance 头）；`oracle dropped` 全 0。
+- 附加：两腿 read-trace 逐行相等（npp `MATCH lines=54421`、`TRACE-FNV` 同 `116b24c88dd89000`；node `MATCH lines=650733`、同一 `fd97d24cbdefc79c`），`invariants: MATCH`。
+
+**判据 6（非退化，native 口径全量）**：
+
+| 套件 | 全量实测（tests/failures/errors/skipped） | 失败集 | 锚点（DA220，`84238e0d`） | `new` / `gone` |
+|---|---|---|---|---|
+| `:DB:test` | 643 / 0 / 0 / 30 | 空 | 641 / 0 / 0 / 30 | 0 / 0 |
+| `:SoftwareModeling:test` | 1205 / 0 / 0 / 4（全量首跑；见下） | 空 | 1196 / 0 / 0 / 3 | 0 / 0 |
+
+- 两套件全量（无 `--tests` 过滤）挂 `native-mem.init.gradle` + `native-table-module.init.gradle`。`:DB:test` takes +2、failures/errors 0、skipped 30 不变。
+- `:SoftwareModeling:test` 第 4 个 skip 为 `SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree`，原因是 `dbdump` 在 `build/rust-target/release` 而测试默认查 `native/ghidra-native/target/release/dbdump`（`skip message: dbdump was not built, so the JVM-free read is not verified in this run`），属环境路径问题；把 `dbdump` 暴露到默认路径后单测重跑 **1/0/0/0 PASS**，等价全套件 **1205 / 0 / 0 / 3**（另 3 skip：`dsPIC30FAssemblyTest#testAssemble_clr_b_W4`、`x86AssemblyTest#testAssemble_ADD_ECX_mEBX_n0x8m`、`CharsetInfoManagerTest#generateCharsetInfoFile`），takes +9。两套件失败集均空 → `new=0 gone=0`。
+
+### 四、附加不变量与计数
+
+- probe（读前）：native `pointQueries=18 maintenanceWrites=126 unsupportedIterators=1 servedRows=0 fallbackWarnings=0`；java 全 0。
+- trace（读后）：native npp `pointQueries=1726`（+1708 = 1707 distinct + 1 负探针）、`maintenanceWrites=126`、`unsupportedIterators=1`、`servedRows=0`、`fallbackWarnings=0`；node `pointQueries=33023`（+33005 = 32997 distinct + 8 负探针）、其余同。
+- `fallbackWarnings=0` 因 native `servedRows=0` 只记录不作证据（§一.3）；`unsupportedIterators=1` 与 DA230 基线 1 相同、不因本片增加（java 0）。
+- `K1` 两腿 `unmapped=0 roundtripMismatch=0`；`K2` 各动态表 `dense=1 gaps=0`。
+
+### 五、三处偏差（照实记）
+
+1. **`nativeReferenceRowCodec` 无产品开关**：`ghidra.db.nativeReferenceRowCodec.enabled` 目前没有产品开关，两腿都传 `-D` 也不生效（`requested`）；两腿真实差异仅为索引读路径（`nativeL2IndexRow` java=false / native=true）与读入口序列；主表行等价由 `TableDigest`(Java) 对 `dbdump --verify`(Rust) 承担，**不称「两套实现逐行等价」**。
+2. **native 腿 `servedRows=0`，`fallbackWarnings=0` 只记不作证据**：R4 点查计入 `pointQueries`、`#0` 的 `indexIterator` 走 `keyIterator()`（Java），未驱动 native 流式迭代；按规则 `fallbackWarnings=0` 仅在 `servedRows>0` 才算数，本轮记录原始值、不作证据、不算失败。
+3. **probe 对负键表 `orphan=1` 属守卫瑕疵**：`ReferencesInvariantProbe` 的 `DYN` 行对 `FromBigRefList_fffffffffffffffe` 打 `pairedNullRows=0 orphan=1`，因伙伴表回查守卫写 `partnerKey >= 0`，把负键 `-2`（`Address.EXT_FROM_ADDRESS`，即 `fffffffffffffffe`）跳过只做 `orphan++`；`FORM FROM_REFS` 已正确计 `null=1 paired=1 orphanNull=0`、`DYNFAMILY` 计 `registered=1`、`RESULT: PASS`，两腿完全一致；判据 4 的形态计数相同成立。本单只登记不修探针。
+
+### 六、机制类工具契约事实（换项目仍会踩，必须记）
+
+1. **headless 日志前缀/后缀必须在归一化阶段剥，顺序不能反**：本环境 headless 日志行在 ` (GhidraScript)` 后还有尾随空格；`script_lines()` 若先剥后缀再删尾随空格，后缀不会命中，` (GhidraScript)` 会被带进 oracle 字段（首跑原文 `dbdump: oracle line 2 has a field without '=': (GhidraScript)`）。应先删尾随空格，再剥前缀/后缀（PR #66 修复）。
+2. **负键表的键守卫不能用 `>=0`**：`FromBigRefList_fffffffffffffffe` 对应 `FROM REFS` 的 `Address.EXT_FROM_ADDRESS`（键 `-2` / `fffffffffffffffe`），伙伴表回查守卫写成 `partnerKey >= 0` 会跳过该行并误报 `orphan=1`；负键是合法地址键，守卫需按表族键域判断。
+
+### 七、落点
+
+1. 本条（`DA231`）；`DA-待定-ls7` / `DA-待定-ls7-m1` 末尾加状态追记（待发号状态由 `DA231` 承接）。
+2. `design/l2-slice-references-design.md`：文首状态、§2.1 ①⑤、§4.1 `M1` 行改「已关账」；新增 §4.1.1「`M1` 结果」表。
+3. `STAGE-INDEX.md`：§2 `LS-7` 行、§4 第 6 行、§4.1 `LS-7` 行改「`M0`/`M1` 已关账（DA231）」，`M2` 维持未开工。
+4. `decision-log.md`：全局索引加 `DA231` 行；收号自检改「最大正式号 `DA231`、首个可用 `DA232`」；`DA-待定-ls7`（及 `DA-待定-ls7-m1`）标注已被 `DA231` 关账。
+
+### 八、残余
+
+- `M2`（写路径，行级）未开工；`M3` 出口未开工。
+- 开关骨架与单测未落（片设计 §6 仍是建议）；`nativeReferenceRowCodec` 无产品开关。
+- 探针负键守卫瑕疵（§五.3）只登记未修；日志归一化缺陷已随 PR #66 修。
+- 证据落盘在 `build/ls7-m1/evidence/{npp,node}/{java,native}/`（含 `verify.txt` / `main-oracle.txt` / `rawkey-oracle.txt` / `read-trace.txt` / `invariants.txt` / `report.md` 等），**未入仓**；非退化全量日志与 summary 同目录。
+- `:SoftwareModeling:test` 全量首跑第 4 skip 的 `dbdump` 默认路径差异已按单测重跑澄清（§三判据 6）。

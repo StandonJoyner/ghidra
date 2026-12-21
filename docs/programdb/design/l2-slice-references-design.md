@@ -7,12 +7,11 @@
 > 模板口径：`docs/programdb/design/l2-slice-function-design.md`（`LS-6` `M0`）§1/§2/§4/§5/§6；
 > `docs/programdb/design/l2-slice-relocation-design.md`（`LS-8`）§4.2/§4.3。
 >
-> **状态：`M0` 已完成（docs-only，2026-12-20，基线 `84238e0d`）；`LS-7` 已立项（`DA-待定-ls7`，2026-12-22，
-> 正式号待 `M1` 关账时发），`M1` 进行中（只读取证工具已落 `docs/programdb/tools/ls7-m1/`，产品零接线；
-> 两语料两腿待 CI 跑）。**
-> 六条进入判据（2026-12-22 状态）：②③ 满足、⑥ 已落字、④ **已闭**（三类清单已落盘、契约 §10.8 **定稿**）、
-> ①⑤ **由 `M1` 首轮两语料两腿的逐表 digest 对 + `BigRefList_*#0` 键摘要闭合**——不另设「npp 预演」前置轮，
-> 首轮即闭证（`DA-待定-ls7`）；首轮若两腿不等，即停报差异，不进入接线类工作。详见 §2.1。
+> **状态（2026-12-22 更新）：`M0` 已完成（docs-only，2026-12-20，基线 `84238e0d`）；`M1` **已关账**
+> （DA231，2026-12-22：两语料两腿 oracle/verify 一致、动态表实枚举、哨兵形态计数相同、非退化全量失败集
+> `new=0 gone=0`，见 §4.1.1）；`LS-7` 已立项（正式号 `DA231`）；`M2`/`M3` 未开工。**
+> 六条进入判据（2026-12-22 状态）：① **已闭（DA231）**、②③ 满足、④ **已闭**（三类清单已落盘、契约 §10.8 **定稿**）、
+> ⑤ **已闭（DA231）**、⑥ 已落字。详见 §2.1。
 > 本片**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；`M1` 只读取证，
 > 开关只给建议（§6），不落骨架。
 >
@@ -162,14 +161,14 @@ DA148 记「事件面 9 类最宽」，按代码逐条落位（全部在 `Refere
 
 | # | 判据 | 现状 | 判定 | 依据 |
 |---|---|---|---|---|
-| ① | 存储侧先就位 + 差分/一致性证据 | `FROM REFS`/`TO REFS`/`BigRefList_*` 两语料 `reader=ok`；三开关全开时它们已在 `engine=native`（§2.2）；但**没有 `LS-7` 立目的逐表 digest 差分对**，`BigRefList_*#0` 只有 LS-4 `M1` **之前**的 `unsupported` 快照；第二语料已由 shell32 改 pin `node.exe`（DA226：run `50663181408` 19 表全 MATCH、7 张 `BigRefList` 合计 25,368 键，但非本片立目复跑、**不折算**） | **由 `M1` 首轮承担（进行中，2026-12-22；首轮即闭证）** | §2.2；盘点 §2/§3；§4.1 `M1` |
+| ① | 存储侧先就位 + 差分/一致性证据 | `FROM REFS`/`TO REFS`/`BigRefList_*` 两语料 `reader=ok`；三开关全开时它们已在 `engine=native`（§2.2）；`M1` 首轮两语料两腿立目取证已完成（`FROM REFS`/`TO REFS` 两语料 count/keyfnv/bodyfnv 两腿逐字节同；动态表实枚举 npp 1 / node 8 逐表同判；`#0` 行数==主表、verify exit 0；`oracle: MATCH`） | **已闭（DA231，2026-12-22）** | §2.2；盘点 §2/§3；§4.1 `M1`；§4.1.1 |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
 | ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点**以 `M1` 动工前复跑为准**（`84238e0d` 口径 DB `641/0/0/30`、SM `1196/0/0/3`，DA220） | **满足** | DA65、DA220 |
 | ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.8 **已于 2026-12-22 定稿** | **已闭（2026-12-22）** | 本文件；契约 §10.8 |
-| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | 两语料均有行（快照合计 52,688 / 127,855）；第二语料＝`node.exe`（DA226：7 张 `BigRefList` 合计 25,368 键）；缺口项（只有 `-noanalysis` 导入期行、无 digest 对、`BigRefList_*` 张数随语料变 1/5/7 须按 `dbdump --list` 枚举）由 `M1` 首轮两语料两腿正面取证 | **由 `M1` 首轮承担（进行中，2026-12-22；不设前置轮）** | §1.1、§2.2；§4.1 `M1` |
+| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | 两语料均有行（快照合计 52,688 / 127,855）；第二语料＝`node.exe`（DA226）；`M1` 首轮按 `dbdump --list` 实枚举动态表（npp 1 张 / node 8 张 = 7 `BigRefList_*` + `FromBigRefList_fffffffffffffffe`），两语料两腿逐表 digest/索引/形态计数取证完成；四层 digest oracle 条目 npp 4 / node 18，verify 全 exit 0；非退化 native 口径 DB 643/0/0/30、SM 1205/0/0/4（暴露 dbdump 重跑单测 PASS ⇒ 等价 1205/0/0/3），失败集 `new=0 gone=0` | **已闭（DA231，2026-12-22）** | §1.1、§2.2；§4.1 `M1`；§4.1.1 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.3/§5.4 数值化 | **满足** | 本文件 |
 
-⇒ 2026-12-22 立项，`M1` 开工：①⑤ 由首轮两语料两腿闭证（不设「npp 预演」前置轮），④ 已闭，
+⇒ 2026-12-22 立项，`M1` 首轮两语料两腿闭证（不设「npp 预演」前置轮），④ 已闭，`M1` 于 2026-12-22 已关账（DA231）；
 §2.4 动态表所有权已由 DA221 裁定为 A。
 
 ### 2.2 既有证据（**不是** `LS-7` 立目，口径也不同）
@@ -265,9 +264,31 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 | 阶段 | 内容 | 交付物 | 依赖 | 状态 |
 |---|---|---|---|---|
 | `M0` | 准入补齐：三族表盘点（§1）、六条判据现状（§2.1）、既有证据与缺口（§2.2）、台账缺口（§2.3）、动态表所有权选项（§2.4）、读取路径（§3）、边界与停车（§5）、契约 §10.8 草案、开关建议（§6） | ① 本文件；② 盘点 `evidence/ls7-m0/20261220-inventory/report.md`；③ 契约 §10.8 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关**建议**（不落代码） | 无（只读） | **本单完成（docs-only，2026-12-20）** |
-| `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace（**五个读入口**：R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口，某入口对某表族不可达时记 `ABSENT reason=...`，不硬凑五项） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md`、`invariants.txt`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd` | ①⑤ **由本轮两语料两腿闭证**（不设前置轮）；npp pin v8.9.8.1 + 第二语料 `node.exe`（DA226）；`dbdump`；JDK 25 | **进行中（2026-12-22 立项；工具 `docs/programdb/tools/ls7-m1/` 已落，产品零接线；两语料两腿待 CI）** |
+| `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace（**五个读入口**：R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口，某入口对某表族不可达时记 `ABSENT reason=...`，不硬凑五项） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md`、`invariants.txt`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd` | ①⑤ **由本轮两语料两腿闭证**（不设前置轮）；npp pin v8.9.8.1 + 第二语料 `node.exe`（DA226）；`dbdump`；JDK 25 | **已关账（DA231，2026-12-22）**：两语料两腿 read-trace npp 54421/54421、node 650733/650733 `MATCH`（`TRACE-FNV` `116b24c88dd89000`/`fd97d24cbdefc79c`）；动态表实枚举 npp 1 / node 8；`#0` 行数==主表、verify exit 0；`oracle: MATCH`；非退化失败集 `new=0 gone=0`，详见 §4.1.1 |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 | **未开工** |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
+
+### 4.1.1 `M1` 结果（2026-12-22，DA231，已关账）
+
+两语料两腿取证跑在 PR #65（`5295313e`）与 #66（`795e89fc`）之后的 `master` `795e89fc`；证据在
+`build/ls7-m1/evidence/{npp,node}/{java,native}/`，未入仓。
+
+| 项 | npp | node（`node.exe`） |
+|---|---|---|
+| 动态表实枚举（`dbdump --list`） | **1 张**：`BigRefList_20000000003fcfa0` | **8 张**：7 张 `BigRefList_*` + `FromBigRefList_fffffffffffffffe` |
+| `FROM REFS` count / keyfnv / bodyfnv | 32870 / `2cd1456fed1c7446` / `f82629b345735a2` | 396333 / `ea8752f74d5dbc77` / `c8346cb42540cdd2` |
+| `TO REFS` count / keyfnv / bodyfnv | 18111 / `3f1970d58e41b7d1` / `9f08e5fb32f269a5` | 188331 / `5baae8e3f83d1b40` / `69141e068bb66f4e` |
+| 动态主表 digest（两腿逐表同） | 1 张：1707 / `5cd27938b9abf84a` / `536171264f5c3a7c` | 8 张：count 3714 / 7281 / 1962 / 3335 / 1919 / 2855 / 4302 / 7629（详见 DA231 §三） |
+| `#0` 行数==主表 / `IDXSET` | 1 张：1707/1707，`equal=1` | 8 张：3714/3714、7281/7281、1962/1962、3335/3335、1919/1919、2855/2855、4302/4302、7629/7629，`equal=1` |
+| `dbdump --verify` / oracle 条目 | 4 个 oracle digest 条目（main 3 + index 1），4 份 verify 全 `exit=0` | 18 个 oracle digest 条目（main 10 + index 8），4 份 verify 全 `exit=0` |
+| read-trace（两腿） | `MATCH` lines=54421，`TRACE-FNV=116b24c88dd89000` | `MATCH` lines=650733，`TRACE-FNV=fd97d24cbdefc79c` |
+| 哨兵形态（两腿相同） | FROM null=0 paired=0；TO null=1 paired=1；`BigRefList_20000000003fcfa0` pairedNullRows=1 orphan=0；`orphanNull=0 leaked=0` | FROM null=1 paired=1；TO null=7 paired=7；7 张 `BigRefList_*` 各 pairedNullRows=1 orphan=0；`orphanNull=0 leaked=0` |
+| 计数（native 腿） | probe `pointQueries=18 maintenanceWrites=126 unsupportedIterators=1 servedRows=0 fallbackWarnings=0`；trace `pointQueries=1726` | probe 同；trace `pointQueries=33023` |
+| 非退化全量（native 口径） | DB 643/0/0/30；SM 1205/0/0/4（全量首跑；暴露 dbdump 后单测 PASS ⇒ 等价 1205/0/0/3）；失败集 `new=0 gone=0` | 同 |
+
+- **如实标注**：`ghidra.db.nativeReferenceRowCodec.enabled` 目前没有产品开关，两腿都传该 `-D` 也不起作用；两腿真实差异面＝索引读路径（`nativeL2IndexRow` java=false / native=true）与读入口序列；主表行等价由 `TableDigest`(Java) 对 `dbdump --verify`(Rust) 承担，**不称「两套实现逐行等价」**。
+- **三处偏差**（详见 DA231 §五）：`nativeReferenceRowCodec` 无产品开关；native 腿 `servedRows=0` 故 `fallbackWarnings=0` 只记不作证据；probe 对负键表 `FromBigRefList_fffffffffffffffe` 的 `orphan=1` 属 `partnerKey>=0` 守卫瑕疵，FORM 计数 `paired=1 orphanNull=0` 一致。
+- **机制类工具契约事实**（详见 DA231 §六）：headless 日志前缀/后缀须在归一化阶段剥（先删尾随空格再剥后缀，否则 ` (GhidraScript)` 带进 oracle 字段）；负键表键守卫不能用 `>=0`。
 
 ### 4.2 `M1` 出口判据
 
