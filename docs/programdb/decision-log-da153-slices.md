@@ -2934,3 +2934,77 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - undo/redo strict 未纳入。
 - 掩码只套既有 **7 组**、未扩。
 - 证据只在 CI artifact `ls6-m3-pair` / `ls6-m3-nondegradation`，未入仓。
+
+## DA234 `LS-7` `M2` 前置补口径 + 开关骨架（References 域：§4.4 判据与接线口径落文、`ReferenceNativeRowSwitch` 七格计数骨架、零产品调用点）（2026-12-22）
+
+**日期**：2026-12-22　**基线**：`042aebed`（`docs/ls7-m2-close`，即 docs 补口径单合入后的 `master`；合并前 `master` 为 `726f5c15`）
+**状态**：`LS-7` `M2` **前置已落、骨架就位、接线未开工**。本单产品**零调用点**；ABI `0x0001_0006`、`.gbf`、schema 全未动，不碰 `reloc/**` 与 `LS-6` 关账内容。
+**编号**：`DA234`。收号自检（2026-12-22）：`decision-log*.md` 内最大正式号为 `DA233`（2026-12-22 `LS-6` `M3` 关账单），`DA234` 无正文占用；与 `decision-log.md` 索引「首个可用号」一致（docs 补口径单本身不发号，见 §二）。
+
+### 一、裁定（先钉口径）
+
+1. **骨架单先于接线单、两单不合并**（§4.4.9）：本单只落开关 + 七格 + 拒绝通道 + 单测，**产品零调用点**。
+2. **本单不落 `forSchema` 分类器**：§4.4.9 第 1 条只列「开关（默认 `false`）+ 六格 + `rowDeletes` + 零调用点 + 单测」并要求形态照 `LS-6` `M0`，而 `LS-6` `M0` 的分类器由 D6 另立单（`DA232` 残余同处置）；§4.4.2 的 `forSchema(Schema)` 只描述接线点形态。故本单在 `isEnabled()` 上门控，分类器若须先落另立小单。
+3. **七格与偏离**：`rowWrites`/`rowDeletes`/`rowReads`/`nativeDecodes`/`javaDecodes`/`writeRefused`/`deleteRefused`；`rowDeletes` 是 §4.4.1 对 `LS-6` 六格的**刻意偏离**（反空真值需要成功删除计数），只破这一格。
+4. **`maintenanceWrites`/`fallbackWarnings` 不落本域**：沿用 DA230 全局口径只读、不按域归因、不写 0。
+5. **开关关时计数入口惰性**：本单无调用点，门只能落在类内；否则「全 0」是空真值（§4.4.1 反空真值门，`M1` 的 `servedRows=0` 教训）。
+6. **拒绝只捕 `IOException`**：计后原样重抛；运行期异常上抛不入计数；`writeRefused` 两因共用一格，靠 `REFUSE reason=` 区分，该行打印一次、由 headless 侧同时写 `invariants.txt` 与 stage 日志（§4.4.5，owner 裁定 2026-12-22）。**`reason` 取值集合（owner 定名 2026-12-22）＝`storage-io`（存储层 `IOException`，写/删同用）与 `null-sentinel-no-dyntable`（`Ref Data = NULL` 无动态表，§4.4.6）**，两者都写成开关类常量、不散落裸字符串；新增取值须先同步 §4.4.5 那一行。
+7. **docs 补口径单不发号**：它只落 §4.4 判据、不落产品；由本条一并说明，不另占号。
+
+### 二、docs 补口径单（不发号，分支 `docs/ls7-m2-close` = `042aebed`）
+
+- 2 文件 +208/−16：`design/l2-slice-references-design.md` 新增 §4.4（§4.4.1 判据八条 + 反空真值门三条、§4.4.2 接线点、§4.4.3 写路径 W1–W9、§4.4.4 两腿构造、§4.4.5 拒绝字段、§4.4.6 NULL 写侧、§4.4.7 动态表名识别、§4.4.8 负键守卫、§4.4.9 单序）；`rust-core-boundary-contract.md` §10.8 状态行与义务 4/5/6 订正。
+- **基线事实**：`726f5c15` 的 `master` **尚无 §4.4**（只有 §4.1/§4.1.1/§4.2/§4.3），补口径单未合并；本单以 `042aebed`（合入后的树，父提交即 `726f5c15`，可快进）为基线，patch 依赖该单先合。
+
+### 三、骨架单落地（产品 2 文件 + 单测 1 文件）
+
+| 文件 | 性质 | 规模 |
+|---|---|---|
+| `SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java` | 新增，package-private `final`，镜像 `FunctionNativeRowSwitch` | 218 行 |
+| `SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceDBManager.java` | 增 `nativeRowWiringCounts()`（`public static`，不进 `ReferenceManager`） | +18 行 |
+| `SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java` | 新增单测 | 256 行 |
+
+- 开关名 `ghidra.db.nativeReferenceRowCodec.enabled`，默认 `false`。
+- `countersText()` 顺序：`rowWrites rowDeletes rowReads nativeDecodes javaDecodes writeRefused deleteRefused`；`WIRING-COUNTS adapter|manager` 行供 `wiring-counts.txt`。
+- 与 `LS-8`/`LS-6` 的差别只在「门在类内」与「多 `rowDeletes`」；语义仍是取证门，不是第二存储路径选择器。
+
+### 四、单测（4 例）
+
+| 例 | 断言 |
+|---|---|
+| `testSwitchDefaultsOffAndLeavesEveryCounterUntouched` | 属性缺省 / 显式 `false` ⇒ `isEnabled()==false`；七个入口各调一次后七格与 `countersText()` 逐字不变 |
+| `testSwitchOnCountsEveryCell` | 打开后每个入口 +1；`recordIndexDecode(true/false)` 分别落 `nativeDecodes`/`javaDecodes`；`writeRefused`/`deleteRefused` 互不串格 |
+| `testSuccessfulDeleteMovesRowDeletesOnly` | `recordRowDelete()` 只增 `rowDeletes`，`deleteRefused`/`rowWrites`/`writeRefused` 不动 |
+| `testEnablingTheSwitchChangesNoRowData` | `ProgramDB` 上写一条引用，行文本（键 / `Number of Refs` / `Ref Data` hex）在开、再关三态下逐字同；开关开时再写一条，七格不动 ⇒ **零产品调用点**的活体自证 |
+
+- **未执行**：环境无 JDK（`java`/`javac` 均 `command not found`），单测**未跑**，不声称通过。
+- 行数据例沿用 `LS-6` 形态：`ProgramDB` 需原生 buffer manager，缺 DLL 时 `Assume` 跳过；前三例不依赖 DLL。
+
+### 五、静态校验
+
+- 括号/花括号配平（剥注释与字符串后计）：`ReferenceNativeRowSwitch` `{}` 26/26、`()` 64/64；`ReferenceNativeRowWiringTest` `{}` 20/20、`()` 154/154；`ReferenceDBManager` `{}` 432/432、`()` 1113/1113。
+- API 对照：`DBHandle()` / `getNativeBufferMgrHandle()`（`DBHandle.java:64`/`:402`，public）、`DomainObjectAdapterDB.getDBHandle()`（`:189`，public）、`AddressMap.getKey(Address,boolean)`、`FromAdapter.FROM_REFS_TABLE_NAME`/`REF_COUNT_COL`/`REF_DATA_COL`、`Table.getRecord(long)`、`DBRecord.getIntValue/getBinaryData`、`ReferenceManager.addMemoryReference/getReferencesFrom`（`ReferenceManager.java:85`/`:296`）。
+- `bash -n`：本单不动任何 shell 脚本（N/A）；Java 缩进 tab、行宽 ≤100。
+
+### 六、判据覆盖自检（§4.4.1 判据 4 + 5 + 6）
+
+| 判据 | 七格是否覆盖 | 结论 |
+|---|---|---|
+| 4 内核接收（`nativeDecodes > 0`） | **覆盖**：`recordIndexDecode(true)` 专记该信号 | 成立；接线前实测 0 属未接线，不作通过 |
+| 5 计数匹配 manifest（`rowWrites`/`rowDeletes` 期望次数、`writeRefused=0`、`deleteRefused=0`） | **覆盖**：四格齐备，分母由 `store-manifest.json` 声明 | 成立 |
+| 6 载荷期望行数断言（写后主表与每张 `#0` 的 `count` == manifest 声明值） | **不覆盖**：七格记「动作次数」，无任何一格记「表行数」 | **缺口如实登记**：判据 6 需 `Table.getRecordCount()`/`dbdump --list` 的逐表读回与 manifest 比对，属 `M2` 取证脚本与接线单的读回断言；§4.4.2 未把该通道列进本域计数器，本单**不自行扩展** |
+
+### 七、落点
+
+1. 本条（`DA234`）。
+2. `design/l2-slice-references-design.md` §4.1 `M2` 行状态改「`M2` 前置已落：§4.4 补口径 + 开关骨架 `ReferenceNativeRowSwitch` 就位（DA234）；接线未开工」；§4.4.5 增「`reason` 取值集合：`storage-io` / `null-sentinel-no-dyntable`，新增取值须先同步本行」，§4.4.6 的 token 归一为该集合。
+3. `STAGE-INDEX.md`：§2 `LS-7` 行、§4 第 6 行、§4.1 `LS-7` 行均改「`M2` 前置已落、骨架就位、接线未开工（DA234，2026-12-22）」，并把「`M1` 期间没有产品开关」与现状分开。
+4. `decision-log.md`：全局索引加 `DA234` 行；收号自检改「最大正式号 `DA234`、首个可用 `DA235`」。
+
+### 八、残余
+
+- **接线未开工**：§4.4.3 的 W1–W9、§4.4.2 读侧接点、`REFUSE` 行落 `invariants.txt` 的脚本侧读取，均留接线单。
+- **`forSchema` 未落**：接线单若需按 schema 分类，另立小单（§4.4.2 形态）。
+- **翻默认另立单**（DA215）。
+- **§4.4.8 探针缺陷**（`ReferencesInvariantProbe` 的 `partnerKey >= 0`）按 owner 授权单列 PR，本单未动。
+- **单测未执行**（无 JDK），不写「通过」。

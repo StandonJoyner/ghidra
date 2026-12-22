@@ -272,7 +272,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 |---|---|---|---|---|
 | `M0` | 准入补齐：三族表盘点（§1）、六条判据现状（§2.1）、既有证据与缺口（§2.2）、台账缺口（§2.3）、动态表所有权选项（§2.4）、读取路径（§3）、边界与停车（§5）、契约 §10.8 草案、开关建议（§6） | ① 本文件；② 盘点 `evidence/ls7-m0/20261220-inventory/report.md`；③ 契约 §10.8 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关**建议**（不落代码） | 无（只读） | **本单完成（docs-only，2026-12-20）** |
 | `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace（**五个读入口**：R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口，某入口对某表族不可达时记 `ABSENT reason=...`，不硬凑五项） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md`、`invariants.txt`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd` | ①⑤ **由本轮两语料两腿闭证**（不设前置轮）；npp pin v8.9.8.1 + 第二语料 `node.exe`（DA226）；`dbdump`；JDK 25 | **已关账（DA231，2026-12-22）**：两语料两腿 read-trace npp 54421/54421、node 650733/650733 `MATCH`（`TRACE-FNV` `116b24c88dd89000`/`fd97d24cbdefc79c`）；动态表实枚举 npp 1 / node 8；`#0` 行数==主表、verify exit 0；`oracle: MATCH`；非退化失败集 `new=0 gone=0`，详见 §4.1.1 |
-| `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 负键表 `FromBigRefList_fffffffffffffffe` 写覆盖 ＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 + 开关骨架单（§4.4.9） | **未开工**（出口判据与接线口径已补，§4.4） |
+| `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 负键表 `FromBigRefList_fffffffffffffffe` 写覆盖 ＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 + 开关骨架单（§4.4.9） | **未开工**（`M2` 前置已落：§4.4 补口径 + 开关骨架 `ReferenceNativeRowSwitch` 就位，DA234；接线未开工） |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
 
 ### 4.1.1 `M1` 结果（2026-12-22，DA231，已关账）
@@ -453,14 +453,17 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
   "本域无 delete 调用面、`deleteRefused=0` 恒真"（`l2-slice-relocation-design.md:318`）。
 - **拒绝明细**：拒绝点额外输出一行 `REFUSE reason=<...>`，**同时进 `invariants.txt` 与 stage 日志**
   （两处都写，owner 裁定 2026-12-22）；不并入 `wiring-counts.txt` 的六格。
+- **`reason` 取值集合（2026-12-22 定名，owner 裁定）**：`storage-io`（存储层 `IOException`，写/删同用）/
+  `null-sentinel-no-dyntable`（`Ref Data = NULL` 无对应动态表，§4.4.6）。**新增取值必须先同步这一行**，
+  产品侧常量只从该集合取值，不得散落裸字符串。
 
 #### 4.4.6 `Ref Data` 的 NULL 写侧语义
 
 - **透传**：native 行写接到 `Ref Data = NULL` 时**必须原样透传**（写 NULL；不写空 blob、不写 0 长度）；
   内核不得把 NULL 归一成空列表（§0 事实 2、契约不变量 3）。
 - **配对检查**：主行 `Ref Data = NULL` 时**必须存在对应动态表**（表名 = 该主行地址键的十六进制，§4.4.7）；
-  不存在则**显式拒绝并记账**：记 `writeRefused` + 输出 `REFUSE reason=NULL_SENTINEL_NO_DYNTABLE`，
-  并抛 `IOException`（适配器已声明），不得静默写。
+  不存在则**显式拒绝并记账**：记 `writeRefused` + 输出 `REFUSE reason=null-sentinel-no-dyntable`
+  （取值集合见 §4.4.5），并抛 `IOException`（适配器已声明），不得静默写。
 - **非 NULL 侧**：`Ref Data` 非空时不得有同名动态表（§4.2 判据 4）；该项是读侧形态判据，写侧不做该检查。
 - **窗口**：建表（阶段 A）先于写 NULL 主行（阶段 B），顺序见 §4.4.4；不得出现"主行先 NULL、动态表后建"
   的中间态（该中间态读回会抛 `IOException`，`BigRefListV0.java:112-114`）。
