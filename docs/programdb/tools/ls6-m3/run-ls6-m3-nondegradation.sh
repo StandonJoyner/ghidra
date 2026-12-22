@@ -26,7 +26,12 @@
 # "以动工前同 run 复跑为准": run once with RECORD=1 (writes
 # `nondegradation-baseline.json` next to the evidence), then gate with
 # BASELINE_JSON pointing at that file. Without a baseline file the pinned
-# anchors above are used.
+# anchors above are used together with the known anchor skip sets below (the
+# 30 `:DB:test` and 3 `:SoftwareModeling:test` Assume skips measured in the
+# 20261222-m3 recorded baseline, run 51050294492). The chosen skip list is
+# printed in the log and in the report. The gate itself is not relaxed:
+# failure-set new/gone must stay 0, and the only extra skip allowed on top of
+# the anchor set is ALLOWED_EXTRA_SKIP (the dbdump environment skip).
 #
 # Usage:
 #   EVIDENCE=<.../<YYYYMMDD>-m3> [GRADLEW=./gradlew] [BASELINE_JSON=...] \
@@ -136,10 +141,61 @@ if [ "$RECORD" = "1" ]; then
 fi
 
 BASELINE_ARG=${BASELINE_JSON:-none}
+if [ -z "$BASELINE_JSON" ]; then
+	echo "LS6-M3-NONDEG: skip 名单=锚点内置名单（DB 30 / SM 3；run 51050294492 记录的基线）"
+else
+	echo "LS6-M3-NONDEG: skip 名单=基线文件 $BASELINE_JSON"
+fi
 python3 - "$OBS" "$BASELINE_ARG" "$DB_ANCHOR" "$SM_ANCHOR" "$ALLOWED_EXTRA_SKIP" "$REPORT" <<'PY'
 import json, sys
 
 obs_path, baseline_path, db_anchor, sm_anchor, allowed_extra, report_path = sys.argv[1:7]
+
+# Known skip sets for the no-baseline path: the Assume skips measured in the
+# 20261222-m3 recorded baseline (run 51050294492, artifact 17546610150,
+# nondegradation-baseline.json). The 4th SM skip there is
+# SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree,
+# which is the environment skip carried by ALLOWED_EXTRA_SKIP and is therefore
+# not repeated here. Names are in the JUnit XML's classname#name form.
+ANCHOR_SKIPS = {
+    "db": [
+        "db.NativeAddressMapTest#closedHandleIsRejected",
+        "db.NativeAddressMapTest#imageBaseShiftIsAppliedOnDecode",
+        "db.NativeAddressMapTest#memoryRelocatableAndAbsolute",
+        "db.NativeAddressMapTest#missingBaseMatchesJavaInvalidKey",
+        "db.NativeAddressMapTest#noAddressAndExtFrom",
+        "db.NativeAddressMapTest#nonMemoryKeyRangeUsesTypeEncoding",
+        "db.NativeAddressMapTest#rangeCrossingSegmentBoundarySplits",
+        "db.NativeAddressMapTest#registerAndStackGoldens",
+        "db.NativeAddressMapTest#secondSegmentUsesItsBaseIndex",
+        "db.NativeAddressMapTest#singleSegmentKeyRange",
+        "db.NativeAddressMapTest#variableExternalAndHashGoldens",
+        "db.NativeCodeViewIsolationTest#aSecondBindingDoesNotTakeOverTheFirstView",
+        "db.NativeCodeViewTest#bindRejectsAJavaTable",
+        "db.NativeCodeViewTest#cursorsWalkMultiRangesWithoutDuplicates",
+        "db.NativeCodeViewTest#failedDowncallDoesNotCountAsCompleted",
+        "db.NativeCodeViewTest#missingKeyReportsFoundFalse",
+        "db.NativeCodeViewTest#oldHandlesFailLoudlyAfterResetNativeStorage",
+        "db.NativeCodeViewTest#pointAndBoundaryReads",
+        "db.NativeCodeViewTest#pointReadCrossesTheBoundaryExactlyOnce",
+        "db.NativeCodeViewTest#staleSnapshotIsReportedByBothFacades",
+        "db.NativeCodeViewTest#variableBlobsAndNulls",
+        "db.NativeCodeViewTest#variableCursorsBatchAndRetrySmallBuffers",
+        "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedFixedTables",
+        "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedVariableSparseTables",
+        "db.NativeTablePersistenceTest#nativeReloadReopensStorageWithoutPins",
+        "db.NativeTablePersistenceTest#nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors",
+        "db.NativeTablePersistenceTest#productionFfmCursorContractUsesPersistentTree",
+        "db.TableStorageRoutingTest#testResetNativeStoragesOnlyWhenHandleChanges",
+        "db.TableStorageRoutingTest#testSaveAsKeepsStorageWhenNativeHandleIsUnchanged",
+        "db.TableStorageRoutingTest#testUnsupportedSchemaFallsBack",
+    ],
+    "sm": [
+        "ghidra.app.plugin.assembler.sleigh.dsPIC30FAssemblyTest#testAssemble_clr_b_W4",
+        "ghidra.app.plugin.assembler.sleigh.x86AssemblyTest#testAssemble_ADD_ECX_mEBX_n0x8m",
+        "ghidra.util.charset.CharsetInfoManagerTest#generateCharsetInfoFile",
+    ],
+}
 
 
 def parse_anchor(text):
@@ -159,6 +215,16 @@ if baseline_path != "none":
         loaded = json.load(handle)
     for key in ("db", "sm"):
         anchors[key] = loaded[key]
+    skip_mode = f"基线文件 {baseline_path}"
+else:
+    for key, label in (("db", "DB"), ("sm", "SM")):
+        known = ANCHOR_SKIPS[key]
+        if len(known) != anchors[key]["skipped"]:
+            raise SystemExit(
+                f"ERROR: 内置 {label} skip 名单 {len(known)} 条与锚点 skipped="
+                f"{anchors[key]['skipped']} 不一致；请改用 BASELINE_JSON")
+        anchors[key]["skippedSet"] = list(known)
+    skip_mode = "锚点数字 + 内置已知 skip 名单（DB 30 / SM 3；run 51050294492 基线）"
 
 with open(obs_path, encoding="utf-8") as handle:
     observed = json.load(handle)
@@ -170,6 +236,8 @@ def is_allowed(name):
     """The JUnit XML carries the fully-qualified class name; the allow list may be short."""
     return any(name == pattern or name.endswith("." + pattern) for pattern in allowed)
 lines = ["# LS-6 M3 非退化复跑（判据 5）", ""]
+lines.append(f"- skip 名单：{skip_mode}")
+lines.append("")
 lines.append("| 套件 | 实测 tests/failures/errors/skipped | 锚点 | 失败集 new/gone |")
 lines.append("|---|---|---|---|")
 ok = True
