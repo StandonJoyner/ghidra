@@ -1,0 +1,260 @@
+{
+  "schema": 1,
+  "tool": "ls7-m2",
+  "caliber": "docs/programdb/design/l2-slice-references-design.md 4.4 (W1-W9, 4.4.4 A/B/C, 4.4.6, 4.4.8)",
+  "scratch": {
+    "block": "LS7M2-SCRATCH",
+    "base": "71000000",
+    "size": "02000000",
+    "threshold": 1700
+  },
+  "stage_a_delta": {
+    "FROM REFS": 1705,
+    "TO REFS": 6802
+  },
+  "final_delta": {
+    "FROM REFS": 1704,
+    "TO REFS": 3403
+  },
+  "steps": [
+    {
+      "id": "B1",
+      "op": "small-create",
+      "api": "ReferenceManager.addMemoryReference",
+      "writes": 2,
+      "deletes": 0,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W1+W3",
+      "tables": ["FROM REFS", "TO REFS"]
+    },
+    {
+      "id": "B2",
+      "op": "small-delete",
+      "api": "ReferenceManager.delete",
+      "writes": 0,
+      "deletes": 2,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W2+W4",
+      "tables": ["FROM REFS", "TO REFS"]
+    },
+    {
+      "id": "B3a",
+      "op": "small-create-2",
+      "api": "ReferenceManager.addMemoryReference",
+      "writes": 2,
+      "deletes": 0,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W1+W3",
+      "tables": ["FROM REFS", "TO REFS"]
+    },
+    {
+      "id": "B3b",
+      "op": "small-append-blob",
+      "api": "ReferenceManager.addMemoryReference",
+      "writes": 2,
+      "deletes": 0,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W8->W1 + W3",
+      "tables": ["FROM REFS", "TO REFS"]
+    },
+    {
+      "id": "B3c",
+      "op": "small-update-body",
+      "api": "ReferenceManager.updateRefType",
+      "writes": 2,
+      "deletes": 0,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W8->W1 + W8->W3",
+      "tables": ["FROM REFS", "TO REFS"]
+    },
+    {
+      "id": "B4",
+      "op": "big-append",
+      "api": "ReferenceManager.addMemoryReference",
+      "writes": 3,
+      "deletes": 0,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W5+W1 + W3",
+      "tables": ["FromBigRefList_<F_1700>", "TO REFS"]
+    },
+    {
+      "id": "B5",
+      "op": "big-delete",
+      "api": "ReferenceManager.delete",
+      "writes": 1,
+      "deletes": 2,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W6+W1 + W4",
+      "tables": ["FromBigRefList_<F_1700>", "TO REFS"]
+    },
+    {
+      "id": "B6",
+      "op": "big-delete-to-empty",
+      "api": "ReferenceManager.delete",
+      "writes": 1700,
+      "deletes": 3403,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W6+W1 x1700 + (W6+W7+W2) + W4 x1701",
+      "uniform": {
+        "n": 1701,
+        "stepWrites": 1,
+        "stepDeletes": 2,
+        "lastWrites": 0,
+        "lastDeletes": 3
+      },
+      "tables": ["FromBigRefList_<F_1701>", "TO REFS"]
+    },
+    {
+      "id": "B7",
+      "op": "remove-all-from",
+      "api": "ReferenceManager.removeAllReferencesFrom",
+      "writes": 0,
+      "deletes": 1702,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W4 x1700 + W7(deleteAll) + W2",
+      "tables": ["FromBigRefList_<F_1700>", "TO REFS"]
+    },
+    {
+      "id": "B8",
+      "op": "move-address-range",
+      "api": "ReferenceDBManager.moveAddressRange",
+      "writes": 2,
+      "deletes": 2,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W9->W2 + W4 + W1 + W3",
+      "tables": ["FROM REFS", "TO REFS"]
+    },
+    {
+      "id": "B9",
+      "op": "negative-key-append",
+      "api": "SymbolTable.addExternalEntryPoint",
+      "writes": 3,
+      "deletes": 0,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W5+W1 + W3",
+      "tables": ["FromBigRefList_fffffffffffffffe", "TO REFS"]
+    },
+    {
+      "id": "B10",
+      "op": "negative-key-delete",
+      "api": "SymbolTable.removeExternalEntryPoint",
+      "writes": 1,
+      "deletes": 2,
+      "writeRefused": 0,
+      "deleteRefused": 0,
+      "refuseReason": "none",
+      "wiring": "W6+W1 + W4",
+      "tables": ["FromBigRefList_fffffffffffffffe", "TO REFS"]
+    }
+  ],
+  "totals": {
+    "writes": 1718,
+    "deletes": 5113,
+    "writeRefused": 0,
+    "deleteRefused": 0
+  },
+  "tables": [
+    {
+      "slot": "main_from",
+      "name": "FROM REFS",
+      "kind": "main",
+      "count": { "mode": "source+delta", "source": "FROM REFS", "delta": 1704 },
+      "sentinel": "mixed"
+    },
+    {
+      "slot": "main_to",
+      "name": "TO REFS",
+      "kind": "main",
+      "count": { "mode": "source+delta", "source": "TO REFS", "delta": 3403 },
+      "sentinel": "mixed"
+    },
+    {
+      "slot": "dyn_from_small",
+      "name": "FromBigRefList_<F_SMALL>",
+      "kind": "main",
+      "count": { "mode": "absent" },
+      "note": "1699 refs stay below the threshold, so the main row keeps a Ref Data blob"
+    },
+    {
+      "slot": "dyn_from_1700",
+      "name": "FromBigRefList_<F_1700>",
+      "kind": "main",
+      "count": { "mode": "absent" },
+      "note": "created at 1700 rows in stage A, emptied by B7 (W7 also drops the table)"
+    },
+    {
+      "slot": "dyn_from_1701",
+      "name": "FromBigRefList_<F_1701>",
+      "kind": "main",
+      "count": { "mode": "absent" },
+      "note": "created at 1701 rows in stage A, deleted to empty by B6"
+    },
+    {
+      "slot": "dyn_to_big",
+      "name": "BigRefList_<T_BIG>",
+      "kind": "main",
+      "count": { "mode": "absolute", "value": 1700 },
+      "sentinel": "Ref Data NULL"
+    },
+    {
+      "slot": "dyn_neg",
+      "name": "FromBigRefList_fffffffffffffffe",
+      "kind": "main",
+      "count": { "mode": "absolute", "value": 1700 },
+      "sentinel": "Ref Data NULL",
+      "note": "EXT_FROM_ADDRESS key -2; the name is the 16-character bit pattern, never a sign test"
+    },
+    {
+      "slot": "idx_from_small",
+      "name": "FromBigRefList_<F_SMALL>#0",
+      "kind": "index",
+      "count": { "mode": "absent" }
+    },
+    {
+      "slot": "idx_from_1700",
+      "name": "FromBigRefList_<F_1700>#0",
+      "kind": "index",
+      "count": { "mode": "absent" }
+    },
+    {
+      "slot": "idx_from_1701",
+      "name": "FromBigRefList_<F_1701>#0",
+      "kind": "index",
+      "count": { "mode": "absent" }
+    },
+    {
+      "slot": "idx_to_big",
+      "name": "BigRefList_<T_BIG>#0",
+      "kind": "index",
+      "count": { "mode": "absolute", "value": 1700 }
+    },
+    {
+      "slot": "idx_neg",
+      "name": "FromBigRefList_fffffffffffffffe#0",
+      "kind": "index",
+      "count": { "mode": "absolute", "value": 1700 }
+    }
+  ]
+}
