@@ -1,0 +1,926 @@
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/BigRefListV0.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/BigRefListV0.java
+index 4621453f..4db01916 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/BigRefListV0.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/BigRefListV0.java
+@@ -39,14 +39,24 @@ import ghidra.program.model.symbol.*;
+  */
+ class BigRefListV0 extends RefList {
+ 
+-	private static final String BASE_TABLE_NAME = "BigRefList_";
++	/**
++	 * Exact prefix of the to-side dynamic tables (design §4.4.7). Both prefixes are
++	 * literals on purpose: a loose {@code contains("BigRefList")} match would also
++	 * catch names that are not dynamic tables of this domain.
++	 */
++	static final String BIG_REFLIST_PREFIX = "BigRefList_";
++
++	/**
++	 * Exact prefix of the from-side dynamic tables (design §4.4.7).
++	 */
++	static final String FROM_BIG_REFLIST_PREFIX = "FromBigRefList_";
+ 
+-	private static final Schema BIG_REFS_SCHEMA = new Schema(1, "RefID",
++	static final Schema BIG_REFS_SCHEMA = new Schema(1, "RefID",
+ 		new Field[] { LongField.INSTANCE, ByteField.INSTANCE, ByteField.INSTANCE,
+ 			ByteField.INSTANCE, LongField.INSTANCE, LongField.INSTANCE },
+ 		new String[] { "Address", "Flags", "Type", "OpIndex", "SymbolID", "Offset" });
+ 
+-	private static int ADDRESS_COL = 0;
++	static final int ADDRESS_COL = 0;
+ 	private static int FLAGS_COL = 1;
+ 	private static int TYPE_COL = 2;
+ 	private static int OPINDEX_COL = 3;
+@@ -120,8 +130,24 @@ class BigRefListV0 extends RefList {
+ 	}
+ 
+ 	private String getTableName() {
+-		String prefix = isFrom ? "From" : "";
+-		return prefix + BASE_TABLE_NAME + Long.toHexString(key);
++		return tableName(key, isFrom);
++	}
++
++	/**
++	 * Exact dynamic table name for a main-row key (design §4.4.7).
++	 * <p>
++	 * The suffix is {@link Long#toHexString(long)} of the key <i>bit pattern</i>, so
++	 * a negative key yields 16 {@code f}-led characters ({@code -2} →
++	 * {@code fffffffffffffffe}) and remains a legal name. No sign test is applied
++	 * here and none may be added (design §4.4.8): {@code ffffffffffffffff} is a legal
++	 * address key, so a {@code key >= 0} predicate would misjudge real rows as
++	 * orphans.
++	 * @param key main-row key (address map key)
++	 * @param isFrom true for a {@code FromBigRefList_*} table, false for {@code BigRefList_*}
++	 * @return the exact table name
++	 */
++	static String tableName(long key, boolean isFrom) {
++		return (isFrom ? FROM_BIG_REFLIST_PREFIX : BIG_REFLIST_PREFIX) + Long.toHexString(key);
+ 	}
+ 
+ 	@Override
+@@ -212,7 +238,32 @@ class BigRefListV0 extends RefList {
+ 		refRec.setByteValue(OPINDEX_COL, (byte) opIndex);
+ 		refRec.setLongValue(SYMBOL_ID_COL, symbolID);
+ 		refRec.setLongValue(OFFSET_COL, offsetOrShift);
+-		table.putRecord(refRec);
++		putRefRecord(refRec);
++	}
++
++	/**
++	 * LS-7 M2 (W5): route one dynamic-row append through the switch gate. While the
++	 * switch is off this is exactly the previous {@code table.putRecord} call; while
++	 * it is on the append is counted only after the storage call returned, and a
++	 * refused append is counted with {@code storage-io} and rethrown unchanged
++	 * (design §4.4.5). The {@code Address} index is maintained by the storage call
++	 * itself, so the index maintenance write is not counted a second time.
++	 * @param refRec dynamic row to append
++	 * @throws IOException if the storage layer refuses the row
++	 */
++	private void putRefRecord(DBRecord refRec) throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			table.putRecord(refRec);
++			return;
++		}
++		try {
++			table.putRecord(refRec);
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++		ReferenceNativeRowSwitch.recordRowWrite();
+ 	}
+ 
+ 	private ReferenceDB getRef(DBRecord rec) {
+@@ -308,7 +359,14 @@ class BigRefListV0 extends RefList {
+ 	@Override
+ 	synchronized ReferenceDB getRef(Address refAddress, int opIndex) throws IOException {
+ 		LongField addrField = new LongField(addrMap.getKey(refAddress, false));
+-		for (Field id : table.findRecords(addrField, ADDRESS_COL)) {
++		Field[] indexEntries = table.findRecords(addrField, ADDRESS_COL);
++		// LS-7 M2 read side (design §4.4.2): this is the one wired index read on the
++		// dynamic table's #0 sibling, so it feeds rowReads and the decode split. The
++		// split follows the same switch the index stream itself follows; it is
++		// evidence, never a path selector.
++		ReferenceNativeRowSwitch.recordRowRead();
++		ReferenceNativeRowSwitch.recordIndexDecode(NativeIndexFieldIterator.isEnabled());
++		for (Field id : indexEntries) {
+ 			DBRecord rec = table.getRecord(id);
+ 			if (rec.getByteValue(OPINDEX_COL) == (byte) opIndex) {
+ 				return getRef(rec);
+@@ -319,7 +377,11 @@ class BigRefListV0 extends RefList {
+ 
+ 	@Override
+ 	synchronized ReferenceIterator getRefs() throws IOException {
+-		return new RefIterator();
++		RefIterator iterator = new RefIterator();
++		// LS-7 M2 read side (design §4.4.2): a full scan counts rowReads only and is
++		// never guessed into the decode buckets.
++		ReferenceNativeRowSwitch.recordRowRead();
++		return iterator;
+ 	}
+ 
+ 	@Override
+@@ -334,21 +396,92 @@ class BigRefListV0 extends RefList {
+ 
+ 	@Override
+ 	synchronized void removeAll() throws IOException {
+-		table.deleteAll();
+-		program.getDBHandle().deleteTable(table.getName());
++		deleteAllRows();
++		deleteDynamicTable();
+ 		table = null;
++		// The main-row delete is counted on the adapter side (W2/W4); counting it
++		// here as well would report the same clear twice (design §4.4.3 note).
+ 		adapter.removeRecord(key);
+ 		refLevel = -1;
+ 		setInvalid();
+ 	}
+ 
++	/**
++	 * LS-7 M2 (W7): clear the dynamic table. One successful {@code deleteAll} that
++	 * actually removed rows counts one {@code rowDeletes}; destroying the table is
++	 * left to Java and is never counted as a row delete (design §4.4.3 W7 note).
++	 * Both calls are only refusal channels, so an {@code IOException} is counted
++	 * per storage call and rethrown unchanged (design §4.4.5).
++	 * @throws IOException if the storage layer refuses the clear
++	 */
++	private void deleteAllRows() throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			table.deleteAll();
++			return;
++		}
++		int rowsBefore = table.getRecordCount();
++		try {
++			table.deleteAll();
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch
++					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++		if (rowsBefore > 0) {
++			ReferenceNativeRowSwitch.recordRowDelete();
++		}
++	}
++
++	private void deleteDynamicTable() throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			program.getDBHandle().deleteTable(table.getName());
++			return;
++		}
++		try {
++			program.getDBHandle().deleteTable(table.getName());
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch
++					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++	}
++
++	/**
++	 * LS-7 M2 (W6): delete one dynamic row through the switch gate. A refused
++	 * delete is counted with {@code storage-io} and rethrown; a successful one is
++	 * counted after the storage call returned, and only when a row actually went
++	 * away (design §4.4.5).
++	 * @param id primary key of the dynamic row
++	 * @throws IOException if the storage layer refuses the delete
++	 */
++	private void deleteRefRecord(Field id) throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			table.deleteRecord(id);
++			return;
++		}
++		boolean deleted;
++		try {
++			deleted = table.deleteRecord(id);
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch
++					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++		if (deleted) {
++			ReferenceNativeRowSwitch.recordRowDelete();
++		}
++	}
++
+ 	@Override
+ 	synchronized boolean removeRef(Address deleteAddr, int opIndex) throws IOException {
+ 		LongField addrField = new LongField(addrMap.getKey(deleteAddr, false));
+ 		for (Field id : table.findRecords(addrField, ADDRESS_COL)) {
+ 			DBRecord rec = table.getRecord(id);
+ 			if (rec.getByteValue(OPINDEX_COL) == (byte) opIndex) {
+-				table.deleteRecord(id);
++				deleteRefRecord(id);
+ 				if (table.getRecordCount() == 0) {
+ 					removeAll();
+ 				}
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/FromAdapterV0.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/FromAdapterV0.java
+index 7d04e306..be59be5f 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/FromAdapterV0.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/FromAdapterV0.java
+@@ -26,12 +26,14 @@ import ghidra.util.exception.VersionException;
+ 
+ class FromAdapterV0 extends FromAdapter {
+ 
++	private DBHandle handle;
+ 	private Table table;
+ 	private AddressMap addrMap;
+ 	private ErrorHandler errHandler;
+ 
+ 	FromAdapterV0(DBHandle handle, boolean create, AddressMap addrMap, ErrorHandler errHandler)
+ 			throws IOException, VersionException {
++		this.handle = handle;
+ 		this.addrMap = addrMap;
+ 		this.errHandler = errHandler;
+ 		if (create) {
+@@ -77,7 +79,7 @@ class FromAdapterV0 extends FromAdapter {
+ 		DBRecord rec = FROM_REFS_SCHEMA.createRecord(key);
+ 		rec.setIntValue(REF_COUNT_COL, numRefs);
+ 		rec.setBinaryData(REF_DATA_COL, refData);
+-		table.putRecord(rec);
++		putRowRecord(rec);
+ 		return rec;
+ 	}
+ 
+@@ -88,12 +90,90 @@ class FromAdapterV0 extends FromAdapter {
+ 
+ 	@Override
+ 	public void putRecord(DBRecord record) throws IOException {
+-		table.putRecord(record);
++		putRowRecord(record);
+ 	}
+ 
+ 	@Override
+ 	public void removeRecord(long key) throws IOException {
+-		table.deleteRecord(key);
++		deleteRowRecord(key);
++	}
++
++	/**
++	 * LS-7 M2 (W1): route one FROM REFS row write through the switch gate. While the
++	 * switch is off this is exactly the previous {@code table.putRecord} call; while
++	 * it is on the write is counted only after the storage call returned, and a
++	 * refused write is counted with {@code storage-io} and rethrown unchanged
++	 * (design §4.4.5).
++	 * @param record row to write
++	 * @throws IOException if the storage layer refuses the row or the NULL sentinel
++	 *             has no paired dynamic table
++	 */
++	private void putRowRecord(DBRecord record) throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			table.putRecord(record);
++			return;
++		}
++		requireDynamicTableForNullData(record);
++		try {
++			table.putRecord(record);
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++		ReferenceNativeRowSwitch.recordRowWrite();
++	}
++
++	/**
++	 * LS-7 M2 (design §4.4.6): a main row whose {@code Ref Data} is NULL is the
++	 * sentinel for a dynamic table, so it may only be written while that table
++	 * exists. The check never rewrites the row: NULL is passed through untouched,
++	 * never normalised to an empty blob.
++	 * <p>
++	 * The table name is the exact string built by {@link BigRefListV0#tableName}
++	 * (no hardcoding, no prefix guessing), so a negative key keeps its 16-character
++	 * {@code f} bit pattern (design §4.4.7/§4.4.8).
++	 * @param record row about to be written
++	 * @throws IOException if the paired dynamic table is missing
++	 */
++	private void requireDynamicTableForNullData(DBRecord record) throws IOException {
++		if (record.getBinaryData(REF_DATA_COL) != null) {
++			return;
++		}
++		String dynamicTable = BigRefListV0.tableName(record.getKey(), true);
++		if (handle.getTable(dynamicTable) != null) {
++			return;
++		}
++		ReferenceNativeRowSwitch
++				.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_NULL_SENTINEL_NO_DYNTABLE);
++		throw new IOException(
++			"Ref Data is NULL but the paired table " + dynamicTable + " does not exist");
++	}
++
++	/**
++	 * LS-7 M2 (W2): delete one FROM REFS row through the switch gate. A refused
++	 * delete is counted and rethrown; a successful one that removed a row is
++	 * counted after the storage call returned (design §4.4.5).
++	 * @param key row key
++	 * @throws IOException if the storage layer refuses the delete
++	 */
++	private void deleteRowRecord(long key) throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			table.deleteRecord(key);
++			return;
++		}
++		boolean deleted;
++		try {
++			deleted = table.deleteRecord(key);
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch
++					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++		if (deleted) {
++			ReferenceNativeRowSwitch.recordRowDelete();
++		}
+ 	}
+ 
+ 	@Override
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java
+index dc419187..79e33b5b 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java
+@@ -21,11 +21,12 @@ import java.util.concurrent.atomic.AtomicLong;
+  * LS-7 feature switch for the native References row codec
+  * ({@code ghidra.db.nativeReferenceRowCodec.enabled}, default off).
+  * <p>
+- * <b>The M2 skeleton unit ships the switch, the seven counters and the refusal
+- * channel only</b> (design §4.4.9 item 1): no product path calls this class yet,
+- * and no schema classifier is shipped here. As with LS-6 {@code M0}
+- * ({@code FunctionNativeRowSwitch}, ruling D6), {@code forSchema(Schema)} stays a
+- * separate unit, so the wiring unit (design §4.4.9 item 2) gates on
++ * <b>The M2 skeleton unit shipped the switch, the seven counters and the refusal
++ * channel only</b> (design §4.4.9 item 1). The wiring unit (design §4.4.9 item 2)
++ * now binds them to the W1–W9 write surfaces and to the {@code #0} index read; it
++ * adds call sites only and changes neither this class' interface nor the switch
++ * semantics. As with LS-6 {@code M0} ({@code FunctionNativeRowSwitch}, ruling D6),
++ * {@code forSchema(Schema)} stays a separate unit, so the wiring gates on
+  * {@link #isEnabled()} alone.
+  * <p>
+  * This is a classification/evidence gate, not a second path selector (design
+@@ -35,10 +36,11 @@ import java.util.concurrent.atomic.AtomicLong;
+  * must reproduce the Java path with unchanged bytes (contract §10.8 rollback
+  * clause).
+  * <p>
+- * Every counting entry point is inert while the switch is off. With no call site
+- * yet (design §4.4.9), the gate has to live here: {@code M1} already showed that a
+- * counter reading zero because nothing was wired proves nothing (design §4.4.1
+- * anti-vacuity gate, DA231), so the counters only move while the gate is on.
++ * Every counting entry point is inert while the switch is off, so the wired call
++ * sites keep the Java path's behaviour and bytes untouched (design §4.4.2 rollback
++ * clause): {@code M1} already showed that a counter reading zero because nothing was
++ * wired proves nothing (design §4.4.1 anti-vacuity gate, DA231), so the counters
++ * only move while the gate is on.
+  */
+ final class ReferenceNativeRowSwitch {
+ 
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ToAdapterV1.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ToAdapterV1.java
+index a8c0e8aa..dffd0a2f 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ToAdapterV1.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ToAdapterV1.java
+@@ -37,12 +37,14 @@ import ghidra.util.exception.VersionException;
+  */
+ class ToAdapterV1 extends ToAdapter {
+ 
++	private DBHandle handle;
+ 	private Table table;
+ 	private AddressMap addrMap;
+ 	private ErrorHandler errHandler;
+ 
+ 	ToAdapterV1(DBHandle handle, boolean create, AddressMap addrMap, ErrorHandler errHandler)
+ 			throws IOException, VersionException {
++		this.handle = handle;
+ 		this.addrMap = addrMap;
+ 		this.errHandler = errHandler;
+ 		if (create) {
+@@ -94,7 +96,7 @@ class ToAdapterV1 extends ToAdapter {
+ 		rec.setIntValue(REF_COUNT_COL, numRefs);
+ 		rec.setBinaryData(REF_DATA_COL, refData);
+ 		rec.setByteValue(REF_LEVEL_COL, refLevel);
+-		table.putRecord(rec);
++		putRowRecord(rec);
+ 		return rec;
+ 	}
+ 
+@@ -105,12 +107,90 @@ class ToAdapterV1 extends ToAdapter {
+ 
+ 	@Override
+ 	public void putRecord(DBRecord record) throws IOException {
+-		table.putRecord(record);
++		putRowRecord(record);
+ 	}
+ 
+ 	@Override
+ 	public void removeRecord(long key) throws IOException {
+-		table.deleteRecord(key);
++		deleteRowRecord(key);
++	}
++
++	/**
++	 * LS-7 M2 (W3): route one TO REFS row write through the switch gate. While the
++	 * switch is off this is exactly the previous {@code table.putRecord} call; while
++	 * it is on the write is counted only after the storage call returned, and a
++	 * refused write is counted with {@code storage-io} and rethrown unchanged
++	 * (design §4.4.5).
++	 * @param record row to write
++	 * @throws IOException if the storage layer refuses the row or the NULL sentinel
++	 *             has no paired dynamic table
++	 */
++	private void putRowRecord(DBRecord record) throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			table.putRecord(record);
++			return;
++		}
++		requireDynamicTableForNullData(record);
++		try {
++			table.putRecord(record);
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++		ReferenceNativeRowSwitch.recordRowWrite();
++	}
++
++	/**
++	 * LS-7 M2 (design §4.4.6): a main row whose {@code Ref Data} is NULL is the
++	 * sentinel for a dynamic table, so it may only be written while that table
++	 * exists. The check never rewrites the row: NULL is passed through untouched,
++	 * never normalised to an empty blob.
++	 * <p>
++	 * The to-side dynamic table is {@code BigRefList_<hex>}, built by the exact
++	 * string helper (no hardcoding, no prefix guessing), so a negative key keeps its
++	 * 16-character {@code f} bit pattern (design §4.4.7/§4.4.8).
++	 * @param record row about to be written
++	 * @throws IOException if the paired dynamic table is missing
++	 */
++	private void requireDynamicTableForNullData(DBRecord record) throws IOException {
++		if (record.getBinaryData(REF_DATA_COL) != null) {
++			return;
++		}
++		String dynamicTable = BigRefListV0.tableName(record.getKey(), false);
++		if (handle.getTable(dynamicTable) != null) {
++			return;
++		}
++		ReferenceNativeRowSwitch
++				.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_NULL_SENTINEL_NO_DYNTABLE);
++		throw new IOException(
++			"Ref Data is NULL but the paired table " + dynamicTable + " does not exist");
++	}
++
++	/**
++	 * LS-7 M2 (W4): delete one TO REFS row through the switch gate. A refused delete
++	 * is counted and rethrown; a successful one that removed a row is counted after
++	 * the storage call returned (design §4.4.5).
++	 * @param key row key
++	 * @throws IOException if the storage layer refuses the delete
++	 */
++	private void deleteRowRecord(long key) throws IOException {
++		if (!ReferenceNativeRowSwitch.isEnabled()) {
++			table.deleteRecord(key);
++			return;
++		}
++		boolean deleted;
++		try {
++			deleted = table.deleteRecord(key);
++		}
++		catch (IOException e) {
++			ReferenceNativeRowSwitch
++					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++			throw e;
++		}
++		if (deleted) {
++			ReferenceNativeRowSwitch.recordRowDelete();
++		}
+ 	}
+ 
+ 	@Override
+diff --git a/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java
+index a09f007d..ce0534a6 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java
++++ b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java
+@@ -17,47 +17,55 @@ package ghidra.program.database.references;
+ 
+ import static org.junit.Assert.*;
+ 
++import java.io.IOException;
++
+ import org.junit.*;
+ 
+-import db.DBHandle;
+-import db.DBRecord;
+-import db.Table;
++import db.*;
++import db.util.ErrorHandler;
+ import generic.test.AbstractGenericTest;
+ import ghidra.program.database.ProgramDB;
+ import ghidra.program.database.map.AddressMap;
+-import ghidra.program.model.address.Address;
+-import ghidra.program.model.address.AddressFactory;
++import ghidra.program.model.address.*;
+ import ghidra.program.model.lang.Language;
+ import ghidra.program.model.lang.LanguageID;
+-import ghidra.program.model.symbol.RefType;
+-import ghidra.program.model.symbol.ReferenceManager;
+-import ghidra.program.model.symbol.SourceType;
++import ghidra.program.model.symbol.*;
+ import ghidra.program.util.DefaultLanguageService;
+ 
+ /**
+- * LS-7 M2 skeleton (design §4.4.9 item 1): {@link ReferenceNativeRowSwitch} ships
+- * the switch, the seven counters and the refusal channel with <b>no product call
+- * site</b>. The obligations are therefore tested on the switch itself:
++ * LS-7 M2 wiring (design §4.4.2/§4.4.3/§4.4.9 item 2): the switch, the seven
++ * counters and the refusal channel of {@link ReferenceNativeRowSwitch} are bound
++ * to the W1–W9 write surfaces and to the {@code #0} index read.
++ * <p>
++ * The obligations under test:
+  * <ol>
+- * <li>default off: not one counter moves, and the text form does not change;</li>
+- * <li>switch on: every one of the seven counters moves exactly once per entry
+- * point, and the {@code nativeDecodes}/{@code javaDecodes} split follows the stream
+- * argument;</li>
+- * <li>a successful delete counts in {@code rowDeletes} only, never in
+- * {@code deleteRefused};</li>
+- * <li>enabling the switch changes no row data, and no product call site moves a
+- * counter even while it is on.</li>
++ * <li>switch off: not one of the seven counters moves, on any of the wired call
++ * sites (from/to small lists, big-list append/clear, full scan);</li>
++ * <li>switch on: a successful small-list write counts one {@code rowWrites} per
++ * main row, a successful delete counts one {@code rowDeletes} per row removed and
++ * never lands in {@code deleteRefused};</li>
++ * <li>the {@code nativeDecodes}/{@code javaDecodes} split of the {@code #0} index
++ * read follows {@code ghidra.db.nativeL2IndexRow}; a full scan moves
++ * {@code rowReads} only;</li>
++ * <li>both refusal tokens ({@code storage-io}, {@code null-sentinel-no-dyntable})
++ * count exactly once in {@code writeRefused}; the NULL sentinel is refused only
++ * while its paired dynamic table is absent, and a negative key is not mistaken for
++ * an orphan (design §4.4.6/§4.4.7/§4.4.8);</li>
++ * <li>{@code Ref Data} NULL is passed through as NULL, never as an empty blob;</li>
++ * <li>enabling the switch changes no row encoding: the same content written with
++ * the switch on and with it off produces the same row text.</li>
+  * </ol>
+- * The counters are process wide, so every assertion uses a delta. The switch and
+- * counter cases need no native runtime; only the row case needs a {@code ProgramDB},
+- * which is skipped when the native memory runtime is unavailable (same shape as
+- * {@code FunctionNativeRowWiringTest}).
++ * The counters are process wide, so every assertion uses a delta. The row cases
++ * need a {@code ProgramDB}, which is skipped when the native memory runtime is
++ * unavailable (same shape as {@code FunctionNativeRowWiringTest}).
+  */
+ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
+ 
+ 	private static final String PROP = ReferenceNativeRowSwitch.ENABLED_PROP;
++	private static final String INDEX_PROP = "ghidra.db.nativeL2IndexRow.enabled";
+ 
+ 	private String savedProp;
++	private String savedIndexProp;
+ 	private ProgramDB program;
+ 	private int transactionId = -1;
+ 	private AddressFactory addressFactory;
+@@ -65,7 +73,9 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
+ 	@Before
+ 	public void setUp() {
+ 		savedProp = System.getProperty(PROP);
++		savedIndexProp = System.getProperty(INDEX_PROP);
+ 		System.clearProperty(PROP);
++		System.clearProperty(INDEX_PROP);
+ 	}
+ 
+ 	@After
+@@ -78,11 +88,16 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
+ 			program.release(this);
+ 			program = null;
+ 		}
+-		if (savedProp == null) {
+-			System.clearProperty(PROP);
++		restore(PROP, savedProp);
++		restore(INDEX_PROP, savedIndexProp);
++	}
++
++	private static void restore(String prop, String value) {
++		if (value == null) {
++			System.clearProperty(prop);
+ 		}
+ 		else {
+-			System.setProperty(PROP, savedProp);
++			System.setProperty(prop, value);
+ 		}
+ 	}
+ 
+@@ -183,6 +198,263 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
+ 		assertEquals(before[5], ReferenceNativeRowSwitch.writeRefused());
+ 	}
+ 
++	@Test
++	public void testSwitchOffLeavesTheWiredCallSitesInert() throws Exception {
++		ensureProgram();
++
++		long[] before = counters();
++		ReferenceManager referenceManager = program.getReferenceManager();
++		Address from = addr(0x1000);
++		Address to = addr(0x2000);
++
++		Reference ref = referenceManager.addMemoryReference(from, to, RefType.READ,
++			SourceType.USER_DEFINED, 0);
++		assertNotNull("the write still lands with the switch off", ref);
++		assertTrue("the row is readable with the switch off",
++			referenceManager.getReferencesFrom(from).length > 0);
++
++		BigRefListV0 big = newBigList(0x3000);
++		big.addRef(addr(0x3000), addr(0x4000), RefType.READ, 0, -1, true,
++			SourceType.USER_DEFINED, false, false, 0);
++		assertTrue("the big-list row delete still works with the switch off",
++			big.removeRef(addr(0x4000), 0));
++
++		referenceManager.delete(ref);
++
++		assertArrayEquals("the switch off must leave all seven counters inert", before,
++			counters());
++	}
++
++	@Test
++	public void testSwitchOnCountsSmallListWritesAndDeletes() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		long[] before = counters();
++		long writes = before[0];
++		long deletes = before[1];
++
++		ReferenceManager referenceManager = program.getReferenceManager();
++		Address from = addr(0x1000);
++		Address to = addr(0x2000);
++		Reference ref = referenceManager.addMemoryReference(from, to, RefType.READ,
++			SourceType.USER_DEFINED, 0);
++		assertNotNull(ref);
++
++		assertEquals("one FROM REFS row plus one TO REFS row", writes + 2,
++			ReferenceNativeRowSwitch.rowWrites());
++		assertEquals("a write is not a delete", deletes, ReferenceNativeRowSwitch.rowDeletes());
++
++		writes = ReferenceNativeRowSwitch.rowWrites();
++		referenceManager.delete(ref);
++		assertEquals("the delete writes no row", writes, ReferenceNativeRowSwitch.rowWrites());
++		assertEquals("one FROM REFS row plus one TO REFS row removed", deletes + 2,
++			ReferenceNativeRowSwitch.rowDeletes());
++		assertEquals("a small-list delete is never refused", before[6],
++			ReferenceNativeRowSwitch.deleteRefused());
++
++		System.out.println("WIRING-COUNTS adapter " + ReferenceNativeRowSwitch.countersText());
++	}
++
++	@Test
++	public void testBigListAppendCountsRowWritesAndClearCountsRowDeletes() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		Address from = addr(0x3000);
++		Address first = addr(0x4000);
++		Address second = addr(0x5000);
++
++		long[] before = counters();
++		long writes = before[0];
++		BigRefListV0 big = newBigList(0x3000);
++		big.addRef(from, first, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false,
++			0);
++		assertEquals("W5 append plus the main-row count update", writes + 2,
++			ReferenceNativeRowSwitch.rowWrites());
++
++		writes = ReferenceNativeRowSwitch.rowWrites();
++		big.addRef(from, second, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false,
++			0);
++		assertEquals(writes + 2, ReferenceNativeRowSwitch.rowWrites());
++
++		long deletes = ReferenceNativeRowSwitch.rowDeletes();
++		assertTrue(big.removeRef(first, 0));
++		assertEquals("W6 one dynamic row, plus the main-row rewrite is a write only", deletes + 1,
++			ReferenceNativeRowSwitch.rowDeletes());
++
++		deletes = ReferenceNativeRowSwitch.rowDeletes();
++		assertTrue("the last dynamic row delete also clears the list", big.removeRef(second, 0));
++		assertEquals("W6 row, W7 clear of an already empty table does not double count, "
++				+ "and the main row (W2) is counted once",
++			deletes + 2, ReferenceNativeRowSwitch.rowDeletes());
++		assertEquals("no delete may be refused here", before[6],
++			ReferenceNativeRowSwitch.deleteRefused());
++	}
++
++	@Test
++	public void testIndexDecodeSplitFollowsTheIndexStreamSwitch() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		Address from = addr(0x3000);
++		Address to = addr(0x4000);
++		BigRefListV0 big = newBigList(0x3000);
++		big.addRef(from, to, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false, 0);
++
++		System.setProperty(INDEX_PROP, "true");
++		long reads = ReferenceNativeRowSwitch.rowReads();
++		long nativeDecodes = ReferenceNativeRowSwitch.nativeDecodes();
++		long javaDecodes = ReferenceNativeRowSwitch.javaDecodes();
++		assertNotNull("the #0 index read must find the row", big.getRef(to, 0));
++		assertEquals("getRef(Address,int) is one read entry point", reads + 1,
++			ReferenceNativeRowSwitch.rowReads());
++		assertEquals("nativeL2IndexRow on asks the kernel index stream", nativeDecodes + 1,
++			ReferenceNativeRowSwitch.nativeDecodes());
++		assertEquals(javaDecodes, ReferenceNativeRowSwitch.javaDecodes());
++
++		System.setProperty(INDEX_PROP, "false");
++		nativeDecodes = ReferenceNativeRowSwitch.nativeDecodes();
++		javaDecodes = ReferenceNativeRowSwitch.javaDecodes();
++		assertNotNull(big.getRef(to, 0));
++		assertEquals("nativeL2IndexRow off asks the Java B+ tree", javaDecodes + 1,
++			ReferenceNativeRowSwitch.javaDecodes());
++		assertEquals(nativeDecodes, ReferenceNativeRowSwitch.nativeDecodes());
++
++		nativeDecodes = ReferenceNativeRowSwitch.nativeDecodes();
++		javaDecodes = ReferenceNativeRowSwitch.javaDecodes();
++		reads = ReferenceNativeRowSwitch.rowReads();
++		assertTrue("the full scan sees the row", big.getRefs().hasNext());
++		assertEquals("a full scan is one read entry point", reads + 1,
++			ReferenceNativeRowSwitch.rowReads());
++		assertEquals("a full scan is never guessed into a decode bucket",
++			nativeDecodes + javaDecodes,
++			ReferenceNativeRowSwitch.nativeDecodes() + ReferenceNativeRowSwitch.javaDecodes());
++	}
++
++	@Test
++	public void testBothRefusalTokensCountOnceInWriteRefused() {
++		System.setProperty(PROP, "true");
++
++		long refused = ReferenceNativeRowSwitch.writeRefused();
++		ReferenceNativeRowSwitch.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++		assertEquals(refused + 1, ReferenceNativeRowSwitch.writeRefused());
++
++		ReferenceNativeRowSwitch.recordWriteRefused(
++			ReferenceNativeRowSwitch.REFUSE_NULL_SENTINEL_NO_DYNTABLE);
++		assertEquals("the two tokens share the one counter, one count each", refused + 2,
++			ReferenceNativeRowSwitch.writeRefused());
++
++		long deleteRefused = ReferenceNativeRowSwitch.deleteRefused();
++		ReferenceNativeRowSwitch.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
++		assertEquals("the delete refusal is single-listed", deleteRefused + 1,
++			ReferenceNativeRowSwitch.deleteRefused());
++		assertEquals(refused + 2, ReferenceNativeRowSwitch.writeRefused());
++	}
++
++	@Test
++	public void testNullSentinelWithoutDynamicTableIsRefused() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		FromAdapterV0 adapter = newFromAdapter();
++		long key = 0x7f00L;
++		assertNull("the fixture needs a key without a dynamic table",
++			program.getDBHandle().getTable(BigRefListV0.tableName(key, true)));
++
++		DBRecord rec = FromAdapter.FROM_REFS_SCHEMA.createRecord(key);
++		rec.setIntValue(FromAdapter.REF_COUNT_COL, 0);
++		rec.setBinaryData(FromAdapter.REF_DATA_COL, null);
++
++		long writes = ReferenceNativeRowSwitch.rowWrites();
++		long refused = ReferenceNativeRowSwitch.writeRefused();
++		try {
++			adapter.putRecord(rec);
++			fail("a NULL main row without its dynamic table must be refused");
++		}
++		catch (IOException e) {
++			assertTrue("the refusal must name the missing pairing: " + e.getMessage(),
++				e.getMessage().contains(BigRefListV0.tableName(key, true)));
++		}
++		assertEquals("REFUSE reason=" + ReferenceNativeRowSwitch.REFUSE_NULL_SENTINEL_NO_DYNTABLE,
++			refused + 1, ReferenceNativeRowSwitch.writeRefused());
++		assertEquals("a refused write is not a row write", writes,
++			ReferenceNativeRowSwitch.rowWrites());
++		assertNull("a refused write must leave no row behind",
++			program.getDBHandle().getTable(FromAdapter.FROM_REFS_TABLE_NAME).getRecord(key));
++
++		long toKey = 0x7f01L;
++		DBRecord toRec = ToAdapter.TO_REFS_SCHEMA.createRecord(toKey);
++		toRec.setIntValue(ToAdapter.REF_COUNT_COL, 0);
++		toRec.setBinaryData(ToAdapter.REF_DATA_COL, null);
++		toRec.setByteValue(ToAdapter.REF_LEVEL_COL, (byte) -1);
++
++		refused = ReferenceNativeRowSwitch.writeRefused();
++		try {
++			newToAdapter().putRecord(toRec);
++			fail("the TO side must refuse the same missing pairing");
++		}
++		catch (IOException e) {
++			assertTrue("the TO refusal must name the missing pairing: " + e.getMessage(),
++				e.getMessage().contains(BigRefListV0.tableName(toKey, false)));
++		}
++		assertEquals("the TO side shares the same refusal token", refused + 1,
++			ReferenceNativeRowSwitch.writeRefused());
++		assertNull("the refused TO row must not land",
++			program.getDBHandle().getTable(ToAdapter.TO_REFS_TABLE_NAME).getRecord(toKey));
++	}
++
++	@Test
++	public void testNegativeKeyWithItsTableIsNotAnOrphan() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		// 0xfffffffffffffffe is a legal address key, so the pairing check must compare
++		// the exact 16-character bit pattern and never apply a key >= 0 predicate.
++		long key = -2L;
++		String dynamicTable = BigRefListV0.tableName(key, true);
++		assertEquals("FromBigRefList_fffffffffffffffe", dynamicTable);
++		program.getDBHandle()
++				.createTable(dynamicTable, BigRefListV0.BIG_REFS_SCHEMA,
++					new int[] { BigRefListV0.ADDRESS_COL });
++
++		DBRecord rec = FromAdapter.FROM_REFS_SCHEMA.createRecord(key);
++		rec.setIntValue(FromAdapter.REF_COUNT_COL, 0);
++		rec.setBinaryData(FromAdapter.REF_DATA_COL, null);
++
++		long writes = ReferenceNativeRowSwitch.rowWrites();
++		long refused = ReferenceNativeRowSwitch.writeRefused();
++		newFromAdapter().putRecord(rec);
++
++		assertEquals("a negative key is not an orphan when its table exists", refused,
++			ReferenceNativeRowSwitch.writeRefused());
++		assertEquals(writes + 1, ReferenceNativeRowSwitch.rowWrites());
++		assertNotNull("the main row must land",
++			program.getDBHandle().getTable(FromAdapter.FROM_REFS_TABLE_NAME).getRecord(key));
++	}
++
++	@Test
++	public void testNullRefDataIsPassedThroughNotTreatedAsEmpty() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		Address from = addr(0x3000);
++		Address to = addr(0x4000);
++		BigRefListV0 big = newBigList(0x3000);
++		big.addRef(from, to, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false, 0);
++
++		long key = program.getAddressMap().getKey(from, false);
++		Table table = program.getDBHandle().getTable(FromAdapter.FROM_REFS_TABLE_NAME);
++		DBRecord main = table.getRecord(key);
++		assertNotNull("the big-list main row must exist", main);
++		assertNull("Ref Data must stay NULL, never an empty blob",
++			main.getBinaryData(FromAdapter.REF_DATA_COL));
++		assertEquals("the main row counts the dynamic rows", 1,
++			main.getIntValue(FromAdapter.REF_COUNT_COL));
++		assertNotNull("the paired dynamic table must exist",
++			program.getDBHandle().getTable(BigRefListV0.tableName(key, true)));
++	}
++
+ 	@Test
+ 	public void testEnablingTheSwitchChangesNoRowData() throws Exception {
+ 		ensureProgram();
+@@ -195,24 +467,46 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
+ 		String before = fromRowText(from);
+ 
+ 		System.setProperty(PROP, "true");
+-		long[] countersBefore = counters();
+ 		assertEquals("the switch must not alter stored rows", before, fromRowText(from));
+ 
+-		assertNotNull(referenceManager.addMemoryReference(addr(0x1004), to, RefType.FLOW,
++		Address on = addr(0x1004);
++		assertNotNull(referenceManager.addMemoryReference(on, to, RefType.FLOW,
+ 			SourceType.USER_DEFINED, 0));
+ 		assertEquals("a row written with the switch on is still one row", before,
+ 			fromRowText(from));
+-		assertArrayEquals("no product call site may move the counters", countersBefore,
+-			counters());
++		String writtenOn = fromRowText(on);
+ 
+ 		System.setProperty(PROP, "false");
+ 		assertEquals(1, referenceManager.getReferencesFrom(from).length);
+ 		assertEquals("turning the switch off again leaves rows unchanged", before,
+ 			fromRowText(from));
+ 
++		referenceManager.delete(referenceManager.getReferencesFrom(on)[0]);
++		assertNotNull(referenceManager.addMemoryReference(on, to, RefType.FLOW,
++			SourceType.USER_DEFINED, 0));
++		assertEquals("the same content written with the switch off has the same row text",
++			writtenOn, fromRowText(on));
++
+ 		System.out.println("WIRING-COUNTS manager " + ReferenceDBManager.nativeRowWiringCounts());
+ 	}
+ 
++	private FromAdapterV0 newFromAdapter() throws Exception {
++		ErrorHandler errHandler = program.getReferenceManager();
++		return new FromAdapterV0(program.getDBHandle(), false, program.getAddressMap(),
++			errHandler);
++	}
++
++	private ToAdapterV1 newToAdapter() throws Exception {
++		ErrorHandler errHandler = program.getReferenceManager();
++		return new ToAdapterV1(program.getDBHandle(), false, program.getAddressMap(), errHandler);
++	}
++
++	private BigRefListV0 newBigList(long offset) throws Exception {
++		Address from = addr(offset);
++		return BigRefListV0.createNew(from, newFromAdapter(), program.getAddressMap(), program,
++			true);
++	}
++
+ 	private Address addr(long offset) {
+ 		return addressFactory.getDefaultAddressSpace().getAddress(offset);
+ 	}

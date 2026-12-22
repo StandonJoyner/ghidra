@@ -39,14 +39,24 @@ import ghidra.program.model.symbol.*;
  */
 class BigRefListV0 extends RefList {
 
-	private static final String BASE_TABLE_NAME = "BigRefList_";
+	/**
+	 * Exact prefix of the to-side dynamic tables (design §4.4.7). Both prefixes are
+	 * literals on purpose: a loose {@code contains("BigRefList")} match would also
+	 * catch names that are not dynamic tables of this domain.
+	 */
+	static final String BIG_REFLIST_PREFIX = "BigRefList_";
 
-	private static final Schema BIG_REFS_SCHEMA = new Schema(1, "RefID",
+	/**
+	 * Exact prefix of the from-side dynamic tables (design §4.4.7).
+	 */
+	static final String FROM_BIG_REFLIST_PREFIX = "FromBigRefList_";
+
+	static final Schema BIG_REFS_SCHEMA = new Schema(1, "RefID",
 		new Field[] { LongField.INSTANCE, ByteField.INSTANCE, ByteField.INSTANCE,
 			ByteField.INSTANCE, LongField.INSTANCE, LongField.INSTANCE },
 		new String[] { "Address", "Flags", "Type", "OpIndex", "SymbolID", "Offset" });
 
-	private static int ADDRESS_COL = 0;
+	static final int ADDRESS_COL = 0;
 	private static int FLAGS_COL = 1;
 	private static int TYPE_COL = 2;
 	private static int OPINDEX_COL = 3;
@@ -120,8 +130,24 @@ class BigRefListV0 extends RefList {
 	}
 
 	private String getTableName() {
-		String prefix = isFrom ? "From" : "";
-		return prefix + BASE_TABLE_NAME + Long.toHexString(key);
+		return tableName(key, isFrom);
+	}
+
+	/**
+	 * Exact dynamic table name for a main-row key (design §4.4.7).
+	 * <p>
+	 * The suffix is {@link Long#toHexString(long)} of the key <i>bit pattern</i>, so
+	 * a negative key yields 16 {@code f}-led characters ({@code -2} →
+	 * {@code fffffffffffffffe}) and remains a legal name. No sign test is applied
+	 * here and none may be added (design §4.4.8): {@code ffffffffffffffff} is a legal
+	 * address key, so a {@code key >= 0} predicate would misjudge real rows as
+	 * orphans.
+	 * @param key main-row key (address map key)
+	 * @param isFrom true for a {@code FromBigRefList_*} table, false for {@code BigRefList_*}
+	 * @return the exact table name
+	 */
+	static String tableName(long key, boolean isFrom) {
+		return (isFrom ? FROM_BIG_REFLIST_PREFIX : BIG_REFLIST_PREFIX) + Long.toHexString(key);
 	}
 
 	@Override
@@ -212,7 +238,32 @@ class BigRefListV0 extends RefList {
 		refRec.setByteValue(OPINDEX_COL, (byte) opIndex);
 		refRec.setLongValue(SYMBOL_ID_COL, symbolID);
 		refRec.setLongValue(OFFSET_COL, offsetOrShift);
-		table.putRecord(refRec);
+		putRefRecord(refRec);
+	}
+
+	/**
+	 * LS-7 M2 (W5): route one dynamic-row append through the switch gate. While the
+	 * switch is off this is exactly the previous {@code table.putRecord} call; while
+	 * it is on the append is counted only after the storage call returned, and a
+	 * refused append is counted with {@code storage-io} and rethrown unchanged
+	 * (design §4.4.5). The {@code Address} index is maintained by the storage call
+	 * itself, so the index maintenance write is not counted a second time.
+	 * @param refRec dynamic row to append
+	 * @throws IOException if the storage layer refuses the row
+	 */
+	private void putRefRecord(DBRecord refRec) throws IOException {
+		if (!ReferenceNativeRowSwitch.isEnabled()) {
+			table.putRecord(refRec);
+			return;
+		}
+		try {
+			table.putRecord(refRec);
+		}
+		catch (IOException e) {
+			ReferenceNativeRowSwitch.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
+			throw e;
+		}
+		ReferenceNativeRowSwitch.recordRowWrite();
 	}
 
 	private ReferenceDB getRef(DBRecord rec) {
@@ -308,7 +359,14 @@ class BigRefListV0 extends RefList {
 	@Override
 	synchronized ReferenceDB getRef(Address refAddress, int opIndex) throws IOException {
 		LongField addrField = new LongField(addrMap.getKey(refAddress, false));
-		for (Field id : table.findRecords(addrField, ADDRESS_COL)) {
+		Field[] indexEntries = table.findRecords(addrField, ADDRESS_COL);
+		// LS-7 M2 read side (design §4.4.2): this is the one wired index read on the
+		// dynamic table's #0 sibling, so it feeds rowReads and the decode split. The
+		// split follows the same switch the index stream itself follows; it is
+		// evidence, never a path selector.
+		ReferenceNativeRowSwitch.recordRowRead();
+		ReferenceNativeRowSwitch.recordIndexDecode(NativeIndexFieldIterator.isEnabled());
+		for (Field id : indexEntries) {
 			DBRecord rec = table.getRecord(id);
 			if (rec.getByteValue(OPINDEX_COL) == (byte) opIndex) {
 				return getRef(rec);
@@ -319,7 +377,11 @@ class BigRefListV0 extends RefList {
 
 	@Override
 	synchronized ReferenceIterator getRefs() throws IOException {
-		return new RefIterator();
+		RefIterator iterator = new RefIterator();
+		// LS-7 M2 read side (design §4.4.2): a full scan counts rowReads only and is
+		// never guessed into the decode buckets.
+		ReferenceNativeRowSwitch.recordRowRead();
+		return iterator;
 	}
 
 	@Override
@@ -334,12 +396,83 @@ class BigRefListV0 extends RefList {
 
 	@Override
 	synchronized void removeAll() throws IOException {
-		table.deleteAll();
-		program.getDBHandle().deleteTable(table.getName());
+		deleteAllRows();
+		deleteDynamicTable();
 		table = null;
+		// The main-row delete is counted on the adapter side (W2/W4); counting it
+		// here as well would report the same clear twice (design §4.4.3 note).
 		adapter.removeRecord(key);
 		refLevel = -1;
 		setInvalid();
+	}
+
+	/**
+	 * LS-7 M2 (W7): clear the dynamic table. One successful {@code deleteAll} that
+	 * actually removed rows counts one {@code rowDeletes}; destroying the table is
+	 * left to Java and is never counted as a row delete (design §4.4.3 W7 note).
+	 * Both calls are only refusal channels, so an {@code IOException} is counted
+	 * per storage call and rethrown unchanged (design §4.4.5).
+	 * @throws IOException if the storage layer refuses the clear
+	 */
+	private void deleteAllRows() throws IOException {
+		if (!ReferenceNativeRowSwitch.isEnabled()) {
+			table.deleteAll();
+			return;
+		}
+		int rowsBefore = table.getRecordCount();
+		try {
+			table.deleteAll();
+		}
+		catch (IOException e) {
+			ReferenceNativeRowSwitch
+					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
+			throw e;
+		}
+		if (rowsBefore > 0) {
+			ReferenceNativeRowSwitch.recordRowDelete();
+		}
+	}
+
+	private void deleteDynamicTable() throws IOException {
+		if (!ReferenceNativeRowSwitch.isEnabled()) {
+			program.getDBHandle().deleteTable(table.getName());
+			return;
+		}
+		try {
+			program.getDBHandle().deleteTable(table.getName());
+		}
+		catch (IOException e) {
+			ReferenceNativeRowSwitch
+					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
+			throw e;
+		}
+	}
+
+	/**
+	 * LS-7 M2 (W6): delete one dynamic row through the switch gate. A refused
+	 * delete is counted with {@code storage-io} and rethrown; a successful one is
+	 * counted after the storage call returned, and only when a row actually went
+	 * away (design §4.4.5).
+	 * @param id primary key of the dynamic row
+	 * @throws IOException if the storage layer refuses the delete
+	 */
+	private void deleteRefRecord(Field id) throws IOException {
+		if (!ReferenceNativeRowSwitch.isEnabled()) {
+			table.deleteRecord(id);
+			return;
+		}
+		boolean deleted;
+		try {
+			deleted = table.deleteRecord(id);
+		}
+		catch (IOException e) {
+			ReferenceNativeRowSwitch
+					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
+			throw e;
+		}
+		if (deleted) {
+			ReferenceNativeRowSwitch.recordRowDelete();
+		}
 	}
 
 	@Override
@@ -348,7 +481,7 @@ class BigRefListV0 extends RefList {
 		for (Field id : table.findRecords(addrField, ADDRESS_COL)) {
 			DBRecord rec = table.getRecord(id);
 			if (rec.getByteValue(OPINDEX_COL) == (byte) opIndex) {
-				table.deleteRecord(id);
+				deleteRefRecord(id);
 				if (table.getRecordCount() == 0) {
 					removeAll();
 				}
