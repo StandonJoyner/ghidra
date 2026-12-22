@@ -89,18 +89,47 @@ NULL 主行都配对到动态表侧，没有折成“空表”。
 “无键”哨兵（§4.4.8）。阶段 C 另记 `DYNKEY slot=dyn_neg first=… last=…`，供 M3 核对“行键从 0 起”
 的实际表现（本波不断言具体值）。
 
+**负键表的期望是「源库基线 + 构造增量」，不是固定值。** 源库本来就带 `EXT_FROM_ADDRESS` 的既有引用
+（npp 1 条，node 7629 条 = DA231 M1 记的源表行数），所以阶段 A 在**任何写之前**先读该键的主行并记
+`BASE key=fffffffffffffffe present=… refs=… dynRows=… rowNew=…`；之后的期望一律
+`refs + 1700`（B9/B10 净 0），主表、`#0`、阶段 A 的 `BOUNDARY` 三处都用这个值判。表若源库就有，
+则记 `PREEXISTING`（不进 oracle 的“构造新增”分母）。
+
+**FROM REFS 的阶段 A 增量也是推出来的**：4 个锚点（F_SMALL/F_1700/F_1701/F_MOVE）+ 1700 条 to 侧
+from 地址 = 1704；只有当源库没有 −2 主行时才 +1（`rowNew=1`）。所以 `stage_a_delta` 实测 1704 与模型
+1704 一致，而“1705”是把 −2 主行误当成新建行。三处对账：
+
+```
+BASE   key=… present=1 refs=1 … rowNew=0        ← 写前读源库
+AFTER-A table=FROM_REFS rows=… delta=1704 model=1704 match=1
+ACCT   from_delta=1704 from_model=1704 to_delta=6802 to_model=6802 negRowNew=0 anchors=1 match=1
+```
+
+此外 1700 条 to 侧 from 地址逐个核对 `refs==1`（`MERGE … mismatches=0`），所以“某条构造悄悄并到已有行”
+不会被总量掩盖。
+
+**索引兄弟 `#0`**：`<table>#<column>` 是 native reader 从 master record 的 `indexedColumn` 合成出来的
+标签（`native/ghidra-native/src/db/native_reader.rs` 的 `label()`），Java 侧没有叫 `X#0` 的表——索引
+后备表与主表同名（`db.MasterTable.createTableRecord` 用 primary 名 + `indexedColumn`），所以
+`DBHandle.getTable(name + "#0")` 只能拿到 null。探针改走产品自己的路径：
+`Table.getIndexedColumns()` + `Table.indexIterator(0)` 数条目，`IDX … columns=0 entries=N rows=N paired=1`，
+并且**索引配对进 SHAPE fatal**（`indicesPaired`）。`dbdump --list` 那边仍按 `X#0` 标签出行数，两路对账。
+
 ## 判据（全部 fatal）
 
 1. 两腿 `FROM REFS`/`TO REFS` 与每张动态主表、每张 `#0` 的 digest 逐字节同；两腿动态表名集合也必须相同。
 2. native 腿 `nativeDecodes > 0`（内核进场代理指标）。
 3. `rowWrites`/`rowDeletes` 逐操作**等于** manifest 期望，合计也等于期望；java 腿按“七格全 0”判。
-4. 写后逐表 count 等于 manifest 声明值，两路对：负载 `getRecordCount` 与 `dbdump --list rows`；
-   缺表记 `ABSENT`，**不折 0**。
+4. 写后逐表 count 等于 manifest 声明值，两路对：负载 `getRecordCount`（索引槽为 `indexIterator` 条目数
+   与 `mainRows` 相等）与 `dbdump --list rows`；缺表记 `ABSENT`，**不折 0**。
 5. `writeRefused`/`deleteRefused` 等于期望；`REFUSE reason=` 行同时进 stage 日志与 `invariants.txt`
    （行数必须等于两者之和）。
 6. 每腿 main/index 各跑一次 `dbdump --verify`，两次 exit 0。
 7. `fallbackWarnings=0`（全局量，只读，不按域归因，不写死）。
 8. 非退化分母：oracle 条目分列“M1 基线 / 构造新增”，写进 `report.md`。Gradle 套件不在本脚本内跑。
+
+阶段 A 另有 `SHAPE stage=A constructedShapeMatches=… indicesPaired=… accountingMatches=…` 三道自证，
+任一为 false 即 fatal。
 
 ## 契约坑（沿用 LS-6 / LS-7 M1）
 
@@ -118,7 +147,9 @@ bash docs/programdb/tools/ls7-m2/smoke-ls7-m2-tools.sh /tmp/ls7-m2-smoke
 ```
 
 桩件只回放契约形状（非真库证据），覆盖：happy=0、env-gap=3、digest-diff=1、count-mismatch=1、
-counter-mismatch=1、verify-fail=1、fallback=1、missing-table=1。
+counter-mismatch=1、verify-fail=1、fallback=1、missing-table=1、neg-baseline=1、from-delta=1、
+idx-absent=1。后三条专门守住本波修掉的三类期望错误：负键不认源库基线、阶段 A 增量把既有行当新建、
+索引兄弟没参与形态判定。
 
 ## CI 需要真跑的部分
 
