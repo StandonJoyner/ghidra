@@ -83,6 +83,26 @@ DLL=/path/to/libghidra_native_db.so SCRIPTS=$PWD \
 | 5 无 JVM 读 | 每腿 2 份 oracle 各跑一次 `dbdump --verify`，退出码全 0；四层 digest 由 oracle 逐表承载，不用整文件 sha |
 | 6 非退化基线 | **不在本脚本**：按片设计 §7.2 在 CI 跑 `:DB:test` / `:SoftwareModeling:test`，`report.md` 明确写 `not-run-by-this-script` |
 
+## 负键守卫（片设计 §4.4.8；`M1.1` 修）
+
+`DYN` / `K2` 段是工具里唯一回查主行的地方，键一律按**位模式**处理，不按有符号数处理：
+
+- 动态表名 = `BigRefList_` / `FromBigRefList_` + `Long.toHexString(主行键)`
+  （`BigRefListV0.java:122-124`）。`Address.EXT_FROM_ADDRESS` 的键是 `-2`
+  （`AddressMapDB.java:119,735-736`），所以表名是 `FromBigRefList_fffffffffffffffe`，
+  它不是"非法键"，只是负的地址键。
+- 配对判据是**存在性 + 相等性**：后缀能解析成键、`Long.toHexString(key)` 与后缀逐字符相等、
+  主表在该键上确有行、且该行 `Ref Data` 为 NULL。没有任何 `key >= 0` 分支（§4.4.8 禁止写法），
+  也不把 `Long.parseUnsignedLong` 的返回值当非负数用。
+- "无值"用 `null` 表达：`partnerKey` 与 `first`/`last`/`previous` 都是 `Long`，缺失即 `null`，
+  不再由 `-1` 兼任。打印时缺失记 `-`，真键永远打印 16 位十六进制
+  （`ffffffffffffffff` 是合法键，不会被渲染成 `-`）。`indexOf` 的 `-1` 是列序号哨兵，
+  列号不可能为负，与键域无关。
+- `M1` 首轮该表 `orphan=1` 就是本缺陷（DA231 §五第三处偏差）：旧守卫 `partnerKey >= 0`
+  把 `-2` 当"无效"直接跳过。`M1.1` 修后该行 `pairedNullRows=1 orphan=0`，`FORM` 计数
+  （`paired=1 orphanNull=0`）不变；npp（无负键表）输出逐字节不变。
+- 在 `M1.1` 复跑读数落盘前，负键表形态计数仍按 §4.4.8 记 `BLOCKED:probe-guard`，不计入 `M2` 判据。
+
 ## 如实登记的三处口径
 
 1. **行级 codec 开关尚未落地**。片设计 §6 的 `ghidra.db.nativeReferenceRowCodec.enabled` 目前
