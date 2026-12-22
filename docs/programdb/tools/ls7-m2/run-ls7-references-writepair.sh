@@ -362,6 +362,7 @@ import sys
  dll, dll_sha, project, src_sha, src_counts) = sys.argv[1:15]
 
 SPEC = json.load(open(spec_path, encoding='utf-8'))
+MODEL = SPEC['model']
 checks = []
 fails = 0
 
@@ -390,6 +391,13 @@ def kv(text):
     return out
 
 
+def as_int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def name_of(line):
     at = line.find(' name=')
     return line[at + len(' name='):] if at >= 0 else None
@@ -407,7 +415,7 @@ def by_prefix(rows, prefix):
     return out, names
 
 
-stage_a, stage_a_names = by_prefix(lines('stage-a-manifest.txt'), 'BOUNDARY ')
+stage_a, _ = by_prefix(lines('stage-a-manifest.txt'), 'BOUNDARY ')
 stage_a_base, _ = by_prefix(lines('stage-a-manifest.txt'), 'BASE ')
 stage_b, _ = by_prefix(lines('stage-b-manifest.txt'), 'STEP ')
 uniform, _ = by_prefix(lines('stage-b-manifest.txt'), 'UNIFORM ')
@@ -420,36 +428,131 @@ refuse_line = [line for line in lines('stage-b-manifest.txt')
 switch_line = [line for line in lines('stage-b-manifest.txt')
                if line.startswith('WIRING stage=B switch=')]
 
-# ---------------------------------------------------------------- stage A model
+# ---------------------------------------------------------------- model terms
+# Every expectation below is derived, then checked against the measurement. The
+# only measured input is the source store's own state read before any write:
+# FROM REFS / TO REFS row counts and the FROM REFS row at key -2 (the external
+# entry list). Nothing here is "the number the payload happened to produce".
 src = dict(zip(('FROM REFS', 'TO REFS'), [int(x) for x in src_counts.split(',')]))
-for table, delta in SPEC['stage_a_delta'].items():
-    row = stage_a_base.get(table) or stage_a_base.get(table.replace(' ', '_'))
-    actual = int(row['rows']) if row and 'rows' in row else None
-    check('stage-a-delta-%s' % table.replace(' ', '_'),
-          actual is not None and actual - src[table] == int(delta),
-          'source=%d+delta=%d expect=%s actual=%s' %
-          (src[table], int(delta), src[table] + int(delta), actual))
+base_key = {}
+for line in lines('stage-a-manifest.txt'):
+    if line.startswith('BASE key='):
+        base_key = kv(line)
+key_present = as_int(base_key.get('present'))
+neg_refs = as_int(base_key.get('refs'))
+neg_rows_before = as_int(base_key.get('dynRows'))
+neg_row_new = (int(MODEL['stage_a_neg_key_row_if_absent'])
+               if key_present == 0 else 0)
+stage_a_from = int(MODEL['stage_a_from_rows_fixed']) + neg_row_new
+stage_a_to = int(MODEL['stage_a_to_rows_fixed'])
+from_rows_final = stage_a_from + int(MODEL['stage_b_from_rows_delta'])
+to_rows_final = stage_a_to + int(MODEL['stage_b_to_rows_delta'])
+neg_rows_final = (None if neg_refs is None
+                  else neg_refs + int(MODEL['neg_key_appended_refs']))
 
-boundary_slots = {'dyn_from_small': 0, 'dyn_from_1700': 1, 'dyn_from_1701': 1,
-                  'dyn_to_big': 1, 'dyn_neg': 1}
-for slot, converted in boundary_slots.items():
+check('stage-a-baseline-key',
+      key_present in (0, 1) and (key_present == 0 or neg_refs is not None),
+      'present=%s refs=%s dynRows=%s rowNew=%s' %
+      (base_key.get('present'), base_key.get('refs'), base_key.get('dynRows'),
+       base_key.get('rowNew')))
+check('stage-a-baseline-rownew',
+      as_int(base_key.get('rowNew')) == (1 if key_present == 0 else 0),
+      'rowNew=%s present=%s' % (base_key.get('rowNew'), base_key.get('present')))
+
+# ---------------------------------------------------------------- stage A model
+after_a, _ = by_prefix(lines('stage-a-manifest.txt'), 'AFTER-A ')
+for table, expected in (('FROM REFS', stage_a_from), ('TO REFS', stage_a_to)):
+    row = after_a.get(table.replace(' ', '_'))
+    delta = as_int(row.get('delta')) if row else None
+    total = as_int(row.get('rows')) if row else None
+    ok = (delta == expected and as_int(row.get('model')) == expected and
+          row.get('match') == '1' and total == src[table] + expected)
+    check('stage-a-delta-%s' % table.replace(' ', '_'), ok,
+          'source=%d+model=%d expect_total=%d delta=%s total=%s model=%s match=%s' %
+          (src[table], expected, src[table] + expected, delta, total,
+           row.get('model') if row else None, row.get('match') if row else None))
+
+acct = kv([line for line in lines('stage-a-manifest.txt') if line.startswith('ACCT ')][-1]) \
+    if [line for line in lines('stage-a-manifest.txt') if line.startswith('ACCT ')] else {}
+check('stage-a-acct',
+      bool(acct) and as_int(acct.get('match')) == 1 and
+      as_int(acct.get('from_model')) == stage_a_from and
+      as_int(acct.get('to_model')) == stage_a_to and
+      as_int(acct.get('negRowNew')) == neg_row_new,
+      'from_delta=%s from_model=%s to_delta=%s to_model=%s negRowNew=%s anchors=%s match=%s' %
+      (acct.get('from_delta'), acct.get('from_model'), acct.get('to_delta'),
+       acct.get('to_model'), acct.get('negRowNew'), acct.get('anchors'), acct.get('match')))
+
+got_anchors = {}
+for line in lines('stage-a-manifest.txt'):
+    if line.startswith('ANCHOR '):
+        fields = kv(line)
+        got_anchors[fields.get('slot')] = fields
+for want in SPEC['stage_a_anchors']:
+    got = got_anchors.get(want['slot'])
+    ok = (got is not None and as_int(got.get('refs')) == int(want['refs']) and
+          got.get('match') == '1')
+    check('stage-a-anchor-%s' % want['slot'], ok,
+          'refs=%s expected=%s match=%s' %
+          (got.get('refs') if got else None, want['refs'], got.get('match') if got else None))
+
+merge_lines = [line for line in lines('stage-a-manifest.txt') if line.startswith('MERGE ')]
+merge = kv(merge_lines[-1]) if merge_lines else {}
+check('stage-a-merge',
+      bool(merge) and as_int(merge.get('mismatches')) == 0 and
+      as_int(merge.get('n')) == int(MODEL['to_side_froms']),
+      'n=%s eachRefs=%s mismatches=%s firstBad=%s' %
+      (merge.get('n'), merge.get('eachRefs'), merge.get('mismatches'), merge.get('firstBad')))
+
+for want in SPEC['stage_a_shape']:
+    slot = want['slot']
     row = stage_a.get(slot)
     if row is None:
         check('stage-a-boundary-%s' % slot, False, 'BOUNDARY line missing')
         continue
-    ok = (row.get('converted') == str(converted) and
-          int(row.get('refs', '-1')) == (int(SPEC['scratch']['threshold']) - 1
-                                         if slot == 'dyn_from_small'
-                                         else int(SPEC['scratch']['threshold']) +
-                                         (1 if slot == 'dyn_from_1701' else 0)))
-    if converted == 1:
-        ok = ok and row.get('table') == 'PRESENT' and row.get('mainRowNull') == '1'
-        ok = ok and int(row.get('rows', '-1')) == int(row.get('refs', '-2'))
+    refs = want['refs']
+    if isinstance(refs, str):
+        refs = (neg_rows_final if neg_rows_final is not None else -1)
+    ok = (as_int(row.get('converted')) == int(want['converted']) and
+          as_int(row.get('refs')) == refs)
+    if int(want['converted']) == 1:
+        ok = (ok and row.get('table') == 'PRESENT' and row.get('mainRowNull') == '1' and
+              as_int(row.get('rows')) == refs)
     else:
         ok = ok and row.get('table') == 'ABSENT' and row.get('mainRowNull') == '0'
-    check('stage-a-boundary-%s' % slot, ok, ' '.join('%s=%s' % (k, row.get(k))
-                                                     for k in ('refs', 'converted', 'table',
-                                                               'rows', 'mainRowNull')))
+    check('stage-a-boundary-%s' % slot, ok,
+          'refs=%s/%s converted=%s table=%s rows=%s mainRowNull=%s' %
+          (row.get('refs'), refs, row.get('converted'), row.get('table'), row.get('rows'),
+           row.get('mainRowNull')))
+
+got_idx = {}
+for line in lines('stage-a-manifest.txt'):
+    if line.startswith('IDX '):
+        fields = kv(line)
+        got_idx[fields.get('slot')] = fields
+for want in SPEC['stage_a_indices']:
+    got = got_idx.get(want['slot'])
+    if got is None:
+        check('stage-a-idx-%s' % want['slot'], False, 'IDX line missing')
+        continue
+    if int(want['present']) == 1:
+        ok = (got.get('state') != 'ABSENT' and got.get('paired') == '1' and
+              got.get('columns') == '0' and as_int(got.get('entries')) is not None and
+              as_int(got.get('entries')) == as_int(got.get('rows')))
+    else:
+        ok = got.get('state') == 'ABSENT'
+    check('stage-a-idx-%s' % want['slot'], ok,
+          'state=%s columns=%s entries=%s rows=%s paired=%s expectPresent=%s' %
+          (got.get('state', 'PRESENT'), got.get('columns'), got.get('entries'),
+           got.get('rows'), got.get('paired'), want['present']))
+
+shape_lines = [line for line in lines('stage-a-manifest.txt') if line.startswith('SHAPE ')]
+shape = kv(shape_lines[-1]) if shape_lines else {}
+check('stage-a-shape',
+      shape.get('constructedShapeMatches') == 'true' and shape.get('indicesPaired') == 'true',
+      'constructedShapeMatches=%s indicesPaired=%s accountingMatches=%s' %
+      (shape.get('constructedShapeMatches'), shape.get('indicesPaired'),
+       shape.get('accountingMatches')))
 
 # ---------------------------------------------------------------- stage B steps
 declared = {step['id']: step for step in SPEC['steps']}
@@ -556,6 +659,7 @@ count_rows = {}
 for slot, row in stage_c.items():
     count_rows[slot] = row
 
+counts_manifest = []
 for want in SPEC['tables']:
     slot = want['slot']
     got = count_rows.get(slot)
@@ -566,19 +670,48 @@ for want in SPEC['tables']:
     name = stage_c_names.get(slot)
     state = got.get('state')
     listed = listing.get(name)
+    payload_rows = as_int(got.get('rows')) if state == 'PRESENT' else None
     if mode == 'absent':
+        expected = 'ABSENT'
         ok = state == 'ABSENT' and listed is None
-        detail = 'expect=ABSENT payload=%s dbdump-list=%s' % (
-            state, 'ABSENT' if listed is None else 'rows=%s' % listed)
     else:
-        expected = (int(want['count']['value']) if mode == 'absolute'
-                    else src[want['count']['source']] + int(want['count']['delta']))
-        payload_rows = int(got.get('rows', '-1')) if state == 'PRESENT' else None
-        ok = (state == 'PRESENT' and payload_rows == expected and listed == expected)
-        detail = 'expect=%d payload=%s dbdump-list=%s' % (
-            expected, 'ABSENT' if payload_rows is None else payload_rows,
-            'ABSENT' if listed is None else listed)
+        if mode == 'absolute':
+            expected = int(want['count']['value'])
+        elif mode == 'computed':
+            expected = src[want['count']['source']] + int(
+                {'from_rows_final': from_rows_final,
+                 'to_rows_final': to_rows_final}[want['count']['term']])
+        elif mode == 'neg_baseline':
+            expected = (None if neg_refs is None
+                        else neg_refs + int(want['count']['appended']))
+        else:
+            expected = None
+        ok = (state == 'PRESENT' and payload_rows is not None and payload_rows == expected
+              and listed == expected)
+        if want['kind'] == 'index' and state == 'PRESENT':
+            ok = (ok and got.get('columns') == '0' and
+                  as_int(got.get('mainRows')) == payload_rows)
+    detail = 'expect=%s payload=%s dbdump-list=%s' % (
+        expected, got.get('rows') if state == 'PRESENT' else 'ABSENT',
+        'ABSENT' if listed is None else listed)
+    if want['kind'] == 'index':
+        detail += ' mainRows=%s columns=%s' % (got.get('mainRows'), got.get('columns'))
     check('count-%s' % slot, ok, '%s %s' % (name, detail))
+    counts_manifest.append({
+        'slot': slot,
+        'table': name,
+        'kind': want['kind'],
+        'expect_count': expected,
+        'note': want.get('note'),
+        'sentinel': want.get('sentinel'),
+        'actual': {
+            'getRecordCount': payload_rows if state == 'PRESENT' else 'ABSENT',
+            'dbdump_list_rows': ('ABSENT' if name is None or listed is None else listed),
+            'state': state,
+            'index_main_rows': as_int(got.get('mainRows')),
+            'index_columns': got.get('columns'),
+        },
+    })
 
 # ---------------------------------------------------------------- manifest
 manifest = {
@@ -603,13 +736,23 @@ manifest = {
         'ghidra.db.nativeL2IndexRow.enabled': 'true' if native == 'true' else 'false',
         'ghidra.db.nativeReferenceRowCodec.enabled': 'true' if native == 'true' else 'false',
     },
-    'stage_a': {
-        'switch': 'false',
+    'derived_model': {
         'source_rows': {'FROM REFS': src['FROM REFS'], 'TO REFS': src['TO REFS']},
-        'delta': SPEC['stage_a_delta'],
+        'neg_key_present': key_present,
+        'neg_key_refs_baseline': neg_refs,
+        'neg_key_dyn_rows_baseline': neg_rows_before,
+        'neg_key_row_new': neg_row_new,
+        'stage_a_from_rows': stage_a_from,
+        'stage_a_to_rows': stage_a_to,
+        'stage_a_measured': {'from_delta': as_int(acct.get('from_delta')),
+                             'to_delta': as_int(acct.get('to_delta'))},
+        'from_rows_final': from_rows_final,
+        'to_rows_final': to_rows_final,
+        'neg_rows_final': neg_rows_final,
+        'index_entries_are_counted_through': 'Table.getIndexedColumns()/indexIterator(0)',
     },
     'operations': [],
-    'counts': [],
+    'counts': counts_manifest,
     'totals': {
         'declared': {'rowWrites': SPEC['totals']['writes'],
                      'rowDeletes': SPEC['totals']['deletes'],
@@ -643,32 +786,6 @@ for step_id, want in declared.items():
                    'writeRefused': int(got['writeRefused']) if 'writeRefused' in got else None,
                    'deleteRefused': int(got['deleteRefused'])
                    if 'deleteRefused' in got else None},
-    })
-
-for want in SPEC['tables']:
-    got = count_rows.get(want['slot'], {})
-    name = stage_c_names.get(want['slot'])
-    mode = want['count']['mode']
-    if mode == 'absent':
-        expected = 'ABSENT'
-    elif mode == 'absolute':
-        expected = int(want['count']['value'])
-    else:
-        expected = src[want['count']['source']] + int(want['count']['delta'])
-    manifest['counts'].append({
-        'slot': want['slot'],
-        'table': name,
-        'kind': want['kind'],
-        'expect_count': expected,
-        'note': want.get('note'),
-        'sentinel': want.get('sentinel'),
-        'actual': {
-            'getRecordCount': int(got['rows']) if got.get('state') == 'PRESENT' else 'ABSENT',
-            'dbdump_list_rows': ('ABSENT' if name is None or name not in listing
-                                 or listing.get(name) is None
-                                 else listing.get(name)),
-            'state': got.get('state', 'ABSENT'),
-        },
     })
 
 manifest['constructed_tables'] = constructed

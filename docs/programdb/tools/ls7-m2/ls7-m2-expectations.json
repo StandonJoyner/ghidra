@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "tool": "ls7-m2",
   "caliber": "docs/programdb/design/l2-slice-references-design.md 4.4 (W1-W9, 4.4.4 A/B/C, 4.4.6, 4.4.8)",
   "scratch": {
@@ -8,13 +8,15 @@
     "size": "02000000",
     "threshold": 1700
   },
-  "stage_a_delta": {
-    "FROM REFS": 1705,
-    "TO REFS": 6802
-  },
-  "final_delta": {
-    "FROM REFS": 1704,
-    "TO REFS": 3403
+  "model": {
+    "comment": "Stage A row counts are derived, never observed: 4 anchor lists (F_SMALL/F_1700/F_1701/F_MOVE) + 1700 to-side from-addresses = 1704 new FROM rows, plus one only when the source store has no FROM REFS row at key -2 (both corpora do have one, so the measured delta is 1704 and the model says 1704). The negative-key list itself is 'source baseline refs + 1700 constructed', because EXT_FROM_ADDRESS already carries references in the source store.",
+    "stage_a_from_rows_fixed": 1704,
+    "stage_a_to_rows_fixed": 6802,
+    "stage_a_neg_key_row_if_absent": 1,
+    "stage_b_from_rows_delta": -1,
+    "stage_b_to_rows_delta": -3399,
+    "neg_key_appended_refs": 1700,
+    "to_side_froms": 1700
   },
   "steps": [
     {
@@ -27,7 +29,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W1+W3",
-      "tables": ["FROM REFS", "TO REFS"]
+      "tables": [
+        "FROM REFS",
+        "TO REFS"
+      ]
     },
     {
       "id": "B2",
@@ -39,7 +44,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W2+W4",
-      "tables": ["FROM REFS", "TO REFS"]
+      "tables": [
+        "FROM REFS",
+        "TO REFS"
+      ]
     },
     {
       "id": "B3a",
@@ -51,7 +59,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W1+W3",
-      "tables": ["FROM REFS", "TO REFS"]
+      "tables": [
+        "FROM REFS",
+        "TO REFS"
+      ]
     },
     {
       "id": "B3b",
@@ -63,7 +74,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W8->W1 + W3",
-      "tables": ["FROM REFS", "TO REFS"]
+      "tables": [
+        "FROM REFS",
+        "TO REFS"
+      ]
     },
     {
       "id": "B3c",
@@ -75,7 +89,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W8->W1 + W8->W3",
-      "tables": ["FROM REFS", "TO REFS"]
+      "tables": [
+        "FROM REFS",
+        "TO REFS"
+      ]
     },
     {
       "id": "B4",
@@ -87,7 +104,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W5+W1 + W3",
-      "tables": ["FromBigRefList_<F_1700>", "TO REFS"]
+      "tables": [
+        "FromBigRefList_<F_1700>",
+        "TO REFS"
+      ]
     },
     {
       "id": "B5",
@@ -99,7 +119,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W6+W1 + W4",
-      "tables": ["FromBigRefList_<F_1700>", "TO REFS"]
+      "tables": [
+        "FromBigRefList_<F_1700>",
+        "TO REFS"
+      ]
     },
     {
       "id": "B6",
@@ -118,7 +141,10 @@
         "lastWrites": 0,
         "lastDeletes": 3
       },
-      "tables": ["FromBigRefList_<F_1701>", "TO REFS"]
+      "tables": [
+        "FromBigRefList_<F_1701>",
+        "TO REFS"
+      ]
     },
     {
       "id": "B7",
@@ -130,7 +156,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W4 x1700 + W7(deleteAll) + W2",
-      "tables": ["FromBigRefList_<F_1700>", "TO REFS"]
+      "tables": [
+        "FromBigRefList_<F_1700>",
+        "TO REFS"
+      ]
     },
     {
       "id": "B8",
@@ -142,7 +171,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W9->W2 + W4 + W1 + W3",
-      "tables": ["FROM REFS", "TO REFS"]
+      "tables": [
+        "FROM REFS",
+        "TO REFS"
+      ]
     },
     {
       "id": "B9",
@@ -154,7 +186,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W5+W1 + W3",
-      "tables": ["FromBigRefList_fffffffffffffffe", "TO REFS"]
+      "tables": [
+        "FromBigRefList_fffffffffffffffe",
+        "TO REFS"
+      ]
     },
     {
       "id": "B10",
@@ -166,7 +201,10 @@
       "deleteRefused": 0,
       "refuseReason": "none",
       "wiring": "W6+W1 + W4",
-      "tables": ["FromBigRefList_fffffffffffffffe", "TO REFS"]
+      "tables": [
+        "FromBigRefList_fffffffffffffffe",
+        "TO REFS"
+      ]
     }
   ],
   "totals": {
@@ -175,86 +213,189 @@
     "writeRefused": 0,
     "deleteRefused": 0
   },
+  "stage_a_shape": [
+    {
+      "slot": "dyn_from_small",
+      "converted": 0,
+      "refs": 1699
+    },
+    {
+      "slot": "dyn_from_1700",
+      "converted": 1,
+      "refs": 1700
+    },
+    {
+      "slot": "dyn_from_1701",
+      "converted": 1,
+      "refs": 1701
+    },
+    {
+      "slot": "dyn_to_big",
+      "converted": 1,
+      "refs": 1700
+    },
+    {
+      "slot": "dyn_neg",
+      "converted": 1,
+      "refs": "neg_baseline+1700"
+    }
+  ],
+  "stage_a_anchors": [
+    {
+      "slot": "dyn_from_small",
+      "refs": 1699
+    },
+    {
+      "slot": "dyn_from_1700",
+      "refs": 1700
+    },
+    {
+      "slot": "dyn_from_1701",
+      "refs": 1701
+    },
+    {
+      "slot": "dyn_to_big",
+      "refs": 1700
+    },
+    {
+      "slot": "move",
+      "refs": 1
+    }
+  ],
+  "stage_a_indices": [
+    {
+      "slot": "idx_from_small",
+      "present": 0
+    },
+    {
+      "slot": "idx_from_1700",
+      "present": 1
+    },
+    {
+      "slot": "idx_from_1701",
+      "present": 1
+    },
+    {
+      "slot": "idx_to_big",
+      "present": 1
+    },
+    {
+      "slot": "idx_neg",
+      "present": 1
+    }
+  ],
   "tables": [
     {
       "slot": "main_from",
       "name": "FROM REFS",
       "kind": "main",
-      "count": { "mode": "source+delta", "source": "FROM REFS", "delta": 1704 },
+      "count": {
+        "mode": "computed",
+        "term": "from_rows_final",
+        "source": "FROM REFS"
+      },
       "sentinel": "mixed"
     },
     {
       "slot": "main_to",
       "name": "TO REFS",
       "kind": "main",
-      "count": { "mode": "source+delta", "source": "TO REFS", "delta": 3403 },
+      "count": {
+        "mode": "computed",
+        "term": "to_rows_final",
+        "source": "TO REFS"
+      },
       "sentinel": "mixed"
     },
     {
       "slot": "dyn_from_small",
       "name": "FromBigRefList_<F_SMALL>",
       "kind": "main",
-      "count": { "mode": "absent" },
+      "count": {
+        "mode": "absent"
+      },
       "note": "1699 refs stay below the threshold, so the main row keeps a Ref Data blob"
     },
     {
       "slot": "dyn_from_1700",
       "name": "FromBigRefList_<F_1700>",
       "kind": "main",
-      "count": { "mode": "absent" },
+      "count": {
+        "mode": "absent"
+      },
       "note": "created at 1700 rows in stage A, emptied by B7 (W7 also drops the table)"
     },
     {
       "slot": "dyn_from_1701",
       "name": "FromBigRefList_<F_1701>",
       "kind": "main",
-      "count": { "mode": "absent" },
+      "count": {
+        "mode": "absent"
+      },
       "note": "created at 1701 rows in stage A, deleted to empty by B6"
     },
     {
       "slot": "dyn_to_big",
       "name": "BigRefList_<T_BIG>",
       "kind": "main",
-      "count": { "mode": "absolute", "value": 1700 },
+      "count": {
+        "mode": "absolute",
+        "value": 1700
+      },
       "sentinel": "Ref Data NULL"
     },
     {
       "slot": "dyn_neg",
       "name": "FromBigRefList_fffffffffffffffe",
       "kind": "main",
-      "count": { "mode": "absolute", "value": 1700 },
+      "count": {
+        "mode": "neg_baseline",
+        "appended": 1700
+      },
       "sentinel": "Ref Data NULL",
-      "note": "EXT_FROM_ADDRESS key -2; the name is the 16-character bit pattern, never a sign test"
+      "note": "EXT_FROM_ADDRESS key -2; source baseline (npp 1, node 7629) + 1700, name is the 16-character bit pattern"
     },
     {
       "slot": "idx_from_small",
       "name": "FromBigRefList_<F_SMALL>#0",
       "kind": "index",
-      "count": { "mode": "absent" }
+      "count": {
+        "mode": "absent"
+      }
     },
     {
       "slot": "idx_from_1700",
       "name": "FromBigRefList_<F_1700>#0",
       "kind": "index",
-      "count": { "mode": "absent" }
+      "count": {
+        "mode": "absent"
+      }
     },
     {
       "slot": "idx_from_1701",
       "name": "FromBigRefList_<F_1701>#0",
       "kind": "index",
-      "count": { "mode": "absent" }
+      "count": {
+        "mode": "absent"
+      }
     },
     {
       "slot": "idx_to_big",
       "name": "BigRefList_<T_BIG>#0",
       "kind": "index",
-      "count": { "mode": "absolute", "value": 1700 }
+      "count": {
+        "mode": "absolute",
+        "value": 1700
+      }
     },
     {
       "slot": "idx_neg",
       "name": "FromBigRefList_fffffffffffffffe#0",
       "kind": "index",
-      "count": { "mode": "absolute", "value": 1700 }
+      "count": {
+        "mode": "neg_baseline",
+        "appended": 1700
+      }
     }
   ]
 }

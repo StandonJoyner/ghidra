@@ -204,8 +204,36 @@ public class ReferencesWritePayload extends GhidraScript {
 			returnGap(lines, manifest, "reason=scratch-block-exists name=" + BLOCK_NAME);
 		}
 
-		lines.add("BASE table=" + token(MAIN_FROM) + " rows=" + fromTable.getRecordCount());
-		lines.add("BASE table=" + token(MAIN_TO) + " rows=" + toTable.getRecordCount());
+		// Baseline, measured on the untouched source store before any write. The
+		// negative key is NOT a fresh row: both corpora already carry references
+		// from Address.EXT_FROM_ADDRESS (npp one, node 7629 = the DA231 M1
+		// FromBigRefList_fffffffffffffffe source row count), so that list's
+		// expectation is "baseline here + 1700 constructed", never a flat 1700.
+		long negKey = addrMap.getKey(Address.EXT_FROM_ADDRESS, false);
+		DBRecord negRow = getRecord(fromTable, negKey);
+		int negRefs = negRow == null ? 0 : negRow.getIntValue(refCountCol(fromTable));
+		int negDataCol = indexOf(fromTable.getSchema().getFieldNames(), "Ref Data");
+		boolean negBlob = negRow != null && negDataCol >= 0 &&
+			negRow.getBinaryData(negDataCol) != null;
+		Table negBefore = handle.getTable(dynName(addrMap, Address.EXT_FROM_ADDRESS, true));
+		long negRowsBefore = negBefore == null ? 0 : negBefore.getRecordCount();
+		boolean negRowNew = negRow == null;
+
+		long baseFrom = fromTable.getRecordCount();
+		long baseTo = toTable.getRecordCount();
+		lines.add("BASE table=" + token(MAIN_FROM) + " rows=" + baseFrom);
+		lines.add("BASE table=" + token(MAIN_TO) + " rows=" + baseTo);
+		lines.add("BASE key=" + Long.toHexString(negKey) + " present=" + (negRow == null ? 0 : 1) +
+			" refs=" + (negRow == null ? "ABSENT" : Integer.toString(negRefs)) + " blob=" +
+			(negBlob ? 1 : 0) + " dynRows=" +
+			(negBefore == null ? "ABSENT" : Long.toString(negRowsBefore)) + " rowNew=" +
+			(negRowNew ? 1 : 0));
+
+		for (long offset : new long[] { F_SMALL, F_1700, F_1701, F_MOVE, F_DEL, F_UPD }) {
+			if (refs.getReferencesFrom(addr(offset)).length != 0) {
+				returnGap(lines, manifest, "reason=anchor-not-empty offset=" + hex(offset));
+			}
+		}
 
 		int tx = currentProgram.startTransaction("ls7-m2-stage-a");
 		boolean committed = false;
@@ -247,6 +275,7 @@ public class ReferencesWritePayload extends GhidraScript {
 		// Post-construction shape, read back through the table API, not through
 		// the reference manager (so a reader bug cannot make the assertions pass).
 		boolean shapes = true;
+		boolean indices = true;
 		slot(lines, "main_from", MAIN_FROM, "main", handle);
 		slot(lines, "main_to", MAIN_TO, "main", handle);
 		shapes &= boundary(lines, "dyn_from_small", addrMap, addr(F_SMALL), true, THRESHOLD - 1,
@@ -255,17 +284,51 @@ public class ReferencesWritePayload extends GhidraScript {
 		shapes &= boundary(lines, "dyn_from_1701", addrMap, addr(F_1701), true, THRESHOLD + 1,
 			handle);
 		shapes &= boundary(lines, "dyn_to_big", addrMap, addr(T_BIG), false, THRESHOLD, handle);
-		shapes &= boundary(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true, THRESHOLD,
-			handle);
-		indexSlot(lines, "idx_from_small", addrMap, addr(F_SMALL), true, handle);
-		indexSlot(lines, "idx_from_1700", addrMap, addr(F_1700), true, handle);
-		indexSlot(lines, "idx_from_1701", addrMap, addr(F_1701), true, handle);
-		indexSlot(lines, "idx_to_big", addrMap, addr(T_BIG), false, handle);
-		indexSlot(lines, "idx_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle);
+		// The negative-key list is baseline + 1700, not a flat 1700.
+		shapes &= boundary(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true,
+			negRefs + THRESHOLD, handle);
+		indices &= indexSlot(lines, "idx_from_small", addrMap, addr(F_SMALL), true, handle, false);
+		indices &= indexSlot(lines, "idx_from_1700", addrMap, addr(F_1700), true, handle, true);
+		indices &= indexSlot(lines, "idx_from_1701", addrMap, addr(F_1701), true, handle, true);
+		indices &= indexSlot(lines, "idx_to_big", addrMap, addr(T_BIG), false, handle, true);
+		indices &= indexSlot(lines, "idx_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle,
+			true);
 		constructed(lines, "dyn_from_1700", addrMap, addr(F_1700), true, handle);
 		constructed(lines, "dyn_from_1701", addrMap, addr(F_1701), true, handle);
 		constructed(lines, "dyn_to_big", addrMap, addr(T_BIG), false, handle);
-		constructed(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle);
+		if (!negRowNew) {
+			// The table existed in the source store, so the payload did not create
+			// it: the oracle denominator must count it as M1 baseline, not as new.
+			lines.add("PREEXISTING slot=dyn_neg name=" +
+				dynName(addrMap, Address.EXT_FROM_ADDRESS, true) + " rowsBefore=" + negRowsBefore);
+		}
+		else {
+			constructed(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle);
+		}
+
+		// Merge accounting: every construction target that must be its own row is
+		// checked by reference count, so a silent merge cannot hide inside a
+		// correct-looking total. Anchors: 1699 / 1700 / 1701 / 1700 / 1.
+		boolean anchors = true;
+		anchors &= anchor(lines, "dyn_from_small", addr(F_SMALL), THRESHOLD - 1, refs);
+		anchors &= anchor(lines, "dyn_from_1700", addr(F_1700), THRESHOLD, refs);
+		anchors &= anchor(lines, "dyn_from_1701", addr(F_1701), THRESHOLD + 1, refs);
+		anchors &= anchor(lines, "dyn_to_big", addr(T_BIG), THRESHOLD, refs);
+		anchors &= anchor(lines, "move", addr(F_MOVE), 1, refs);
+		anchors &= toSideMerge(lines, refs, THRESHOLD);
+		long fromDelta = fromTable.getRecordCount() - baseFrom;
+		long toDelta = toTable.getRecordCount() - baseTo;
+		long modelFrom = 1704 + (negRowNew ? 1 : 0);
+		long fromAfter = fromTable.getRecordCount();
+		long toAfter = toTable.getRecordCount();
+		lines.add("AFTER-A table=" + token(MAIN_FROM) + " rows=" + fromAfter + " delta=" +
+			fromDelta + " model=" + modelFrom + " match=" + (fromDelta == modelFrom ? 1 : 0));
+		lines.add("AFTER-A table=" + token(MAIN_TO) + " rows=" + toAfter + " delta=" + toDelta +
+			" model=6802 match=" + (toDelta == 6802 ? 1 : 0));
+		lines.add("ACCT from_delta=" + fromDelta + " from_model=" + modelFrom + " to_delta=" +
+			toDelta + " to_model=6802 negRowNew=" + (negRowNew ? 1 : 0) + " anchors=" +
+			(anchors ? 1 : 0) + " match=" + (fromDelta == modelFrom && toDelta == 6802 ? 1 : 0));
+		shapes &= anchors && fromDelta == modelFrom && toDelta == 6802;
 
 		dynKey(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle);
 		dynKey(lines, "dyn_from_1701", addrMap, addr(F_1701), true, handle);
@@ -281,15 +344,20 @@ public class ReferencesWritePayload extends GhidraScript {
 			zero &= value == 0;
 		}
 		lines.add("ZERO stage=A sevenCountersAllZero=" + zero);
-		lines.add("SHAPE stage=A constructedShapeMatches=" + shapes);
-		write(manifest, lines, zero && shapes, "stage=A");
+		lines.add("SHAPE stage=A constructedShapeMatches=" + shapes + " indicesPaired=" +
+			indices + " accountingMatches=" + shapes);
+		write(manifest, lines, zero && shapes && indices, "stage=A");
 		if (!zero) {
 			throw new IllegalStateException("stage A is switch-off but a counter moved: " +
 				countersText(counters));
 		}
 		if (!shapes) {
 			throw new IllegalStateException(
-				"stage A: a constructed list does not match the payload model");
+				"stage A: a constructed list does not match the payload model (see ACCT)");
+		}
+		if (!indices) {
+			throw new IllegalStateException(
+				"stage A: a constructed list has no paired #0 index sibling");
 		}
 		println("ReferencesWritePayload> " + manifest);
 	}
@@ -480,15 +548,11 @@ public class ReferencesWritePayload extends GhidraScript {
 		count(lines, "dyn_from_1701", dynName(addrMap, addr(F_1701), true), "main", handle);
 		count(lines, "dyn_to_big", dynName(addrMap, addr(T_BIG), false), "main", handle);
 		count(lines, "dyn_neg", dynName(addrMap, Address.EXT_FROM_ADDRESS, true), "main", handle);
-		count(lines, "idx_from_small", dynName(addrMap, addr(F_SMALL), true) + "#0", "index",
-			handle);
-		count(lines, "idx_from_1700", dynName(addrMap, addr(F_1700), true) + "#0", "index",
-			handle);
-		count(lines, "idx_from_1701", dynName(addrMap, addr(F_1701), true) + "#0", "index",
-			handle);
-		count(lines, "idx_to_big", dynName(addrMap, addr(T_BIG), false) + "#0", "index", handle);
-		count(lines, "idx_neg", dynName(addrMap, Address.EXT_FROM_ADDRESS, true) + "#0", "index",
-			handle);
+		count(lines, "idx_from_small", addrMap, addr(F_SMALL), true, handle);
+		count(lines, "idx_from_1700", addrMap, addr(F_1700), true, handle);
+		count(lines, "idx_from_1701", addrMap, addr(F_1701), true, handle);
+		count(lines, "idx_to_big", addrMap, addr(T_BIG), false, handle);
+		count(lines, "idx_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle);
 		dynKey(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle);
 		dynKey(lines, "dyn_to_big", addrMap, addr(T_BIG), false, handle);
 		lines.add("REFDATA main_from=" + refDataKind(handle, MAIN_FROM) + " main_to=" +
@@ -614,9 +678,118 @@ public class ReferencesWritePayload extends GhidraScript {
 			table.getRecordCount() + " name=" + name);
 	}
 
-	private void indexSlot(List<String> lines, String slot, AddressMap addrMap, Address address,
+	/**
+	 * Stage C count for an index slot: `rows` is the number of index entries (what
+	 * `dbdump --list` reports for the `<table>#<column>` label), `mainRows` is the
+	 * primary table's record count. The Java side has no table named `<table>#0`,
+	 * so the entries are counted through the index iterator.
+	 */
+	private void count(List<String> lines, String slot, AddressMap addrMap, Address address,
 			boolean isFrom, DBHandle handle) {
-		slot(lines, slot, dynName(addrMap, address, isFrom) + "#0", "index", handle);
+		String label = dynName(addrMap, address, isFrom) + "#0";
+		Table table = handle.getTable(dynName(addrMap, address, isFrom));
+		if (table == null) {
+			lines.add("COUNT slot=" + slot + " kind=index state=ABSENT name=" + label);
+			return;
+		}
+		int[] columns = table.getIndexedColumns();
+		long mainRows = table.getRecordCount();
+		long entries = -1;
+		if (columns.length == 1) {
+			try {
+				long count = 0;
+				db.RecordIterator it = table.indexIterator(0);
+				while (it.hasNext()) {
+					it.next();
+					count++;
+				}
+				entries = count;
+			}
+			catch (Exception e) {
+				entries = -1;
+			}
+		}
+		lines.add("COUNT slot=" + slot + " kind=index state=PRESENT rows=" +
+			(entries < 0 ? "ERROR" : Long.toString(entries)) + " mainRows=" + mainRows +
+			" columns=" + (columns.length == 0 ? "none" : join(columns)) + " name=" + label);
+	}
+
+	/**
+	 * Index sibling probe. The `<table>#<column>` label is synthesized by the
+	 * native reader from the master record's indexedColumn (native_reader.rs
+	 * `label()`), and the Java side has no such table name: the backing table
+	 * carries the primary table's name, so `DBHandle.getTable(name + "#0")`
+	 * returns null. Reach it the way the product does: getIndexedColumns() +
+	 * indexIterator(column), and count the entries.
+	 */
+	private boolean indexSlot(List<String> lines, String slot, AddressMap addrMap, Address address,
+			boolean isFrom, DBHandle handle, boolean expectPresent) {
+		String name = dynName(addrMap, address, isFrom);
+		Table table = handle.getTable(name);
+		if (table == null) {
+			lines.add("IDX slot=" + slot + " table=" + name + "#? state=ABSENT expectPresent=" +
+				(expectPresent ? 1 : 0));
+			return !expectPresent;
+		}
+		int[] columns = table.getIndexedColumns();
+		long rows = table.getRecordCount();
+		long entries = -1;
+		if (columns.length == 1) {
+			try {
+				long count = 0;
+				db.RecordIterator it = table.indexIterator(0);
+				while (it.hasNext()) {
+					it.next();
+					count++;
+				}
+				entries = count;
+			}
+			catch (Exception e) {
+				entries = -1;
+			}
+		}
+		boolean paired = columns.length == 1 && columns[0] == 0 && entries == rows;
+		lines.add("IDX slot=" + slot + " state=PRESENT table=" + name + "#0" + " columns=" +
+			(columns.length == 0 ? "none" : join(columns)) + " entries=" +
+			(entries < 0 ? "ERROR" : Long.toString(entries)) + " rows=" + rows + " paired=" +
+			(paired ? 1 : 0) + " expectPresent=" + (expectPresent ? 1 : 0));
+		return expectPresent && paired;
+	}
+
+	private boolean anchor(List<String> lines, String slot, Address address, int expected,
+			ReferenceManager refs) {
+		int actual = refs.getReferencesFrom(address).length;
+		lines.add("ANCHOR slot=" + slot + " addr=" + address + " refs=" + actual + " expected=" +
+			expected + " match=" + (actual == expected ? 1 : 0));
+		return actual == expected;
+	}
+
+	private boolean toSideMerge(List<String> lines, ReferenceManager refs, int count) {
+		int mismatches = 0;
+		int firstBad = -1;
+		for (int i = 0; i < count; i++) {
+			int actual = refs.getReferencesFrom(addr(RANGE_F_TO + i * STEP)).length;
+			if (actual != 1) {
+				mismatches++;
+				if (firstBad < 0) {
+					firstBad = i;
+				}
+			}
+		}
+		lines.add("MERGE slot=to_side_froms n=" + count + " eachRefs=1 mismatches=" + mismatches +
+			" firstBad=" + firstBad);
+		return mismatches == 0;
+	}
+
+	private static String join(int[] values) {
+		StringBuilder text = new StringBuilder();
+		for (int i = 0; i < values.length; i++) {
+			if (i > 0) {
+				text.append(',');
+			}
+			text.append(values[i]);
+		}
+		return text.toString();
 	}
 
 	private void count(List<String> lines, String slot, String name, String kind, DBHandle handle) {
