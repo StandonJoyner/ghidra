@@ -112,7 +112,7 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
 		ReferenceNativeRowSwitch.recordIndexDecode(false);
 		ReferenceNativeRowSwitch.recordWriteRefused(
 			ReferenceNativeRowSwitch.REFUSE_NULL_SENTINEL_NO_DYNTABLE);
-		ReferenceNativeRowSwitch.recordDeleteRefused("TEST_DELETE");
+		ReferenceNativeRowSwitch.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
 
 		assertArrayEquals("the switch off must leave all seven counters inert", before,
 			counters());
@@ -157,9 +157,13 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
 		assertEquals("a write refusal is not a delete refusal", deleteRefused,
 			ReferenceNativeRowSwitch.deleteRefused());
 
-		ReferenceNativeRowSwitch.recordDeleteRefused("TEST_STORAGE");
+		ReferenceNativeRowSwitch.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
+		assertEquals("both write-refusal causes share the one counter", writeRefused + 2,
+			ReferenceNativeRowSwitch.writeRefused());
+
+		ReferenceNativeRowSwitch.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
 		assertEquals(deleteRefused + 1, ReferenceNativeRowSwitch.deleteRefused());
-		assertEquals(writeRefused + 1, ReferenceNativeRowSwitch.writeRefused());
+		assertEquals(writeRefused + 2, ReferenceNativeRowSwitch.writeRefused());
 
 		System.out.println("WIRING-COUNTS adapter " + ReferenceNativeRowSwitch.countersText());
 	}

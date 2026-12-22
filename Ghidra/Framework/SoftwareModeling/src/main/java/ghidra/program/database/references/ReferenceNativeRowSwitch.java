@@ -45,10 +45,17 @@ final class ReferenceNativeRowSwitch {
 	static final String ENABLED_PROP = "ghidra.db.nativeReferenceRowCodec.enabled";
 
 	/**
-	 * Documented refusal reason for a {@code Ref Data} row written as NULL while the
-	 * dynamic table it must pair with is missing (design §4.4.6).
+	 * Refusal reason for a storage-layer {@code IOException} on a row write or row
+	 * delete (design §4.4.5). The {@code reason} value set is fixed by design §4.4.5;
+	 * a new value must be added there first.
 	 */
-	static final String REFUSE_NULL_SENTINEL_NO_DYNTABLE = "NULL_SENTINEL_NO_DYNTABLE";
+	static final String REFUSE_STORAGE_IO = "storage-io";
+
+	/**
+	 * Refusal reason for a {@code Ref Data} row written as NULL while the dynamic
+	 * table it must pair with is missing (design §4.4.6).
+	 */
+	static final String REFUSE_NULL_SENTINEL_NO_DYNTABLE = "null-sentinel-no-dyntable";
 
 	/*
 	 * Counter semantics (design §4.4.1/§4.4.2):
@@ -150,9 +157,11 @@ final class ReferenceNativeRowSwitch {
 	 * <p>
 	 * The two write-refusal causes (storage refusal and the NULL-sentinel pairing
 	 * failure of §4.4.6) share this one counter and are told apart by
-	 * {@code reason}; the line is printed once and the headless harness writes it to
-	 * both {@code invariants.txt} and the stage log (owner ruling 2026-12-22).
-	 * @param reason refusal reason token, e.g. {@link #REFUSE_NULL_SENTINEL_NO_DYNTABLE}
+	 * {@code reason} ({@link #REFUSE_STORAGE_IO} /
+	 * {@link #REFUSE_NULL_SENTINEL_NO_DYNTABLE}); the line is printed once and the
+	 * headless harness writes it to both {@code invariants.txt} and the stage log
+	 * (owner ruling 2026-12-22).
+	 * @param reason refusal reason token, one of the design §4.4.5 values
 	 */
 	static void recordWriteRefused(String reason) {
 		if (!isEnabled()) {

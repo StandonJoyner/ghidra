@@ -453,14 +453,17 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
   "本域无 delete 调用面、`deleteRefused=0` 恒真"（`l2-slice-relocation-design.md:318`）。
 - **拒绝明细**：拒绝点额外输出一行 `REFUSE reason=<...>`，**同时进 `invariants.txt` 与 stage 日志**
   （两处都写，owner 裁定 2026-12-22）；不并入 `wiring-counts.txt` 的六格。
+- **`reason` 取值集合（2026-12-22 定名，owner 裁定）**：`storage-io`（存储层 `IOException`，写/删同用）/
+  `null-sentinel-no-dyntable`（`Ref Data = NULL` 无对应动态表，§4.4.6）。**新增取值必须先同步这一行**，
+  产品侧常量只从该集合取值，不得散落裸字符串。
 
 #### 4.4.6 `Ref Data` 的 NULL 写侧语义
 
 - **透传**：native 行写接到 `Ref Data = NULL` 时**必须原样透传**（写 NULL；不写空 blob、不写 0 长度）；
   内核不得把 NULL 归一成空列表（§0 事实 2、契约不变量 3）。
 - **配对检查**：主行 `Ref Data = NULL` 时**必须存在对应动态表**（表名 = 该主行地址键的十六进制，§4.4.7）；
-  不存在则**显式拒绝并记账**：记 `writeRefused` + 输出 `REFUSE reason=NULL_SENTINEL_NO_DYNTABLE`，
-  并抛 `IOException`（适配器已声明），不得静默写。
+  不存在则**显式拒绝并记账**：记 `writeRefused` + 输出 `REFUSE reason=null-sentinel-no-dyntable`
+  （取值集合见 §4.4.5），并抛 `IOException`（适配器已声明），不得静默写。
 - **非 NULL 侧**：`Ref Data` 非空时不得有同名动态表（§4.2 判据 4）；该项是读侧形态判据，写侧不做该检查。
 - **窗口**：建表（阶段 A）先于写 NULL 主行（阶段 B），顺序见 §4.4.4；不得出现"主行先 NULL、动态表后建"
   的中间态（该中间态读回会抛 `IOException`，`BigRefListV0.java:112-114`）。

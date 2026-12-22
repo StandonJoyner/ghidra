@@ -2948,7 +2948,7 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 3. **七格与偏离**：`rowWrites`/`rowDeletes`/`rowReads`/`nativeDecodes`/`javaDecodes`/`writeRefused`/`deleteRefused`；`rowDeletes` 是 §4.4.1 对 `LS-6` 六格的**刻意偏离**（反空真值需要成功删除计数），只破这一格。
 4. **`maintenanceWrites`/`fallbackWarnings` 不落本域**：沿用 DA230 全局口径只读、不按域归因、不写 0。
 5. **开关关时计数入口惰性**：本单无调用点，门只能落在类内；否则「全 0」是空真值（§4.4.1 反空真值门，`M1` 的 `servedRows=0` 教训）。
-6. **拒绝只捕 `IOException`**：计后原样重抛；运行期异常上抛不入计数；`writeRefused` 两因共用一格，靠 `REFUSE reason=` 区分，该行打印一次、由 headless 侧同时写 `invariants.txt` 与 stage 日志（§4.4.5，owner 裁定 2026-12-22）。
+6. **拒绝只捕 `IOException`**：计后原样重抛；运行期异常上抛不入计数；`writeRefused` 两因共用一格，靠 `REFUSE reason=` 区分，该行打印一次、由 headless 侧同时写 `invariants.txt` 与 stage 日志（§4.4.5，owner 裁定 2026-12-22）。**`reason` 取值集合（owner 定名 2026-12-22）＝`storage-io`（存储层 `IOException`，写/删同用）与 `null-sentinel-no-dyntable`（`Ref Data = NULL` 无动态表，§4.4.6）**，两者都写成开关类常量、不散落裸字符串；新增取值须先同步 §4.4.5 那一行。
 7. **docs 补口径单不发号**：它只落 §4.4 判据、不落产品；由本条一并说明，不另占号。
 
 ### 二、docs 补口径单（不发号，分支 `docs/ls7-m2-close` = `042aebed`）
@@ -2997,7 +2997,7 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 ### 七、落点
 
 1. 本条（`DA234`）。
-2. `design/l2-slice-references-design.md` §4.1 `M2` 行状态改「`M2` 前置已落：§4.4 补口径 + 开关骨架 `ReferenceNativeRowSwitch` 就位（DA234）；接线未开工」。
+2. `design/l2-slice-references-design.md` §4.1 `M2` 行状态改「`M2` 前置已落：§4.4 补口径 + 开关骨架 `ReferenceNativeRowSwitch` 就位（DA234）；接线未开工」；§4.4.5 增「`reason` 取值集合：`storage-io` / `null-sentinel-no-dyntable`，新增取值须先同步本行」，§4.4.6 的 token 归一为该集合。
 3. `STAGE-INDEX.md`：§2 `LS-7` 行、§4 第 6 行、§4.1 `LS-7` 行均改「`M2` 前置已落、骨架就位、接线未开工（DA234，2026-12-22）」，并把「`M1` 期间没有产品开关」与现状分开。
 4. `decision-log.md`：全局索引加 `DA234` 行；收号自检改「最大正式号 `DA234`、首个可用 `DA235`」。
 
