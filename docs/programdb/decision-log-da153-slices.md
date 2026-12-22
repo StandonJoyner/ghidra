@@ -2856,3 +2856,81 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - `forSchema` **独立小单**（D6）。
 - `nativeReferenceRowCodec` **无开关**（不属本片）。
 - `M3` 出口未开工；undo/redo strict 未纳入（§八）。
+
+---
+
+## DA233 `LS-6` `M3` 关账（Function 域出口取证：两语料 digest 差分对、跨引擎互读、表数对账、非退化复跑）（2026-12-22）
+
+**日期**：2026-12-22　**基线**：`38e38761`（`master`；`M3` 期间入库 PR #72、#73）
+**状态**：`LS-6` `M3` **已关账** ⇒ **全片 `M0`–`M3` 关账**。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，**不动 `LS-7`/`LS-8` 已关账正文**，不改历史 DA 正文。
+**编号**：`DA233`。收号自检（2026-12-22，`38e38761`）：`decision-log*.md` 内最大正式号为 `DA232`（2026-12-22 `LS-6` `M2` 关账单），`DA233` 未被占用（仅 `decision-log.md`「首个可用号」的前向引用里出现 `DA233`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、裁定（先钉口径）
+
+1. **`M3` 关账判据**＝片设计 §4.2 五条全过 + 加项掩码比对取真跑 `MASKED-IDENTICAL` + 表数对账 + 非退化复跑失败集 `new=0 gone=0`。首跑 `MASKED-DIFF` **不作关账依据**，只作缺陷发现。
+2. **取真跑为准**：首跑暴露的 `Composite Data Types#8` 差异经归因为**工具计数口径 + 取证负载自身随机性**，修 payload 与 nondegradation 脚本后重跑取真跑，两语料 `MASKED-IDENTICAL`。
+3. **标签两表不在本片 `M3` 出口内**（随 D1 另单，§4.2 第 2 条订正），**不写通过**。
+4. **`Function Data` 的 `bodyfnv` 变化不是差异**：返回类型从自建结构体换成既有类型，**两腿始终相同**。
+5. 本单不改代码、ABI、`.gbf` 布局、开关默认；历史 DA（含 `LS-7`/`LS-8` 关账正文）一律不改。
+
+### 二、`M3` 入库（PR #72–#73）
+
+| PR | 内容 | 规模 | master |
+|---|---|---|---|
+| #72 `docs/ls6-m3-exit-evidence` | 出口取证工具 + 设计订正 + README | 4 文件 +1041/−17（设计订正 +39/−17、README +116、`run-ls6-function-m3-pair.sh` +658、`run-ls6-m3-nondegradation.sh` +228） | `b9b65c0e` |
+| #73 `fix/ls6-m3-payload-and-anchors` | payload 返回类型与 nondegradation 锚点/skip 名单 | 2 文件 +171/−12（`FunctionWritePayload.java` +102/−11、`run-ls6-m3-nondegradation.sh` +69/−1） | `38e38761` |
+
+### 三、首跑与取真跑
+
+| run | 结果 | 读数 |
+|---|---|---|
+| 首跑 `51050294492` | §4.2 五条全过；加项 **`MASKED-DIFF`** | 两语料 `diffRows=13 maskedRows=13 unmaskedRows=0 lenDiff=2` |
+| 取真跑 `51064354380` | 两语料 **`MASKED-IDENTICAL`** | npp `tables=100 compared=74 diffRows=12 maskedRows=12 lenDiff=0`；node `tables=114 compared=88 diffRows=12 maskedRows=12 lenDiff=0` |
+
+### 四、归因（首跑 `Composite Data Types#8`）
+
+- `Composite Data Types#8` 是**零列索引表**（`fields=` 空、键 `0x33=IndexField(Long,Long)` 定长 16B），两腿行体均空体。
+- 工具 `lenDiff` 计的是**单边键**而非字节——名字叫 len，数的不是字节，首跑 `lenDiff=2` 由此而来。
+- `#3`（Category 索引）`lenDiff=0` 证明**主键与 Category 相同**，变的是列 8 `Source Data Type ID`；列 8 落在掩码窗口 `[n-32,n-8)` 内（覆盖列 8/9/10）。
+- **实际原因**：`M2` 写腿新建 `LS6M2-RET` 走 `UniversalIdGenerator.nextID()` **每 JVM 随机**，属「**掩码字段经由索引键泄漏**」，**每次必现**，与 `maxKey`/`alloc_put_key` 无关（同 run `Memory Blocks`/`Sub Memory Blocks` 掩码全绿）。
+
+### 五、修复
+
+1. **payload 不新建 datatype**：16B 返回值改用既有 `IMAGE_RESOURCE_DATA_ENTRY`，两腿 `satisfied=true`；manifest `unid` npp `3453bc161fe13deb`、node `3453bc1c35017ca9`，**同语料两腿逐字相同**。
+2. **`run-ls6-m3-nondegradation.sh` 锚点回退**：不传基线时按「锚点数字 + 内置已知 skip 名单（DB 30 / SM 3，取自 run `51050294492`）」判定；**传基线仍按基线**。
+
+### 六、判据读数（取真跑）
+
+- 两语料 `main-digest` / `index-digest` / `payload` **全 `MATCH`**（`Function Data` **8,359 / 64,899**）。
+- `cross-engine MATCH`（关行级两开关、全局三开关开）。
+- `table-count MATCH tables=100 / 114`，且**逐表 oracle == `dbdump --list`**。
+- **8 次 `dbdump --verify` 全 `exit 0`**。
+- nondegrade：`:DB:test` **643/0/0/30**、`:SoftwareModeling:test` **1210/0/0/4**（锚点 `1205/0/0/3`，额外 skip 仅 `SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree`），失败集 **`new=0 gone=0`**。
+
+### 七、口径说明（`bodyfnv` 变化）
+
+- `Function Data` 的 `bodyfnv` 与本片上一轮不同（npp `f5489d0b…` → `14cd5014…`，node `f5d1a867…` → `346d082f…`），原因是返回类型从自建结构体换成既有类型。
+- **两腿始终相同，不是差异**；不因该变化放宽 digest 判据。
+
+### 八、门禁
+
+- `unexempted=858`（**未再变**）、`baseline=555`、`declarations/exports=321/321`、`mem-regression` 151/0/0/0、Rust **678 passed**。
+
+### 九、机制类契约事实（单列）
+
+1. **计数器的名字要和它真正数的东西一致**：`lenDiff` 数的是**单边键**却叫 len，首跑因此把「键集合单边差」读成「字节长度差」，归因多绕一层。
+2. **取证负载自身必须确定**：负载用 `UniversalIdGenerator.nextID()` 这类每 JVM 随机的值，会把随机性伪造成「产品差异」，且每次必现。
+
+### 十、落点
+
+1. 本条（`DA233`）。
+2. `design/l2-slice-function-design.md`：文首状态改 `M3` 已关账（全片关账）、§4.1 `M3` 行改「已关账」；新增 §4.2.1「`M3` 结果」表。
+3. `STAGE-INDEX.md`：`LS-6` 行改 `M0`–`M3` 全关账并附判据数字。
+4. `decision-log.md`：全局索引加 `DA233` 行；收号自检改「最大正式号 `DA233`、首个可用 `DA234`」。
+
+### 十一、残余
+
+- 标签两表随 **D1 另单**、未纳入 `M3`。
+- undo/redo strict 未纳入。
+- 掩码只套既有 **7 组**、未扩。
+- 证据只在 CI artifact `ls6-m3-pair` / `ls6-m3-nondegradation`，未入仓。

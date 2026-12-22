@@ -12,13 +12,14 @@
 > **状态（2026-12-22 更新）：`M0` 已关账（DA219 文档面 + PR #22 开关骨架）；`M1` **已关账**
 > （DA230，2026-12-22：两语料两腿逐行相等 + 六入口 oracle + 4 份 `dbdump --verify` exit 0 + ⑤ 构造负载两腿全 MATCH，
 > 见 §4.1.1）；`M2` **已关账**（DA232，2026-12-22：`Function Data`/`Thunk Functions` 两 symbolID 主表接线 + 子块行键复用修复 +
-> D3 三条式，见 §4.1.2）；`LS-6` 已立项（`DA-待定-ls6`）、分支 `l2/function` 已登记；`M3` 未开工。**
+> D3 三条式，见 §4.1.2）；`M3` **已关账**（DA233，2026-12-22：两语料 digest 差分对 + 跨引擎互读 + 表数对账 +
+> 非退化复跑，见 §4.2.1）⇒ **全片 `M0`–`M3` 关账**；`LS-6` 已立项（`DA-待定-ls6`）、分支 `l2/function` 已登记。**
 > 六条进入判据：① **已闭（DA230）**、②③ 满足、④ **已闭（契约 §10.7 于 2026-12-21 定稿）**、
 > ⑤ **已闭（DA230：两语料立目 digest 对 + 标签两表/thunk 索引构造负载）**、⑥ 已落字。
 > 历史口径保留：`node.exe` 的 `LS-8`/`A12` 19 表对拍（DA226）**不折算**为本片 ① 的第二语料腿——该轮 10 张索引表
 > `mode=off` 只有 digest 级，**索引表无行腿证据，digest 级不等价于逐键等价**；本片已另行立目复跑。
 > 本单**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；`M1` 工具层落在
-> `docs/programdb/tools/ls6-m1/`，产品零接线；`M2` 已产出产品接线（PR #68），`M3` 未开工。
+> `docs/programdb/tools/ls6-m1/`，产品零接线；`M2` 已产出产品接线（PR #68），`M3` 已关账（DA233）——全片 `M0`–`M3` 关账。
 
 ## 0 一句话
 
@@ -410,7 +411,7 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 | `M1-A` | 工具层（产品零接线）：`run-ls6-function-pair.sh` 两腿编排（trace → 索引 oracle → 主表 digest → `dbdump --verify` → trace/oracle 比对）+ `FunctionReadTrace.java` 覆盖 §3.3 六个读入口；只做 `bash -n` / `py_compile` 级静态校验 | `docs/programdb/tools/ls6-m1/` 下的脚本、探针与 README | 无（不跑语料；不接线产品） | **已完成（2026-12-21，`DA-待定-ls6`；未跑语料）** |
 | `M1` | 只读路径取证：npp 先跑 `dbdump --digest Function Data` vs Java `TableDigest.java`；`Thunk Functions` 空表形状 + 索引兄弟 `TableRawDigest.java -StoredKeys` 复跑；`Function Tags`/`Function Tag Map` 构造负载建表后读回 | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md` | ① 双语料**立目**闭（第二语料不折算）；语料 pin；`dbdump`；JDK 25 | **已关账（DA230，2026-12-22）**：两语料两腿 trace 33,414/33,414、259,574/259,574，比较行 33,412/33,412、259,572/259,572 全 `MATCH`；六入口 `RESULT: PASS`（npp `count=8351` / node `count=64891`）；4 份 `dbdump --verify` exit 0；⑤ 构造负载四项两腿全 `MATCH`，详见 §4.1.1 |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（`Flags` 八位组合、`Return Storage` null/非 null、`Calling Convention ID` 0/2/255、thunk 正反向、标签+映射增删）、索引维护写、跨引擎互读、undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 | **已关账（DA232，2026-12-22）**：只接 `Function Data`/`Thunk Functions` 两 symbolID 主表（标签两表未接，D1 另单；`forSchema` 未碰，D6）；D3 三条式两语料全 `MATCH`（`Function Data` 8,359/64,899），native 腿 `rowWrites=29 rowReads=20 nativeDecodes=20 javaDecodes=0 writeRefused=0 deleteRefused=0`、`fallbackWarnings=0`、`unsupportedIterators=1`、`thunk_main=1 thunk_index=1`、8 次 verify exit 0；子块行键复用修复（PR #70）见 §4.1.2 |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls6-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls6-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **已关账（DA233，2026-12-22）**：PR #72 `b9b65c0e`（4 文件 +1041/−17，取证工具 + 设计订正）、PR #73 `38e38761`（2 文件 +171/−12，payload 返回类型 + 锚点/skip 名单）；取真跑 run `51064354380` 两语料 `MASKED-IDENTICAL`（npp `tables=100 compared=74` / node `tables=114 compared=88`，`diffRows=12 maskedRows=12 lenDiff=0`），`main-digest`/`index-digest`/`payload` 全 MATCH（`Function Data` 8,359/64,899），`table-count MATCH` 且逐表 oracle == `--list`，8 次 verify exit 0，nondegrade `:DB:test 643/0/0/30`、`:SoftwareModeling:test 1210/0/0/4`、`new=0 gone=0`，详见 §4.2.1 |
 
 ### 4.1.1 `M1` 结果（2026-12-22，DA230，已关账）
 
@@ -485,6 +486,27 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 
 附加不变量（非出口判据，但 `M1`/`M2` 必查）：`fallbackWarnings=0`；`Thunk Functions#0` 与 `Function Tag Map#0`
 的索引行数 == 主表行数；`Function Data` / `Thunk Functions` 的键**不出现**由内核新分配的记录号（K1，§1.2）。
+
+### 4.2.1 `M3` 结果（2026-12-22，DA233，已关账）
+
+`M3` 依次入库 PR #72（`b9b65c0e`，4 文件 +1041/−17：取证工具 + 设计订正 + README）、PR #73（`38e38761`，2 文件 +171/−12：payload 返回类型 + nondegradation 锚点/skip 名单）。首跑 run `51050294492` 五条全过但加项 `MASKED-DIFF`（`diffRows=13 maskedRows=13 unmaskedRows=0 lenDiff=2`）；归因后修 payload 与脚本，取真跑 run `51064354380`。
+
+| 项 | npp | node |
+|---|---|---|
+| `Function Data` 行数 | 8,359 | 64,899 |
+| main-digest / index-digest / payload | `MATCH` ×3 | 同 |
+| cross-engine（关行级两开关、全局三开关开） | `MATCH` | 同 |
+| table-count（逐表 oracle == `--list`） | `MATCH tables=100` | `MATCH tables=114` |
+| 全库掩码（加项） | `MASKED-IDENTICAL tables=100 compared=74 diffRows=12 maskedRows=12 lenDiff=0` | `MASKED-IDENTICAL tables=114 compared=88 diffRows=12 maskedRows=12 lenDiff=0` |
+| `dbdump --verify` | 8 次全 `exit 0`（两语料合计） | — |
+| nondegrade（套件级） | `:DB:test` 643/0/0/30 | `:SoftwareModeling:test` 1210/0/0/4（锚点 1205/0/0/3） |
+| `bodyfnv` 变化（口径） | `f5489d0b…` → `14cd5014…` | `f5d1a867…` → `346d082f…` |
+
+- 非退化失败集 `new=0 gone=0`；额外 skip 仅 `SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree`。
+- 首跑差异归因：`Composite Data Types#8` 是零列索引表（键 `0x33=IndexField(Long,Long)` 定长 16B），工具 `lenDiff` 数的是**单边键**而非字节；`#3`（Category 索引）`lenDiff=0` 证明主键与 Category 相同，变的是列 8 `Source Data Type ID`（落在掩码窗口 `[n-32,n-8)` 内）；实际原因是 `M2` 写腿新建 `LS6M2-RET` 走 `UniversalIdGenerator.nextID()` 每 JVM 随机，属「掩码字段经由索引键泄漏」，与 `maxKey`/`alloc_put_key` 无关。
+- 修复：payload 不新建 datatype，16B 返回值改用既有 `IMAGE_RESOURCE_DATA_ENTRY`（两腿 `satisfied=true`，manifest `unid` npp `3453bc161fe13deb` / node `3453bc1c35017ca9`，同语料两腿逐字相同）；nondegradation 脚本不传基线时按「锚点数字 + 内置已知 skip 名单（DB 30 / SM 3）」判定，传基线仍按基线。
+- `bodyfnv` 变化原因是返回类型从自建结构体换成既有类型，**两腿始终相同**，不因该变化放宽判据。
+- 门禁：`unexempted=858`（未再变）、`baseline=555`、`declarations/exports=321/321`、mem 151/0/0/0、Rust 678 passed。机制类契约事实见 DA233 §九；残余见 DA233 §十一（标签两表随 D1 另单、undo/redo strict 未纳入、掩码只套既有 7 组、证据只在 artifact）。
 
 ### 4.3 证据落盘口径
 
