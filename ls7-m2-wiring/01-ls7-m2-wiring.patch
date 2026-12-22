@@ -337,6 +337,33 @@ index 7d04e306..be59be5f 100644
  	}
  
  	@Override
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/RefListV0.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/RefListV0.java
+index 8598e284..2b539ac4 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/RefListV0.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/RefListV0.java
+@@ -293,6 +293,11 @@ class RefListV0 extends RefList {
+ 		numRefs = 0;
+ 		refData = EMPTY_DATA;
+ 		if (adapter != null) {
++			// LS-7 M2 (W9): the main-row delete is counted once, at the adapter
++			// (W2/W4), which is also where the last-ref delete of removeRef lands.
++			// No counter is added here: design §4.4.2 forbids an orchestration-layer
++			// counter and a second count would break the manifest denominator
++			// (design §4.4.3 note on not counting one clear twice).
+ 			adapter.removeRecord(key);
+ 		}
+ 	}
+@@ -526,6 +531,10 @@ class RefListV0 extends RefList {
+ 			if (!isFrom) {
+ 				record.setByteValue(ToAdapter.REF_LEVEL_COL, refLevel);
+ 			}
++			// LS-7 M2 (W8): the re-encoded main row is written through the adapter,
++			// where the switch counts it once (W1/W3). No counter is added here:
++			// design §4.4.2 forbids an orchestration-layer counter and a second count
++			// would break the manifest denominator (design §4.4.3 note).
+ 			adapter.putRecord(record);
+ 		}
+ 	}
 diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java
 index dc419187..79e33b5b 100644
 --- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/references/ReferenceNativeRowSwitch.java
@@ -497,7 +524,7 @@ index a8c0e8aa..dffd0a2f 100644
  
  	@Override
 diff --git a/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java
-index a09f007d..ce0534a6 100644
+index a09f007d..524d634f 100644
 --- a/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java
 +++ b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/references/ReferenceNativeRowWiringTest.java
 @@ -17,47 +17,55 @@ package ghidra.program.database.references;
@@ -609,7 +636,7 @@ index a09f007d..ce0534a6 100644
  		}
  	}
  
-@@ -183,6 +198,263 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
+@@ -183,6 +198,334 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
  		assertEquals(before[5], ReferenceNativeRowSwitch.writeRefused());
  	}
  
@@ -669,6 +696,77 @@ index a09f007d..ce0534a6 100644
 +			ReferenceNativeRowSwitch.deleteRefused());
 +
 +		System.out.println("WIRING-COUNTS adapter " + ReferenceNativeRowSwitch.countersText());
++	}
++
++	@Test
++	public void testW8UpdateRecordCountsOneRowWriteThroughTheAdapter() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		Address from = addr(0x6000);
++		Address to = addr(0x7000);
++		RefListV0 list = RefListV0.createNew(from, newFromAdapter(), program.getAddressMap(),
++			program, true);
++
++		long[] before = counters();
++		list.addRef(from, to, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false, 0);
++
++		assertEquals("W8 is one main-row write, counted once at the adapter (W1)", before[0] + 1,
++			ReferenceNativeRowSwitch.rowWrites());
++		assertEquals(before[1], ReferenceNativeRowSwitch.rowDeletes());
++		assertEquals("a small-list write is not a read", before[2],
++			ReferenceNativeRowSwitch.rowReads());
++	}
++
++	@Test
++	public void testW9RemoveAllCountsOneRowDeleteThroughTheAdapter() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		Address from = addr(0x6000);
++		Address to = addr(0x7000);
++		RefListV0 list = RefListV0.createNew(from, newFromAdapter(), program.getAddressMap(),
++			program, true);
++		list.addRef(from, to, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false, 0);
++		long key = program.getAddressMap().getKey(from, false);
++		assertNotNull("the W8 write must have landed before W9 runs",
++			program.getDBHandle().getTable(FromAdapter.FROM_REFS_TABLE_NAME).getRecord(key));
++
++		long[] before = counters();
++		list.removeAll();
++
++		assertEquals("W9 is one main-row delete, counted once at the adapter (W2)",
++			before[1] + 1, ReferenceNativeRowSwitch.rowDeletes());
++		assertEquals("a clear writes no row", before[0],
++			ReferenceNativeRowSwitch.rowWrites());
++		assertEquals("a clear is never refused", before[6],
++			ReferenceNativeRowSwitch.deleteRefused());
++		assertNull("the main row must be gone",
++			program.getDBHandle().getTable(FromAdapter.FROM_REFS_TABLE_NAME).getRecord(key));
++	}
++
++	@Test
++	public void testRemoveAllReferencesFromReachesW9AndCountsEachRowOnce() throws Exception {
++		ensureProgram();
++		System.setProperty(PROP, "true");
++
++		ReferenceManager referenceManager = program.getReferenceManager();
++		Address from = addr(0x9000);
++		Address to = addr(0x9100);
++		assertNotNull(referenceManager.addMemoryReference(from, to, RefType.READ,
++			SourceType.USER_DEFINED, 0));
++
++		long deletes = ReferenceNativeRowSwitch.rowDeletes();
++		long writes = ReferenceNativeRowSwitch.rowWrites();
++		referenceManager.removeAllReferencesFrom(from);
++
++		// One TO REFS row for the single reference (W4) plus the FROM REFS main row
++		// cleared by RefListV0.removeAll (W9 -> W2); each row is counted once.
++		assertEquals("W9 is reachable from the public API and counts each row once",
++			deletes + 2, ReferenceNativeRowSwitch.rowDeletes());
++		assertEquals("the clear writes no row", writes,
++			ReferenceNativeRowSwitch.rowWrites());
++		assertEquals(0, referenceManager.getReferencesFrom(from).length);
 +	}
 +
 +	@Test
@@ -873,7 +971,7 @@ index a09f007d..ce0534a6 100644
  	@Test
  	public void testEnablingTheSwitchChangesNoRowData() throws Exception {
  		ensureProgram();
-@@ -195,24 +467,46 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
+@@ -195,24 +538,46 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
  		String before = fromRowText(from);
  
  		System.setProperty(PROP, "true");

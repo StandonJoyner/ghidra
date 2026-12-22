@@ -257,6 +257,77 @@ public class ReferenceNativeRowWiringTest extends AbstractGenericTest {
 	}
 
 	@Test
+	public void testW8UpdateRecordCountsOneRowWriteThroughTheAdapter() throws Exception {
+		ensureProgram();
+		System.setProperty(PROP, "true");
+
+		Address from = addr(0x6000);
+		Address to = addr(0x7000);
+		RefListV0 list = RefListV0.createNew(from, newFromAdapter(), program.getAddressMap(),
+			program, true);
+
+		long[] before = counters();
+		list.addRef(from, to, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false, 0);
+
+		assertEquals("W8 is one main-row write, counted once at the adapter (W1)", before[0] + 1,
+			ReferenceNativeRowSwitch.rowWrites());
+		assertEquals(before[1], ReferenceNativeRowSwitch.rowDeletes());
+		assertEquals("a small-list write is not a read", before[2],
+			ReferenceNativeRowSwitch.rowReads());
+	}
+
+	@Test
+	public void testW9RemoveAllCountsOneRowDeleteThroughTheAdapter() throws Exception {
+		ensureProgram();
+		System.setProperty(PROP, "true");
+
+		Address from = addr(0x6000);
+		Address to = addr(0x7000);
+		RefListV0 list = RefListV0.createNew(from, newFromAdapter(), program.getAddressMap(),
+			program, true);
+		list.addRef(from, to, RefType.READ, 0, -1, true, SourceType.USER_DEFINED, false, false, 0);
+		long key = program.getAddressMap().getKey(from, false);
+		assertNotNull("the W8 write must have landed before W9 runs",
+			program.getDBHandle().getTable(FromAdapter.FROM_REFS_TABLE_NAME).getRecord(key));
+
+		long[] before = counters();
+		list.removeAll();
+
+		assertEquals("W9 is one main-row delete, counted once at the adapter (W2)",
+			before[1] + 1, ReferenceNativeRowSwitch.rowDeletes());
+		assertEquals("a clear writes no row", before[0],
+			ReferenceNativeRowSwitch.rowWrites());
+		assertEquals("a clear is never refused", before[6],
+			ReferenceNativeRowSwitch.deleteRefused());
+		assertNull("the main row must be gone",
+			program.getDBHandle().getTable(FromAdapter.FROM_REFS_TABLE_NAME).getRecord(key));
+	}
+
+	@Test
+	public void testRemoveAllReferencesFromReachesW9AndCountsEachRowOnce() throws Exception {
+		ensureProgram();
+		System.setProperty(PROP, "true");
+
+		ReferenceManager referenceManager = program.getReferenceManager();
+		Address from = addr(0x9000);
+		Address to = addr(0x9100);
+		assertNotNull(referenceManager.addMemoryReference(from, to, RefType.READ,
+			SourceType.USER_DEFINED, 0));
+
+		long deletes = ReferenceNativeRowSwitch.rowDeletes();
+		long writes = ReferenceNativeRowSwitch.rowWrites();
+		referenceManager.removeAllReferencesFrom(from);
+
+		// One TO REFS row for the single reference (W4) plus the FROM REFS main row
+		// cleared by RefListV0.removeAll (W9 -> W2); each row is counted once.
+		assertEquals("W9 is reachable from the public API and counts each row once",
+			deletes + 2, ReferenceNativeRowSwitch.rowDeletes());
+		assertEquals("the clear writes no row", writes,
+			ReferenceNativeRowSwitch.rowWrites());
+		assertEquals(0, referenceManager.getReferencesFrom(from).length);
+	}
+
+	@Test
 	public void testBigListAppendCountsRowWritesAndClearCountsRowDeletes() throws Exception {
 		ensureProgram();
 		System.setProperty(PROP, "true");
