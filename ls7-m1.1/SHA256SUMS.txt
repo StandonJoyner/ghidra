@@ -1,0 +1,5 @@
+# LS-7 M1.1 交付物（基线 83b6eb0a250e3760afe7f3b5cb2f1ce3b7295dc9）
+# 字节数：ls7-m1.1-probe-negkey-guard.patch = 8080 B；REPORT.md = 17359 B
+# 校验：sha256sum -c SHA256SUMS.txt
+abdff16866b17fb4b28613dd843e4b243aef97bcbc3d375cec95d87bfb62d236  ls7-m1.1-probe-negkey-guard.patch
+cf1e95c42e63c7f154bcc0d21cd8458ea037c61340d84980167cc35a56794d8a  REPORT.md

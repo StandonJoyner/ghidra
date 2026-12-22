@@ -25,6 +25,13 @@
 // the runner (`COUNTERS` and `RESULT` are excluded from that comparison: they carry
 // native-only counters, see DA230's accounting rule). Read only, no writes.
 //
+// Keys are bit patterns, not signed quantities. A dynamic table is named
+// `BigRefList_`/`FromBigRefList_` + `Long.toHexString(mainRowKey)`, so
+// `FromBigRefList_fffffffffffffffe` is the partner of the main row keyed -2 (the
+// `Address.EXT_FROM_ADDRESS` row). Pairing is therefore existence + equality on the bit
+// pattern, and "no key" is an explicit absence (`null`): no `key >= 0` test and no `-1`
+// sentinel (design section 4.4.8).
+//
 // Usage (headless post script):
 //   ReferencesInvariantProbe.java <table> [<table> ...]
 // The list is the runner's `dbdump --list` derivation, so an absent family is reported
@@ -194,46 +201,49 @@ public class ReferencesInvariantProbe extends GhidraScript {
 			}
 			boolean fromSide = name.startsWith(FROM_PREFIX);
 			String suffix = name.substring((fromSide ? FROM_PREFIX : TO_PREFIX).length());
-			long partnerKey = -1;
-			try {
-				partnerKey = Long.parseUnsignedLong(suffix, 16);
-			}
-			catch (NumberFormatException e) {
-				partnerKey = -1;
-			}
+			// null = "this name carries no key"; never -1 (design section 4.4.8).
+			Long partnerKey = parseHexKey(suffix);
 			long rows = 0;
-			long first = -1;
-			long last = -1;
+			Long first = null;
+			Long last = null;
 			long gaps = 0;
-			long previous = -1;
+			Long previous = null;
 			RecordIterator it = table.iterator();
 			while (it.hasNext()) {
 				long key = it.next().getKey();
-				if (first < 0) {
-					first = key;
+				if (first == null) {
+					first = Long.valueOf(key);
 				}
-				if (previous >= 0 && key != previous + 1) {
+				if (previous != null && key != previous.longValue() + 1) {
 					gaps++;
 				}
-				previous = key;
-				last = key;
+				previous = Long.valueOf(key);
+				last = Long.valueOf(key);
 				rows++;
 			}
 			Table partner = registered.get(fromSide ? FROM_TABLE : TO_TABLE);
 			long pairedNullRows = 0;
-			if (partnerKey >= 0 && partner != null) {
-				DBRecord record = partner.getRecord(partnerKey);
-				int refDataCol =
-					indexOf(partner.getSchema().getFieldNames(), "Ref Data");
-				if (record != null && refDataCol >= 0 && record.getBinaryData(refDataCol) == null) {
-					pairedNullRows = 1;
+			if (partner != null && partnerKey != null) {
+				// Existence + equality on the bit pattern, not a sign test: the suffix is
+				// `Long.toHexString(key)`, so key -2 legitimately pairs with
+				// `..._fffffffffffffffe` (design sections 4.4.7/4.4.8).
+				long key = partnerKey.longValue();
+				if (Long.toHexString(key).equals(suffix)) {
+					DBRecord record = partner.getRecord(key);
+					int refDataCol =
+						indexOf(partner.getSchema().getFieldNames(), "Ref Data");
+					if (record != null && record.getKey() == key && refDataCol >= 0 &&
+						record.getBinaryData(refDataCol) == null) {
+						pairedNullRows = 1;
+					}
 				}
 			}
-			println("DYN name=" + name + " rows=" + rows + " first=" + hex(first) +
-				" last=" + hex(last) + " gaps=" + gaps + " pairedNullRows=" + pairedNullRows +
+			println("DYN name=" + name + " rows=" + rows + " first=" + render(first) +
+				" last=" + render(last) + " gaps=" + gaps + " pairedNullRows=" + pairedNullRows +
 				" orphan=" + (pairedNullRows == 1 ? 0 : 1));
-			println("K2 table=" + name + " rows=" + rows + " first=" + hex(first) +
-				" last=" + hex(last) + " dense=" + ((rows == 0 || (last - first + 1) == rows) ? 1 : 0));
+			println("K2 table=" + name + " rows=" + rows + " first=" + render(first) +
+				" last=" + render(last) + " dense=" +
+				((rows == 0 || (last.longValue() - first.longValue() + 1) == rows) ? 1 : 0));
 		}
 
 		int toRegistered = 0;
@@ -259,6 +269,23 @@ public class ReferencesInvariantProbe extends GhidraScript {
 			" fallbackWarnings=" + NativeIndexFieldIterator.fallbackWarnings());
 	}
 
+	/**
+	 * The suffix of a dynamic table name is the hex bit pattern of the main row key
+	 * ({@code BigRefListV0.getTableName()}). Returns {@code null} when the suffix is not a
+	 * key, so "no key" is an explicit absence instead of a value a sign test must interpret
+	 * (design section 4.4.8).
+	 */
+	private static Long parseHexKey(String suffix) {
+		try {
+			return Long.valueOf(Long.parseUnsignedLong(suffix, 16));
+		}
+		catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	// Column ordinal marker only: column indexes are never negative, so -1 cannot collide
+	// with a column. Key-level absence never uses -1 (design section 4.4.8).
 	private static int indexOf(String[] names, String wanted) {
 		for (int i = 0; i < names.length; i++) {
 			if (names[i].equals(wanted)) {
@@ -272,7 +299,15 @@ public class ReferencesInvariantProbe extends GhidraScript {
 		return tableName.replaceAll("[^A-Za-z0-9]", "_");
 	}
 
+	// A key prints as the 16 hex digits of its bit pattern, never by sign: -2 is
+	// fffffffffffffffe, and ffffffffffffffff is a legal key.
 	private static String hex(long value) {
-		return value < 0 ? "-" : String.format("%016x", value);
+		return String.format("%016x", value);
+	}
+
+	// An absent bound prints as "-". A real key always prints 16 hex digits, so the two
+	// cannot be confused, and no -1 sentinel is written for it.
+	private static String render(Long value) {
+		return value == null ? "-" : hex(value.longValue());
 	}
 }
