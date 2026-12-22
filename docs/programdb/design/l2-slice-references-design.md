@@ -10,6 +10,8 @@
 > **状态（2026-12-22 更新）：`M0` 已完成（docs-only，2026-12-20，基线 `84238e0d`）；`M1` **已关账**
 > （DA231，2026-12-22：两语料两腿 oracle/verify 一致、动态表实枚举、哨兵形态计数相同、非退化全量失败集
 > `new=0 gone=0`，见 §4.1.1）；`LS-7` 已立项（正式号 `DA231`）；`M2`/`M3` 未开工。**
+> **状态（2026-12-22 补口径单，docs-only）：owner 已裁 `M2` 出口判据（六格 + 反空真值门）、接线点、两腿落盘、
+> 拒绝字段、负键表入覆盖、骨架单先于接线单；落字见 §4.4。`M2` 仍未开工，`M3` 未开工。**
 > 六条进入判据（2026-12-22 状态）：① **已闭（DA231）**、②③ 满足、④ **已闭**（三类清单已落盘、契约 §10.8 **定稿**）、
 > ⑤ **已闭（DA231）**、⑥ 已落字。详见 §2.1。
 > 本片**不改产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；`M1` 只读取证，
@@ -57,7 +59,7 @@ References 域的**行存储已经在既有缝里**（`FROM REFS` / `TO REFS` �
 | `TO REFS` | 1 | `0x03` `LongField`（键名 `To Address`） | `2,5,0`（Int,Binary,Byte） | **18,111 / 43,416** | `ok` / `ok` | 同上 `:33` / `:34` |
 | `BigRefList_<hex>` | 1 | `0x03` `LongField`（键名 `RefID`） | `3,0,0,0,3,3` | npp **1 张 / 1,707 行**；shell32 **5 张**：2,594 / 2,522 / 2,089 / 1,948 / 1,730 | `ok` / `ok` | 同上 `:99` / `:100,102,104,106,108` |
 | `BigRefList_<hex>#0` | 0 | `0x33` `IndexField(Long,Long)` | 无列（索引 backing table） | `rows=-`（快照不读索引行） | `unsupported` / `unsupported`（**该快照早于 LS-4 `M1`**） | 同上 `:100` / `:101,103,105,107,109` |
-| `FromBigRefList_<hex>` | 1（同 schema） | `0x03` | `3,0,0,0,3,3` | **两语料 absent**（代码路径存在，见 §2.3）；**DA221 已批入片** | — | 无该行；`BigRefListV0.java:122-125` |
+| `FromBigRefList_<hex>` | 1（同 schema） | `0x03` | `3,0,0,0,3,3` | **npp absent / `node.exe` 1 张**：`FromBigRefList_fffffffffffffffe`（DA231 实枚举，§4.1.1）；**DA221 已批入片** | — | `BigRefListV0.java:122-125`；§4.1.1 |
 
 - 两语料表数：npp **100** 张、shell32 **108** 张（分布见 `evidence/ls6-m0/.../report.md` §3.1）。
   References 域在两语料合计 **4 / 12 个条目**（`FROM REFS`、`TO REFS`、每张 `BigRefList_*` 及其 `#0`）。
@@ -70,6 +72,9 @@ References 域的**行存储已经在既有缝里**（`FROM REFS` / `TO REFS` �
   **本片不触发**（§5.3 停车条件 5 仍保留为适用条件）。
 - **动态表名不带补齐**：`Long.toHexString(key)`（小写、无前导零），见 `BigRefListV0.java:124`；
   实测名如 `BigRefList_20000000003fcfa0`（21 字符）。名字长度随地址键变化，**不能按固定名枚举**。
+- **负值地址键是 16 字符 `f` 前缀形态**：`Long.toHexString(-2)` = `fffffffffffffffe`，
+  语料实测 `FromBigRefList_fffffffffffffffe`（§4.1.1）。判据只按**字符串精确**比较，
+  不得按名字长度、前导零或数值正负推断（识别规则见 §4.4.7）。
 
 ### 1.2 键语义（同类清单①的硬前提）
 
@@ -187,10 +192,12 @@ DA148 记「事件面 9 类最宽」，按代码逐条落位（全部在 `Refere
 - 代码里 from 侧动态表名是 `"From" + "BigRefList_" + hex(key)`（`BigRefListV0.java:122-125`），
   与 to 侧的 `BigRefList_<hex>` 是两个名字族。
 - `STAGE-INDEX.md` §4 第 6 行与 §4.1 `LS-7` 行都只写 `BigRefList_*`；全 `docs/` **零命中** `FromBigRefList`
-  （2026-12-20 `grep`），两语料清单里也**没有任何** `FromBigRefList_*` 条目。
+  （2026-12-20 `grep`）；2026-12-20 快照的两语料清单里**没有** `FromBigRefList_*` 条目。
 - 本单的处理：**只登记事实**——代码路径存在、语料未出现、台账未点名；`M1` 取证必须按
   "from 侧动态表存在就先枚举、不存在就记 absent"处理，不得因为台账没写就当作不存在。
   是否把它写进 §4 范围列，由 owner 在立项时定。**DA221 已批：入片**（`STAGE-INDEX.md` §4/§4.1 与本文件 §1.1 已按此登记）。
+- **2026-12-22 订正（DA231 实测）**：`node.exe` 语料**存在** 1 张 `FromBigRefList_fffffffffffffffe`（§4.1.1），
+  即"两语料 absent"已被实测推翻；`npp` 仍 absent。该表纳入 `M1` 读覆盖（补证）与 `M2` 写覆盖（§4.4.8）。
 
 ### 2.4 动态表所有权：已裁定选 A（DA221；选项表保留）
 
@@ -265,7 +272,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 |---|---|---|---|---|
 | `M0` | 准入补齐：三族表盘点（§1）、六条判据现状（§2.1）、既有证据与缺口（§2.2）、台账缺口（§2.3）、动态表所有权选项（§2.4）、读取路径（§3）、边界与停车（§5）、契约 §10.8 草案、开关建议（§6） | ① 本文件；② 盘点 `evidence/ls7-m0/20261220-inventory/report.md`；③ 契约 §10.8 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关**建议**（不落代码） | 无（只读） | **本单完成（docs-only，2026-12-20）** |
 | `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace（**五个读入口**：R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口，某入口对某表族不可达时记 `ABSENT reason=...`，不硬凑五项） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md`、`invariants.txt`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd` | ①⑤ **由本轮两语料两腿闭证**（不设前置轮）；npp pin v8.9.8.1 + 第二语料 `node.exe`（DA226）；`dbdump`；JDK 25 | **已关账（DA231，2026-12-22）**：两语料两腿 read-trace npp 54421/54421、node 650733/650733 `MATCH`（`TRACE-FNV` `116b24c88dd89000`/`fd97d24cbdefc79c`）；动态表实枚举 npp 1 / node 8；`#0` 行数==主表、verify exit 0；`oracle: MATCH`；非退化失败集 `new=0 gone=0`，详见 §4.1.1 |
-| `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 | **未开工** |
+| `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 负键表 `FromBigRefList_fffffffffffffffe` 写覆盖 ＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 + 开关骨架单（§4.4.9） | **未开工**（出口判据与接线口径已补，§4.4） |
 | `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
 
 ### 4.1.1 `M1` 结果（2026-12-22，DA231，已关账）
@@ -296,10 +303,10 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 
 1. **行等价（主表）**：`FROM REFS` / `TO REFS` 两语料 `count`/`keyfnv`/`bodyfnv` 在 Java 腿与内核腿逐字节同
    （主表用 `TableDigest.java` vs `dbdump --digest`）。
-2. **行等价（大列表）**：每张 `BigRefList_<hex>` 主表同判；表名按 `dbdump --list` 的实际出现枚举，
-   **不得**写死 npp 的 1 张、shell32 的 5 张或 `node.exe` 的 7 张（DA226）。
-3. **索引兄弟**：每张 `BigRefList_<hex>#0` 用 `TableRawDigest.java -StoredKeys` vs `dbdump --verify`；
-   键多重集 == 主表 `Address` 列编码值多重集；索引行数 == 主表行数。
+2. **行等价（大列表）**：每张 `BigRefList_<hex>` / `FromBigRefList_<hex>` 主表同判；表名按 `dbdump --list`
+   的实际出现枚举，**不得**写死 npp 的 1 张、shell32 的 5 张或 `node.exe` 的 7 张 + 1 张 `FromBigRefList_*`（DA226）。
+3. **索引兄弟**：每张 `BigRefList_<hex>#0` / `FromBigRefList_<hex>#0` 用 `TableRawDigest.java -StoredKeys`
+   vs `dbdump --verify`；键多重集 == 主表 `Address` 列编码值多重集；索引行数 == 主表行数。
 4. **哨兵形态**：`Ref Data` 为 NULL 的主行必须落在"有对应动态表"一侧；`Ref Data` 非空的主行不得有同名动态表
    （转换的一段窗口除外，`M1` 只读不产生窗口）。判据是两腿**形态计数**相同，不是单看行数。
 5. **无 JVM 读**：`dbdump --verify` 对**同一落盘库**出摘要并与 Java oracle 一致；判据是四层 digest
@@ -309,7 +316,8 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 
 附加不变量（非出口判据，但 `M1`/`M2` 必查）：`fallbackWarnings=0`；`FROM REFS` 表里
 `Address.EXT_FROM_ADDRESS` 键那几行走 `EntryPointReferenceDB` 语义但**行体不做特殊处理**；
-`BigRefList_*#0` 的 `unsupportedIterators` 不因本片增加。
+`BigRefList_*#0` 的 `unsupportedIterators` 不因本片增加；负键表的键判据不得出现 `key>=0` 假设、
+不得用 `-1` 作无效哨兵（§4.4.8）。
 
 ### 4.3 证据落盘口径
 
@@ -322,6 +330,174 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 - `.gbf`、`project/`、`corpus/` 是可再生捕获，落 `build/ls7-m0/<tag>/`，**不入库**
   （`docs/programdb/evidence/README.md:9-18`、`.gitignore:97-113`）。
 - 判定在 Rust（`dbdump --verify` 退出码），脚本不按文本判 PASS/FAIL（`run-ls5c-rawtable-pair.ps1:20-27`）。
+
+### 4.4 `M2` 出口判据与接线口径（2026-12-22 补口径单，docs-only）
+
+> owner 裁定（2026-12-22）：`M2` 照 `LS-6` `M2` 形态取六格计数、单列 `deleteRefused`、负键表入覆盖、
+> 骨架单先于接线单。本节只写义务与判据，**不写产品代码**；实现落点在 §4.4.2。
+
+#### 4.4.1 `M2` 出口判据（八条 + 反空真值门三条并行）
+
+两语料（npp / `node.exe`）、两腿（`java` / `native`），以下全部满足才算 `M2` 关账：
+
+| # | 判据 | 判定式 | 分母/口径 |
+|---:|---|---|---|
+| 1 | 主表行等价 | `FROM REFS` / `TO REFS` 的 `count`/`keyfnv`/`bodyfnv` 两腿逐字节同 | 两语料全部行 |
+| 2 | 大列表主表行等价 | 每张 `BigRefList_<hex>` / `FromBigRefList_<hex>` 主表同判 | 表集合由 `dbdump --list` 派生（含负键表） |
+| 3 | 索引兄弟一致 | 每张 `#0` 的 `-StoredKeys` 摘要两腿同；**索引行数 == 主表行数** | 同第 2 条表集合 |
+| 4 | 内核接收 | `nativeDecodes > 0` | `#0` 索引读的 decode 分流（§4.4.2） |
+| 5 | 计数匹配 manifest | `rowWrites` == manifest 期望次数、`rowDeletes` == manifest 期望次数、`writeRefused = 0`、`deleteRefused = 0` | 期望值由 `store-manifest.json` 声明 |
+| 6 | 载荷期望行数断言 | 写后主表与每张 `#0` 的 `count` **等于** manifest 声明值 | 逐表，不是只看 `>0` |
+| 7 | 回退告警 | `fallbackWarnings = 0` | 读 DA230 全局实测值，不在本域写 0 |
+| 8 | 无 JVM 读 | 每腿 main / index 各一次 `dbdump --verify`，**两次都 `exit 0`** | oracle 条目＝`M1` 基线 4（npp）/ 18（node）条 + 构造负载新增；报告里**两者分列** |
+
+计数口径：
+
+- **六格**（`LS-6` `M2` 同集）：`rowWrites` / `rowReads` / `nativeDecodes` / `javaDecodes` /
+  `writeRefused` / `deleteRefused`（`l2-slice-function-design.md:413`）。
+- **`rowDeletes`**：作为对 `LS-6` 六格裁定的**刻意偏离**保留（owner 已认）。理由：**反空真值需要成功删除计数**。
+  `LS-6` 原文是「a successful delete has no counter of its own（the ruling fixes the set at six）」
+  （`FunctionNativeRowSwitch.java` 计数注释），本片只破这一格、不扩展到其它量。
+- **`maintenanceWrites` / `fallbackWarnings`**：沿用 DA230 全局口径——只读、**不按域归因**、
+  **不以本域名义写 0**（`l2-slice-relocation-design.md:287` 先例）；判据 7 读的是全局实测值。
+- **java 腿**：六格与 `rowDeletes` 一律记 **`N/A`（结构性 0，不作证据）**，不得写成 `0` 当 PASS 依据
+  （DA230 §一：java 腿 `fallbackWarnings=0` 是空真值）。
+
+**manifest 口径（判据 5/6 的分母来源）**：`store-manifest.json` 必须声明——① 每张表（含每张 `#0`）写后的
+**期望 `count`**；② 构造负载的**期望 `rowWrites` 次数**与**期望 `rowDeletes` 次数**。
+判据 5/6 与 manifest 逐项比对，缺项即判据不成立（不得用 `>0` 顶替）。
+
+**反空真值门＝判据 4 + 5 + 6 三条并行**，缺一不成立：
+
+1. **内核接收**（`nativeDecodes > 0`）——`rowWrites` 只证适配器写了，`LS-6` 注释明写它
+   「**NOT** the kernel-acceptance counter」；不新增 db 侧访问器（`LS-8` 已裁不取 package-private），
+   故用 `#0` 索引读的 decode 分流作内核侧活体信号。
+2. **计数对齐**（判据 5）——校验"动作次数对不对"，不是"有没有动作"。
+3. **行数落地**（判据 6）——校验"接住了多少"，不是"有没有动作"；这是堵空真值的主判据。
+
+> `M1` 已踩过 `servedRows=0` 使 `fallbackWarnings=0` 成为空真值（§4.1.1）：两腿都跑过、内核没接住、
+> 计数全 0 也相等。故**仅 `>0` 不构成门**。
+
+**`undo/redo strict` 未纳入本片 `M2` 出口判据**（照 `LS-6` 先例：`l2-slice-function-design.md:456`
+「undo/redo strict 未纳入」），留 `M3` 或另单；§4.1 `M2` 行的任务措辞不改，但不得据此判 `M2` PASS/FAIL。
+
+#### 4.4.2 接线点（开关、计数、暴露）
+
+- **开关与计数落点**：`ghidra.program.database.references.ReferenceNativeRowSwitch`，package-private final
+  class，镜像 `FunctionNativeRowSwitch`（`LS-6`）与 `RelocationNativeRowSwitch`（`LS-8`）形态：
+  `ENABLED_PROP` + `forSchema(Schema)` + 六格 `AtomicLong` + `rowDeletes` + `countersText()`。
+- **暴露**：`ReferenceDBManager.nativeRowWiringCounts()`（public static，镜像 `FunctionManagerDB.java:370-371`、
+  `RelocationManager.java:68-69`），**不进** `ReferenceManager` 接口、**无产品调用点**，只给 headless 取证脚本读。
+- **读侧接点**：`BigRefListV0.getRef(Address,int)` 的 `table.findRecords(...)`（`BigRefListV0.java:309-318`）
+  计 `rowReads`，并按 `NativeIndexFieldIterator.isEnabled()`（`NativeIndexFieldIterator.java:78`）分到
+  `nativeDecodes` / `javaDecodes`（与 `RelocationDBAdapterV6.java:123` 同法）；`BigRefListV0.getRefs()`
+  （`:321-323`）的全表扫描只计 `rowReads`，**不得**猜进 decode 桶（`FunctionNativeRowSwitch` 注释同款约束）。
+- **写/删接点**：§4.4.3 的 W1–W9；`ReferenceDBManager.delete`/`removeReference`（`:1783`/`:1135`）只在
+  其落到 W2/W4/W6/W7 时被计数，不另设编排层计数器。
+- **不得**新增跨模块访问器去读 `db.NativeTableStorage` 的私有计数（`LS-6`/`LS-8` 同裁定）。
+- **`#0` 归属**：本域不新增"按域维护写"计数器；`maintenanceWrites` / `fallbackWarnings` 按 DA230 全局口径只读。
+
+#### 4.4.3 写路径盘点（`M2` 必补：§3 只有读路径）
+
+| # | 写面 | 方法（本基线行号） | 落盘动作 | 计数 |
+|---:|---|---|---|---|
+| W1 | 小列表（FROM）写 | `FromAdapterV0.createRecord`（`:74-82`）/ `putRecord`（`:90-92`） | `table.putRecord` | `rowWrites` / `writeRefused` |
+| W2 | 小列表（FROM）删 | `FromAdapterV0.removeRecord`（`:95-97`） | `table.deleteRecord(key)` | `rowDeletes` / `deleteRefused` |
+| W3 | 小列表（TO）写 | `ToAdapterV1.createRecord`（`:91-100`）/ `putRecord`（`:107-109`） | `table.putRecord` | 同 W1 |
+| W4 | 小列表（TO）删 | `ToAdapterV1.removeRecord`（`:112-114`） | `table.deleteRecord(key)` | 同 W2 |
+| W5 | 大列表追加 | `BigRefListV0.appendRef`（`:193-216`）；键 `maxKey+1`、负则 0（`:203-205`） | `table.putRecord` + `Address` 列索引维护 | `rowWrites` |
+| W6 | 大列表删单行 | `BigRefListV0.removeRef`（`:345-355`） | `table.deleteRecord(id)`；空表转 W7 | `rowDeletes` |
+| W7 | 大列表清空 | `BigRefListV0.removeAll`（`:336-343`） | `table.deleteAll()` + `DBHandle.deleteTable` + 删主行 | `rowDeletes`（**只记行删**；毁表留 Java） |
+| W8 | 小列表行体更新 | `RefListV0.updateRecord`（`:522`） | 重编码 blob 后 `putRecord` | `rowWrites` |
+| W9 | 小列表清空 | `RefListV0.removeAll`（`:292`） | 删主行 | `rowDeletes` |
+
+> W7 的 `deleteTable` 属"建/毁表留 Java"（§2.4 选 A）：native 腿只记行删、不记毁表。
+> 拒绝按**存储调用次数**计（`deleteAll` 抛一次算一次、`deleteTable` 抛一次算一次），
+> 不按逻辑删除数合并，避免同一次清空重复计数。
+
+#### 4.4.4 两腿构造与落盘（写死，不得用 `saveAs`）
+
+- **腿形态**：**每腿独立工程副本 + 可写趟末落盘**。禁止 `DBHandle.saveAs` 作为腿落盘手段
+  （`LS-6` 已证 `-process` 级读腿打不开独立 `.gbf`：`l2-slice-function-design.md:436`、DA230 §六）。
+  `saveAs` API 本身存在（`DBHandle.java:999`），但**腿形态不由它决定**。
+- **同进程顺序**（一条腿内）：
+
+  | 阶段 | 开关状态 | 动作 | 产物 |
+  |---|---|---|---|
+  | A | 关（Java 路径） | 建动态表（1699/1700/1701 边界、from 侧一、to 侧一）、写初始主行 | 工程副本 |
+  | B | 开（native 行写） | 行写 / 行删 / 索引维护写 | **可写趟末落盘** |
+  | C | 两态都跑 | 读回 + digest + `dbdump --verify` | 证据 |
+
+  **固定原因**：行 codec 与表存储形态在 `NativeTableStorage` **构造期**定型
+  （`NativeTableStorage.java:501` 的 `forSchema` 在构造函数内），同一存储对象存活期内翻开关不可靠；
+  建表与行写必须落在两个开关状态一致的阶段。阶段 A 的建表**不得**为了省事直接用 native 行写顶替。
+- **落盘点**：每腿在阶段 B 结束（可写趟末）落一次盘，阶段 C 只读；不得边写边读同库判 digest。
+- **两腿之间不共享库**：两腿各自 `.gbf` 字节可以不同（`LS-8` `M2` 实测两腿 FNV/sha 不同，
+  `l2-slice-relocation-design.md:289`）；跨腿只比 digest 与计数，不比库文件。契约:855 的"同一 `.gbf`"
+  指**同一条腿的落盘库被两引擎共读**，不是两腿共享一个库。
+
+#### 4.4.5 拒绝字段与捕获通道
+
+- **字段**：`writeRefused`、`deleteRefused`（名字照 `LS-6`：`l2-slice-function-design.md:413`/`:446`），
+  与六格同处一个类（§4.4.2）。
+- **只捕存储层声明的拒绝通道**：即适配器方法声明抛出的 `java.io.IOException`
+  （`FromAdapterV0`/`ToAdapterV1` 的 `createRecord`/`putRecord`/`removeRecord`，以及
+  `BigRefListV0` 内部 `table.putRecord`/`deleteRecord` 的 `throws IOException`）。
+- **处理**：计数后**原样重抛**（`LS-6` `putRecordCounted` 形态，`FunctionAdapterV3.java:115-127`；
+  删侧 `:90-103`），**不得吞掉**、不得转成 return 值。
+- **不计的**：运行期异常（`NullPointerException`、`IllegalStateException`、`IllegalArgumentException`、
+  `ClassCastException` 等）与产品语义错误一律**上抛、不入计数**；`UnsupportedOperationException`
+  只在显式声明为拒绝通道的位置计入（本片当前无此位置，后续新增须在本节补行）。
+- **`deleteRefused` 必须单列**：本域有 7 处 delete/remove 调用面（W2/W4/W6/W7/W9 与
+  `ReferenceDBManager.delete`/`removeReference`，`:1783`/`:1135`），**不得照搬** `LS-8` 的
+  "本域无 delete 调用面、`deleteRefused=0` 恒真"（`l2-slice-relocation-design.md:318`）。
+- **拒绝明细**：拒绝点额外输出一行 `REFUSE reason=<...>`，**同时进 `invariants.txt` 与 stage 日志**
+  （两处都写，owner 裁定 2026-12-22）；不并入 `wiring-counts.txt` 的六格。
+
+#### 4.4.6 `Ref Data` 的 NULL 写侧语义
+
+- **透传**：native 行写接到 `Ref Data = NULL` 时**必须原样透传**（写 NULL；不写空 blob、不写 0 长度）；
+  内核不得把 NULL 归一成空列表（§0 事实 2、契约不变量 3）。
+- **配对检查**：主行 `Ref Data = NULL` 时**必须存在对应动态表**（表名 = 该主行地址键的十六进制，§4.4.7）；
+  不存在则**显式拒绝并记账**：记 `writeRefused` + 输出 `REFUSE reason=NULL_SENTINEL_NO_DYNTABLE`，
+  并抛 `IOException`（适配器已声明），不得静默写。
+- **非 NULL 侧**：`Ref Data` 非空时不得有同名动态表（§4.2 判据 4）；该项是读侧形态判据，写侧不做该检查。
+- **窗口**：建表（阶段 A）先于写 NULL 主行（阶段 B），顺序见 §4.4.4；不得出现"主行先 NULL、动态表后建"
+  的中间态（该中间态读回会抛 `IOException`，`BigRefListV0.java:112-114`）。
+
+#### 4.4.7 动态表名与 `#0` 兄弟的识别规则
+
+- **两个前缀常量**：`BigRefList_`、`FromBigRefList_`，**精确前缀**匹配；禁止
+  `contains("BigRefList")` 之类宽松匹配（§6 已建议，本节升为判据）。
+- **`#0` 兄弟**：名字 = 主表名 + `#0`（由 `createTable(name, BIG_REFS_SCHEMA, new int[] { ADDRESS_COL })`
+  生成，`BigRefListV0.java:100-101`）。识别必须"主表已按前缀 + 6 列命中"且"名字精确等于主表名 + `#0`"；
+  **不得**让 `#0` 兄弟自己再走一遍前缀分类（否则会把 `BigRefList_x#0` 当主表）。
+- **负值键形态**：表名后缀是 `Long.toHexString(key)` 的**位模式**，负值为 16 字符、以 `f` 开头
+  （`-2` → `fffffffffffffffe`）。比较一律**字符串精确**；禁止按长度、前导零、数值正负推断，
+  禁止把 `parseUnsignedLong` 的结果再拿去参与 `>= 0` 判据。
+- **枚举**：表集合必须由 `dbdump --list` 派生（继承 §4.2 第 2 条），`M2` 不得写死张数。
+
+#### 4.4.8 负键守卫条款（硬性）
+
+- **覆盖**：`FromBigRefList_fffffffffffffffe` 进 **`M1.1` 补证**（不重开 `M1`：DA231 关账不动，补证单独一单）
+  与 `M2` 写覆盖。
+- **禁止的写法**：任何键判据不得用 `key >= 0` 表示"有效"；不得用 `-1` 作"无效"哨兵
+  （`ffffffffffffffff` 是合法地址键）；不得把 `Long.parseUnsignedLong` 的返回值当非负数用。
+- **已登记缺陷**：`M1` 探针 `ReferencesInvariantProbe.java` 的 `partnerKey = -1` 初值（`:197`/`:202`）
+  与 `partnerKey >= 0` 守卫（`:224`）是**工具缺陷**，导致该表被判 `orphan=1`（§4.1.1 第三处偏差）。
+  owner 已授权按工具缺陷**单列 PR** 修复；**本补口径单与后续 `M2` 补口径单均不得动该代码**。
+- **在该 PR 合入前**：负键表的形态计数结论一律记 `BLOCKED:probe-guard`，不得引用、不得计入 `M2` 判据；
+  DA231 的 `M1` 关账结论对负键表记"未覆盖"，由 `M1.1` 补证补齐，**不推翻** `M1` 其余结论、也不重开 `M1`。
+- **行键事实**：负键表的**行键**仍走 `maxKey+1`、负则 0（`BigRefListV0.java:203-205`，§1.2 K2），
+  故其行键从 0 起；接线不得假设行键 > 0 或严格等于 `maxKey+1`。
+
+#### 4.4.9 骨架单与接线单的顺序（写死）
+
+1. **骨架单（先）**：`ReferenceNativeRowSwitch` 开关（默认 `false`）+ 六格 + `rowDeletes` 计数 +
+   **零产品调用点** + 单测（正/反例、默认关、不依赖 DLL），形态照 `LS-6` `M0`（`FunctionNativeRowSwitch`）。
+   落在 `ghidra.program.database.references`，不碰 `db` 模块、不扩 ABI。
+2. **接线单（后）**：只在 §4.4.3 的 W1–W9 与 §4.4.2 的读面加调用点；不改计数接口、不改开关语义、不翻默认。
+3. 两单**不得合并**，也不得在骨架单里顺手接线（`LS-6` `M0` 形态）。翻默认另立单（DA215）。
 
 ## 5 边界、风险与停车
 
@@ -385,14 +561,18 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
    故 §1.1 的行数只能作"快照读数"，`M1` 必须在 pin 后复跑。
 2. `FROM REFS`/`TO REFS` 的 `-noanalysis` digest 差分对——未跑（全分析口径只有 `FROM REFS`，§2.2）。
 3. `BigRefList_*` 主表与 `#0` 的 digest / 键摘要——未跑。
-4. `FromBigRefList_*` 是否存在——两语料 absent，代码路径未取证（§2.3）。
+4. `FromBigRefList_*` 是否存在——**已取证（DA231）**：`node.exe` 1 张 `FromBigRefList_fffffffffffffffe`、
+   npp absent（§4.1.1）；该表的 `M1` 读覆盖因探针守卫缺陷尚未成立，由 **`M1.1` 补证**补齐
+   （工具 PR 合入后单独一单，不重开 `M1`，§4.4.8）。
 5. `Ref Data` NULL 哨兵与动态表的形态计数——未跑。
 6. 写路径（小列表 blob 追加、大列表转换、清空删表）等价——`M2` 才做。
-7. 构造负载形态（≥1700 触发阈值、from/to 两侧各一、删除到空）——由 `M2` 定。
+7. 构造负载形态——**已定（§4.4.1/§4.4.4）**：1699/1700/1701 边界、from 侧一个、to 侧一个、
+   删除到空（建了再删到空）、负键表一张。
 8. 升级库（`Stack References`、`Memory References`、`_SharedTable` 旧库）在本片开关下的可读性——本片出片，未测。
 9. 事件 9 类在 native 行写下是否逐条同序——`M2` 才做（本片不改事件）。
 10. 第二语料（`node.exe`）的 References 域表清单与行数——DA226 的 19 表对拍按 `LS-8`/`A12` 口径，不构成本片表清单复核，未测。
-11. 开关骨架与单测——本单未落（§6，只给建议）。
+11. 开关骨架与单测——**已授权先落骨架单、后接线单（§4.4.9）**；本单仍是 docs-only，未落代码。
+12. 负键表行键从 0 起（`BigRefListV0.java:203-205`）在 `M2` 写腿的实际表现——未验证（§4.4.8）。
 
 ## 6 开关骨架建议（**本单不落代码**）
 
@@ -413,6 +593,14 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 - 翻默认**另立单**（DA215：本轮不翻任何默认）。
 - 骨架**落点与时机**：须在 `LS-6` `M0` 骨架（`FunctionNativeRowSwitch`，已随 PR #22 落地）之后、
   且 §2.4 裁定之后提交；本单不落。
+- **顺序（owner 裁定 2026-12-22，写死）**：骨架单先、接线单后。骨架单＝开关（默认 `false`）+ 六格计数
+  + `rowDeletes` + **零产品调用点** + 单测；接线单另开，只加调用点、不改计数接口、不翻默认；两单不得合并（§4.4.9）。
+- **落点**：`ghidra.program.database.references.ReferenceNativeRowSwitch`（package-private final class，
+  镜像 `FunctionNativeRowSwitch` / `RelocationNativeRowSwitch`），`countersText()` 经
+  `ReferenceDBManager.nativeRowWiringCounts()`（public static，镜像 `FunctionManagerDB.java:370-371`、
+  `RelocationManager.java:68-69`）暴露给探针（§4.4.2）。
+- **`#0` 归属**：`maintenanceWrites` / `fallbackWarnings` 沿用 DA230 全局口径（只读、不按域归因、不写 0）；
+  `#0` 的索引行读走 `nativeDecodes` / `javaDecodes` 分流；本域不新增"按域维护写"计数器（§4.4.2）。
 
 ## 7 交付形态、基线钉死与复检清单
 
@@ -424,6 +612,8 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
   修改 `rust-core-boundary-contract.md`（追加 §10.8 草案）、`STAGE-INDEX.md`（`LS-7` 两处状态回填）、
   `decision-log-da153-slices.md`（`DA-待定-ls7` 条目）、`decision-log.md`（未发号条目索引）。
 - **本节不内嵌任何文件哈希**：哈希由交付目录的 `SHA256SUMS` 给出，避免写入后自我失效。
+- **DA 号**：本补口径单**不发号**，文档内只标「待发号」；`STAGE-INDEX.md` 与 `decision-log*-.md` 的回填
+  **与开关骨架单一并做**（owner 裁定 2026-12-22，避免 docs 单与骨架单各发一号）。
 
 ### 7.2 基线钉死步骤（`M1` 动工前在干净 master 上跑）
 
