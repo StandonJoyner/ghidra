@@ -1224,6 +1224,13 @@ fn var_interior_free(bytes: &[u8], pk_len: usize) -> Result<usize, LeafWriteErro
         .ok_or(LeafWriteError::Corrupt)
 }
 
+/// Java `VarKeyInteriorNode.getFreeSpace` for an interior image: the data-region
+/// bytes still available. The delete-side balancing rule compares it against
+/// `HALF_KEY_CAPACITY * (maxKeyLength + ENTRY_SIZE)`.
+pub(crate) fn var_interior_free_space(bytes: &[u8]) -> Result<usize, LeafWriteError> {
+    var_interior_free(bytes, 0)
+}
+
 /// Java `VarKeyRecordNode.getSplitIndex`: binary search over descending
 /// key offsets for the halfway byte of the data region.
 fn var_leaf_split_index(bytes: &[u8], count: usize) -> Result<usize, LeafWriteError> {
