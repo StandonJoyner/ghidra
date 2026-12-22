@@ -293,6 +293,11 @@ class RefListV0 extends RefList {
 		numRefs = 0;
 		refData = EMPTY_DATA;
 		if (adapter != null) {
+			// LS-7 M2 (W9): the main-row delete is counted once, at the adapter
+			// (W2/W4), which is also where the last-ref delete of removeRef lands.
+			// No counter is added here: design §4.4.2 forbids an orchestration-layer
+			// counter and a second count would break the manifest denominator
+			// (design §4.4.3 note on not counting one clear twice).
 			adapter.removeRecord(key);
 		}
 	}
@@ -526,6 +531,10 @@ class RefListV0 extends RefList {
 			if (!isFrom) {
 				record.setByteValue(ToAdapter.REF_LEVEL_COL, refLevel);
 			}
+			// LS-7 M2 (W8): the re-encoded main row is written through the adapter,
+			// where the switch counts it once (W1/W3). No counter is added here:
+			// design §4.4.2 forbids an orchestration-layer counter and a second count
+			// would break the manifest denominator (design §4.4.3 note).
 			adapter.putRecord(record);
 		}
 	}

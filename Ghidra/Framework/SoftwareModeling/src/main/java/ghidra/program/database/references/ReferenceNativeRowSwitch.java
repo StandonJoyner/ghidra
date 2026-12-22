@@ -21,11 +21,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * LS-7 feature switch for the native References row codec
  * ({@code ghidra.db.nativeReferenceRowCodec.enabled}, default off).
  * <p>
- * <b>The M2 skeleton unit ships the switch, the seven counters and the refusal
- * channel only</b> (design §4.4.9 item 1): no product path calls this class yet,
- * and no schema classifier is shipped here. As with LS-6 {@code M0}
- * ({@code FunctionNativeRowSwitch}, ruling D6), {@code forSchema(Schema)} stays a
- * separate unit, so the wiring unit (design §4.4.9 item 2) gates on
+ * <b>The M2 skeleton unit shipped the switch, the seven counters and the refusal
+ * channel only</b> (design §4.4.9 item 1). The wiring unit (design §4.4.9 item 2)
+ * now binds them to the W1–W9 write surfaces and to the {@code #0} index read; it
+ * adds call sites only and changes neither this class' interface nor the switch
+ * semantics. As with LS-6 {@code M0} ({@code FunctionNativeRowSwitch}, ruling D6),
+ * {@code forSchema(Schema)} stays a separate unit, so the wiring gates on
  * {@link #isEnabled()} alone.
  * <p>
  * This is a classification/evidence gate, not a second path selector (design
@@ -35,10 +36,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * must reproduce the Java path with unchanged bytes (contract §10.8 rollback
  * clause).
  * <p>
- * Every counting entry point is inert while the switch is off. With no call site
- * yet (design §4.4.9), the gate has to live here: {@code M1} already showed that a
- * counter reading zero because nothing was wired proves nothing (design §4.4.1
- * anti-vacuity gate, DA231), so the counters only move while the gate is on.
+ * Every counting entry point is inert while the switch is off, so the wired call
+ * sites keep the Java path's behaviour and bytes untouched (design §4.4.2 rollback
+ * clause): {@code M1} already showed that a counter reading zero because nothing was
+ * wired proves nothing (design §4.4.1 anti-vacuity gate, DA231), so the counters
+ * only move while the gate is on.
  */
 final class ReferenceNativeRowSwitch {
 
