@@ -29,8 +29,10 @@
 //   * one function with SourceType.USER_DEFINED (signature-source bits 4-6),
 //   * the program's first non-default calling convention, when one exists
 //     (otherwise the line says SKIP and no claim is made),
-//   * void return on one function and a 16-byte structure return on another
-//     (the return-storage column follows the return type),
+//   * void return on one function and a pre-existing 16-byte composite return
+//     on another (the return-storage column follows the return type). The
+//     composite is picked from the types the program already has -- this
+//     payload never creates a datatype (see below),
 //   * thunk create A->B, thunk create C->D, then thunk clear C->D, so both the
 //     insert and the delete direction of `Thunk Functions` + `#0` are exercised
 //     and exactly one thunk row survives for the positive index case,
@@ -43,6 +45,16 @@
 // Guards use existence / equality only -- never `key >= 0`; function row keys
 // are symbol ids and may be negative.
 //
+// No datatype is created here. A new local datatype gets its Source Data Type
+// ID from UniversalIdGenerator.nextID(), which is random per JVM; that value is
+// also the `Composite Data Types#8` index key, so a created type shows up as a
+// one-sided index key on every two-leg run (mask window cannot reach index
+// keys). The 16-byte return type is therefore an existing type: both legs copy
+// the same import, so the type and its UnID are identical on both sides. The
+// manifest records name + UnID; the PAYLOAD-only cross-leg diff proves equality.
+// If the program has no pre-existing 16-byte type the script reports a GAP and
+// fails -- it does not fall back to creating one.
+//
 // Counters are sampled AFTER the transaction commits, in this same JVM, through
 // the public evidence hook FunctionManagerDB.nativeRowWiringCounts() (the switch
 // class itself is package-private). `fallbackWarnings` / `unsupportedIterators`
@@ -53,7 +65,10 @@
 //   PAYLOAD flags func=<hex> varargs=.. inline=.. noReturn=..
 //   PAYLOAD signatureSource func=<hex> source=USER_DEFINED
 //   PAYLOAD callingConvention func=<hex> name=... | PAYLOAD callingConvention SKIP reason=...
-//   PAYLOAD returnType func=<hex> type=void|struct
+//   PAYLOAD returnType func=<hex> type=void
+//   PAYLOAD returnType func=<hex> type=existing name=... length=16
+//   PAYLOAD returnTypeUnid name=... unid=<hex> path=... origin=pre-existing
+//   PAYLOAD returnType GAP reason=no-preexisting-16-byte-type   (script then fails)
 //   PAYLOAD thunk-create func=<hex> target=<hex>
 //   PAYLOAD thunk-clear func=<hex> prior=<hex|null>
 //   PAYLOAD delete func=<hex> removed=true
@@ -70,6 +85,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 
 import db.NativeIndexFieldIterator;
@@ -77,8 +93,11 @@ import ghidra.app.script.GhidraScript;
 import ghidra.program.database.function.FunctionManagerDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.data.Composite;
 import ghidra.program.model.data.DataType;
-import ghidra.program.model.data.StructureDataType;
+import ghidra.program.model.data.DataTypeManager;
+import ghidra.program.model.data.Structure;
+import ghidra.program.model.data.Union;
 import ghidra.program.model.data.VoidDataType;
 import ghidra.program.model.lang.PrototypeModel;
 import ghidra.program.model.listing.Function;
@@ -161,15 +180,25 @@ public class FunctionWritePayload extends GhidraScript {
 					"PAYLOAD callingConvention func=" + hex(offset(custom)) + " name=" + alternative);
 			}
 
-			// Return storage follows the return type: void vs a 16-byte structure.
+			// Return storage follows the return type: void vs an existing 16-byte composite.
 			Function voidReturn = flagFunctions.get(4);
 			voidReturn.setReturnType(VoidDataType.dataType, SourceType.USER_DEFINED);
 			lines.add("PAYLOAD returnType func=" + hex(offset(voidReturn)) + " type=void");
 
 			Function structReturn = flagFunctions.get(5);
-			DataType structure = new StructureDataType("LS6M2-RET", 16);
-			structReturn.setReturnType(structure, SourceType.USER_DEFINED);
-			lines.add("PAYLOAD returnType func=" + hex(offset(structReturn)) + " type=struct");
+			DataType sixteenByte = existingSixteenByteType(currentProgram.getDataTypeManager());
+			if (sixteenByte == null) {
+				lines.add("PAYLOAD returnType GAP reason=no-preexisting-16-byte-type");
+				write(manifest, lines, false);
+				throw new IllegalStateException("LS6-M2 payload gap: no pre-existing 16-byte " +
+					"data type in " + currentProgram.getName());
+			}
+			structReturn.setReturnType(sixteenByte, SourceType.USER_DEFINED);
+			lines.add("PAYLOAD returnType func=" + hex(offset(structReturn)) + " type=existing name=" +
+				sixteenByte.getName() + " length=" + sixteenByte.getLength());
+			lines.add("PAYLOAD returnTypeUnid name=" + sixteenByte.getName() + " unid=" +
+				hex(sixteenByte.getUniversalID().getValue()) + " path=" + sixteenByte.getPathName() +
+				" origin=pre-existing");
 
 			// Thunk insert twice, clear once: one thunk row survives.
 			Function first = flagFunctions.get(0);
@@ -227,7 +256,7 @@ public class FunctionWritePayload extends GhidraScript {
 		lines.add("WIRING globals fallbackWarnings=" + NativeIndexFieldIterator.fallbackWarnings() +
 			" unsupportedIterators=" + NativeIndexFieldIterator.unsupportedIterators());
 
-		write(manifest, lines);
+		write(manifest, lines, true);
 		println("FunctionWritePayload> " + manifest);
 	}
 
@@ -240,6 +269,43 @@ public class FunctionWritePayload extends GhidraScript {
 			throw new IllegalStateException("function creation failed for " + name);
 		}
 		return function;
+	}
+
+	/**
+	 * Returns a 16-byte datatype that already exists in the program, or null.
+	 * Candidates must be DB-backed (a real UnID): BuiltIn.getUniversalID() is
+	 * null, so a built-in cannot carry the name+UnID evidence. Ordering is
+	 * deterministic (structure, then union, then other composites, then the
+	 * rest; name/path; UnID), so both legs of the same import pick the same type.
+	 */
+	private static DataType existingSixteenByteType(DataTypeManager dataTypeManager) {
+		List<DataType> all = new ArrayList<>();
+		dataTypeManager.getAllDataTypes(all);
+		List<DataType> candidates = new ArrayList<>();
+		for (DataType dataType : all) {
+			if (dataType.getLength() != 16 || dataType.getUniversalID() == null) {
+				continue;
+			}
+			candidates.add(dataType);
+		}
+		Comparator<DataType> order = Comparator.comparingInt(FunctionWritePayload::typeRank)
+				.thenComparing(DataType::getPathName)
+				.thenComparing(dataType -> dataType.getUniversalID().getValue());
+		candidates.sort(order);
+		return candidates.isEmpty() ? null : candidates.get(0);
+	}
+
+	private static int typeRank(DataType dataType) {
+		if (dataType instanceof Structure) {
+			return 0;
+		}
+		if (dataType instanceof Union) {
+			return 1;
+		}
+		if (dataType instanceof Composite) {
+			return 2;
+		}
+		return 3;
 	}
 
 	private static String alternativeCallingConvention(FunctionManager manager) {
@@ -280,13 +346,13 @@ public class FunctionWritePayload extends GhidraScript {
 		return name.replaceAll("[^A-Za-z0-9._-]", "_");
 	}
 
-	private static void write(Path path, List<String> lines) throws Exception {
+	private static void write(Path path, List<String> lines, boolean pass) throws Exception {
 		try (BufferedWriter out = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
 			for (String line : lines) {
 				out.write(line);
 				out.write('\n');
 			}
-			out.write("RESULT: PASS manifest=" + path.getFileName() + "\n");
+			out.write("RESULT: " + (pass ? "PASS" : "FAIL") + " manifest=" + path.getFileName() + "\n");
 		}
 	}
 }

@@ -1,0 +1,273 @@
+diff --git a/docs/programdb/tools/ls6-m2/FunctionWritePayload.java b/docs/programdb/tools/ls6-m2/FunctionWritePayload.java
+index 485e2b83..d4e05f14 100644
+--- a/docs/programdb/tools/ls6-m2/FunctionWritePayload.java
++++ b/docs/programdb/tools/ls6-m2/FunctionWritePayload.java
+@@ -29,8 +29,10 @@
+ //   * one function with SourceType.USER_DEFINED (signature-source bits 4-6),
+ //   * the program's first non-default calling convention, when one exists
+ //     (otherwise the line says SKIP and no claim is made),
+-//   * void return on one function and a 16-byte structure return on another
+-//     (the return-storage column follows the return type),
++//   * void return on one function and a pre-existing 16-byte composite return
++//     on another (the return-storage column follows the return type). The
++//     composite is picked from the types the program already has -- this
++//     payload never creates a datatype (see below),
+ //   * thunk create A->B, thunk create C->D, then thunk clear C->D, so both the
+ //     insert and the delete direction of `Thunk Functions` + `#0` are exercised
+ //     and exactly one thunk row survives for the positive index case,
+@@ -43,6 +45,16 @@
+ // Guards use existence / equality only -- never `key >= 0`; function row keys
+ // are symbol ids and may be negative.
+ //
++// No datatype is created here. A new local datatype gets its Source Data Type
++// ID from UniversalIdGenerator.nextID(), which is random per JVM; that value is
++// also the `Composite Data Types#8` index key, so a created type shows up as a
++// one-sided index key on every two-leg run (mask window cannot reach index
++// keys). The 16-byte return type is therefore an existing type: both legs copy
++// the same import, so the type and its UnID are identical on both sides. The
++// manifest records name + UnID; the PAYLOAD-only cross-leg diff proves equality.
++// If the program has no pre-existing 16-byte type the script reports a GAP and
++// fails -- it does not fall back to creating one.
++//
+ // Counters are sampled AFTER the transaction commits, in this same JVM, through
+ // the public evidence hook FunctionManagerDB.nativeRowWiringCounts() (the switch
+ // class itself is package-private). `fallbackWarnings` / `unsupportedIterators`
+@@ -53,7 +65,10 @@
+ //   PAYLOAD flags func=<hex> varargs=.. inline=.. noReturn=..
+ //   PAYLOAD signatureSource func=<hex> source=USER_DEFINED
+ //   PAYLOAD callingConvention func=<hex> name=... | PAYLOAD callingConvention SKIP reason=...
+-//   PAYLOAD returnType func=<hex> type=void|struct
++//   PAYLOAD returnType func=<hex> type=void
++//   PAYLOAD returnType func=<hex> type=existing name=... length=16
++//   PAYLOAD returnTypeUnid name=... unid=<hex> path=... origin=pre-existing
++//   PAYLOAD returnType GAP reason=no-preexisting-16-byte-type   (script then fails)
+ //   PAYLOAD thunk-create func=<hex> target=<hex>
+ //   PAYLOAD thunk-clear func=<hex> prior=<hex|null>
+ //   PAYLOAD delete func=<hex> removed=true
+@@ -70,6 +85,7 @@ import java.nio.file.Path;
+ import java.nio.file.Paths;
+ import java.util.ArrayList;
+ import java.util.Collection;
++import java.util.Comparator;
+ import java.util.List;
+ 
+ import db.NativeIndexFieldIterator;
+@@ -77,8 +93,11 @@ import ghidra.app.script.GhidraScript;
+ import ghidra.program.database.function.FunctionManagerDB;
+ import ghidra.program.model.address.Address;
+ import ghidra.program.model.address.AddressSet;
++import ghidra.program.model.data.Composite;
+ import ghidra.program.model.data.DataType;
+-import ghidra.program.model.data.StructureDataType;
++import ghidra.program.model.data.DataTypeManager;
++import ghidra.program.model.data.Structure;
++import ghidra.program.model.data.Union;
+ import ghidra.program.model.data.VoidDataType;
+ import ghidra.program.model.lang.PrototypeModel;
+ import ghidra.program.model.listing.Function;
+@@ -161,15 +180,25 @@ public class FunctionWritePayload extends GhidraScript {
+ 					"PAYLOAD callingConvention func=" + hex(offset(custom)) + " name=" + alternative);
+ 			}
+ 
+-			// Return storage follows the return type: void vs a 16-byte structure.
++			// Return storage follows the return type: void vs an existing 16-byte composite.
+ 			Function voidReturn = flagFunctions.get(4);
+ 			voidReturn.setReturnType(VoidDataType.dataType, SourceType.USER_DEFINED);
+ 			lines.add("PAYLOAD returnType func=" + hex(offset(voidReturn)) + " type=void");
+ 
+ 			Function structReturn = flagFunctions.get(5);
+-			DataType structure = new StructureDataType("LS6M2-RET", 16);
+-			structReturn.setReturnType(structure, SourceType.USER_DEFINED);
+-			lines.add("PAYLOAD returnType func=" + hex(offset(structReturn)) + " type=struct");
++			DataType sixteenByte = existingSixteenByteType(currentProgram.getDataTypeManager());
++			if (sixteenByte == null) {
++				lines.add("PAYLOAD returnType GAP reason=no-preexisting-16-byte-type");
++				write(manifest, lines, false);
++				throw new IllegalStateException("LS6-M2 payload gap: no pre-existing 16-byte " +
++					"data type in " + currentProgram.getName());
++			}
++			structReturn.setReturnType(sixteenByte, SourceType.USER_DEFINED);
++			lines.add("PAYLOAD returnType func=" + hex(offset(structReturn)) + " type=existing name=" +
++				sixteenByte.getName() + " length=" + sixteenByte.getLength());
++			lines.add("PAYLOAD returnTypeUnid name=" + sixteenByte.getName() + " unid=" +
++				hex(sixteenByte.getUniversalID().getValue()) + " path=" + sixteenByte.getPathName() +
++				" origin=pre-existing");
+ 
+ 			// Thunk insert twice, clear once: one thunk row survives.
+ 			Function first = flagFunctions.get(0);
+@@ -227,7 +256,7 @@ public class FunctionWritePayload extends GhidraScript {
+ 		lines.add("WIRING globals fallbackWarnings=" + NativeIndexFieldIterator.fallbackWarnings() +
+ 			" unsupportedIterators=" + NativeIndexFieldIterator.unsupportedIterators());
+ 
+-		write(manifest, lines);
++		write(manifest, lines, true);
+ 		println("FunctionWritePayload> " + manifest);
+ 	}
+ 
+@@ -242,6 +271,43 @@ public class FunctionWritePayload extends GhidraScript {
+ 		return function;
+ 	}
+ 
++	/**
++	 * Returns a 16-byte datatype that already exists in the program, or null.
++	 * Candidates must be DB-backed (a real UnID): BuiltIn.getUniversalID() is
++	 * null, so a built-in cannot carry the name+UnID evidence. Ordering is
++	 * deterministic (structure, then union, then other composites, then the
++	 * rest; name/path; UnID), so both legs of the same import pick the same type.
++	 */
++	private static DataType existingSixteenByteType(DataTypeManager dataTypeManager) {
++		List<DataType> all = new ArrayList<>();
++		dataTypeManager.getAllDataTypes(all);
++		List<DataType> candidates = new ArrayList<>();
++		for (DataType dataType : all) {
++			if (dataType.getLength() != 16 || dataType.getUniversalID() == null) {
++				continue;
++			}
++			candidates.add(dataType);
++		}
++		Comparator<DataType> order = Comparator.comparingInt(FunctionWritePayload::typeRank)
++				.thenComparing(DataType::getPathName)
++				.thenComparing(dataType -> dataType.getUniversalID().getValue());
++		candidates.sort(order);
++		return candidates.isEmpty() ? null : candidates.get(0);
++	}
++
++	private static int typeRank(DataType dataType) {
++		if (dataType instanceof Structure) {
++			return 0;
++		}
++		if (dataType instanceof Union) {
++			return 1;
++		}
++		if (dataType instanceof Composite) {
++			return 2;
++		}
++		return 3;
++	}
++
+ 	private static String alternativeCallingConvention(FunctionManager manager) {
+ 		String defaultName = null;
+ 		PrototypeModel model = manager.getDefaultCallingConvention();
+@@ -280,13 +346,13 @@ public class FunctionWritePayload extends GhidraScript {
+ 		return name.replaceAll("[^A-Za-z0-9._-]", "_");
+ 	}
+ 
+-	private static void write(Path path, List<String> lines) throws Exception {
++	private static void write(Path path, List<String> lines, boolean pass) throws Exception {
+ 		try (BufferedWriter out = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+ 			for (String line : lines) {
+ 				out.write(line);
+ 				out.write('\n');
+ 			}
+-			out.write("RESULT: PASS manifest=" + path.getFileName() + "\n");
++			out.write("RESULT: " + (pass ? "PASS" : "FAIL") + " manifest=" + path.getFileName() + "\n");
+ 		}
+ 	}
+ }
+diff --git a/docs/programdb/tools/ls6-m3/run-ls6-m3-nondegradation.sh b/docs/programdb/tools/ls6-m3/run-ls6-m3-nondegradation.sh
+index 0f5e1856..9ad2b951 100755
+--- a/docs/programdb/tools/ls6-m3/run-ls6-m3-nondegradation.sh
++++ b/docs/programdb/tools/ls6-m3/run-ls6-m3-nondegradation.sh
+@@ -26,7 +26,12 @@
+ # "以动工前同 run 复跑为准": run once with RECORD=1 (writes
+ # `nondegradation-baseline.json` next to the evidence), then gate with
+ # BASELINE_JSON pointing at that file. Without a baseline file the pinned
+-# anchors above are used.
++# anchors above are used together with the known anchor skip sets below (the
++# 30 `:DB:test` and 3 `:SoftwareModeling:test` Assume skips measured in the
++# 20261222-m3 recorded baseline, run 51050294492). The chosen skip list is
++# printed in the log and in the report. The gate itself is not relaxed:
++# failure-set new/gone must stay 0, and the only extra skip allowed on top of
++# the anchor set is ALLOWED_EXTRA_SKIP (the dbdump environment skip).
+ #
+ # Usage:
+ #   EVIDENCE=<.../<YYYYMMDD>-m3> [GRADLEW=./gradlew] [BASELINE_JSON=...] \
+@@ -136,11 +141,62 @@ if [ "$RECORD" = "1" ]; then
+ fi
+ 
+ BASELINE_ARG=${BASELINE_JSON:-none}
++if [ -z "$BASELINE_JSON" ]; then
++	echo "LS6-M3-NONDEG: skip 名单=锚点内置名单（DB 30 / SM 3；run 51050294492 记录的基线）"
++else
++	echo "LS6-M3-NONDEG: skip 名单=基线文件 $BASELINE_JSON"
++fi
+ python3 - "$OBS" "$BASELINE_ARG" "$DB_ANCHOR" "$SM_ANCHOR" "$ALLOWED_EXTRA_SKIP" "$REPORT" <<'PY'
+ import json, sys
+ 
+ obs_path, baseline_path, db_anchor, sm_anchor, allowed_extra, report_path = sys.argv[1:7]
+ 
++# Known skip sets for the no-baseline path: the Assume skips measured in the
++# 20261222-m3 recorded baseline (run 51050294492, artifact 17546610150,
++# nondegradation-baseline.json). The 4th SM skip there is
++# SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree,
++# which is the environment skip carried by ALLOWED_EXTRA_SKIP and is therefore
++# not repeated here. Names are in the JUnit XML's classname#name form.
++ANCHOR_SKIPS = {
++    "db": [
++        "db.NativeAddressMapTest#closedHandleIsRejected",
++        "db.NativeAddressMapTest#imageBaseShiftIsAppliedOnDecode",
++        "db.NativeAddressMapTest#memoryRelocatableAndAbsolute",
++        "db.NativeAddressMapTest#missingBaseMatchesJavaInvalidKey",
++        "db.NativeAddressMapTest#noAddressAndExtFrom",
++        "db.NativeAddressMapTest#nonMemoryKeyRangeUsesTypeEncoding",
++        "db.NativeAddressMapTest#rangeCrossingSegmentBoundarySplits",
++        "db.NativeAddressMapTest#registerAndStackGoldens",
++        "db.NativeAddressMapTest#secondSegmentUsesItsBaseIndex",
++        "db.NativeAddressMapTest#singleSegmentKeyRange",
++        "db.NativeAddressMapTest#variableExternalAndHashGoldens",
++        "db.NativeCodeViewIsolationTest#aSecondBindingDoesNotTakeOverTheFirstView",
++        "db.NativeCodeViewTest#bindRejectsAJavaTable",
++        "db.NativeCodeViewTest#cursorsWalkMultiRangesWithoutDuplicates",
++        "db.NativeCodeViewTest#failedDowncallDoesNotCountAsCompleted",
++        "db.NativeCodeViewTest#missingKeyReportsFoundFalse",
++        "db.NativeCodeViewTest#oldHandlesFailLoudlyAfterResetNativeStorage",
++        "db.NativeCodeViewTest#pointAndBoundaryReads",
++        "db.NativeCodeViewTest#pointReadCrossesTheBoundaryExactlyOnce",
++        "db.NativeCodeViewTest#staleSnapshotIsReportedByBothFacades",
++        "db.NativeCodeViewTest#variableBlobsAndNulls",
++        "db.NativeCodeViewTest#variableCursorsBatchAndRetrySmallBuffers",
++        "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedFixedTables",
++        "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedVariableSparseTables",
++        "db.NativeTablePersistenceTest#nativeReloadReopensStorageWithoutPins",
++        "db.NativeTablePersistenceTest#nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors",
++        "db.NativeTablePersistenceTest#productionFfmCursorContractUsesPersistentTree",
++        "db.TableStorageRoutingTest#testResetNativeStoragesOnlyWhenHandleChanges",
++        "db.TableStorageRoutingTest#testSaveAsKeepsStorageWhenNativeHandleIsUnchanged",
++        "db.TableStorageRoutingTest#testUnsupportedSchemaFallsBack",
++    ],
++    "sm": [
++        "ghidra.app.plugin.assembler.sleigh.dsPIC30FAssemblyTest#testAssemble_clr_b_W4",
++        "ghidra.app.plugin.assembler.sleigh.x86AssemblyTest#testAssemble_ADD_ECX_mEBX_n0x8m",
++        "ghidra.util.charset.CharsetInfoManagerTest#generateCharsetInfoFile",
++    ],
++}
++
+ 
+ def parse_anchor(text):
+     parts = text.split("/")
+@@ -159,6 +215,16 @@ if baseline_path != "none":
+         loaded = json.load(handle)
+     for key in ("db", "sm"):
+         anchors[key] = loaded[key]
++    skip_mode = f"基线文件 {baseline_path}"
++else:
++    for key, label in (("db", "DB"), ("sm", "SM")):
++        known = ANCHOR_SKIPS[key]
++        if len(known) != anchors[key]["skipped"]:
++            raise SystemExit(
++                f"ERROR: 内置 {label} skip 名单 {len(known)} 条与锚点 skipped="
++                f"{anchors[key]['skipped']} 不一致；请改用 BASELINE_JSON")
++        anchors[key]["skippedSet"] = list(known)
++    skip_mode = "锚点数字 + 内置已知 skip 名单（DB 30 / SM 3；run 51050294492 基线）"
+ 
+ with open(obs_path, encoding="utf-8") as handle:
+     observed = json.load(handle)
+@@ -170,6 +236,8 @@ def is_allowed(name):
+     """The JUnit XML carries the fully-qualified class name; the allow list may be short."""
+     return any(name == pattern or name.endswith("." + pattern) for pattern in allowed)
+ lines = ["# LS-6 M3 非退化复跑（判据 5）", ""]
++lines.append(f"- skip 名单：{skip_mode}")
++lines.append("")
+ lines.append("| 套件 | 实测 tests/failures/errors/skipped | 锚点 | 失败集 new/gone |")
+ lines.append("|---|---|---|---|")
+ ok = True
