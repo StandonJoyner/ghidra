@@ -164,6 +164,24 @@ def stage_a(script, target):
                         'mainRow=PRESENT mainRowNull=0 mainRowRefs=%d name=%s'
                         % (slot, refs, refs, name))
 
+    # Anchors come before the accounting, as in the payload: ACCT reports what the
+    # anchor pass concluded, so a wrong-direction read must show up in both.
+    anchors_ok = True
+    for slot, refs, direction in (('dyn_from_small', 1699, 'from'), ('dyn_from_1700', 1700, 'from'),
+                                  ('dyn_from_1701', 1701, 'from'), ('dyn_to_big', 1700, 'to'),
+                                  ('move', 1, 'from')):
+        if slot == 'dyn_to_big' and MODE == 'to-anchor-from':
+            # Reproduces the fourth tool defect: a to-side slot counted with
+            # getReferencesFrom() reads 0 although 1700 references point at T_BIG.
+            rows.append('ANCHOR slot=%s addr=7100%04x dir=from refs=0 expected=%d match=0'
+                        % (slot, refs, refs))
+            anchors_ok = False
+            continue
+        rows.append('ANCHOR slot=%s addr=7100%04x dir=%s refs=%d expected=%d match=1'
+                    % (slot, refs, direction, refs, refs))
+    rows.append('MERGE slot=to_side_froms n=%d eachRefs=1 mismatches=0 firstBad=-1'
+                % MODEL['to_side_froms'])
+
     rows.append('AFTER-A table=FROM_REFS rows=%d delta=%d model=%d match=%d'
                 % (from_rows, measured_from,
                    MODEL['stage_a_from_rows_fixed'] + row_new,
@@ -172,16 +190,10 @@ def stage_a(script, target):
                 % (to_rows, MODEL['stage_a_to_rows_fixed'], MODEL['stage_a_to_rows_fixed']))
     model_from = MODEL['stage_a_from_rows_fixed'] + row_new
     rows.append('ACCT from_delta=%d from_model=%d to_delta=%d to_model=%d negRowNew=%d '
-                'anchors=1 match=%d'
+                'anchors=%d match=%d'
                 % (measured_from, model_from, MODEL['stage_a_to_rows_fixed'],
-                   MODEL['stage_a_to_rows_fixed'], row_new,
+                   MODEL['stage_a_to_rows_fixed'], row_new, 1 if anchors_ok else 0,
                    1 if measured_from == model_from else 0))
-    for slot, refs in (('dyn_from_small', 1699), ('dyn_from_1700', 1700),
-                       ('dyn_from_1701', 1701), ('dyn_to_big', 1700), ('move', 1)):
-        rows.append('ANCHOR slot=%s addr=7100%04x refs=%d expected=%d match=1'
-                    % (slot, refs, refs, refs))
-    rows.append('MERGE slot=to_side_froms n=%d eachRefs=1 mismatches=0 firstBad=-1'
-                % MODEL['to_side_froms'])
 
     indices_ok = True
     for slot in ('dyn_from_small', 'dyn_from_1700', 'dyn_from_1701', 'dyn_to_big', 'dyn_neg'):
@@ -216,8 +228,10 @@ def stage_a(script, target):
                 'nativeDecodes=0 javaDecodes=0 writeRefused=0 deleteRefused=0')
     rows.append('WIRING stage=A globals fallbackWarnings=0 unsupportedIterators=1')
     rows.append('ZERO stage=A sevenCountersAllZero=true')
-    rows.append('SHAPE stage=A constructedShapeMatches=true indicesPaired=%s '
-                'accountingMatches=true' % ('true' if indices_ok else 'false'))
+    rows.append('SHAPE stage=A constructedShapeMatches=%s indicesPaired=%s '
+                'accountingMatches=%s'
+                % ('true' if anchors_ok else 'false', 'true' if indices_ok else 'false',
+                   'true' if anchors_ok else 'false'))
     for row in rows:
         emit(script, row)
     out(os.path.join(target, program + '.stage-a-manifest.txt'),
@@ -455,10 +469,11 @@ json.dump({'tables': {'FROM REFS': 32870, 'TO REFS': 18111,
 PY
 }
 
-run_case() { # $1=mode $2=expected-exit $3=expected-grep(or empty)
+run_case() { # $1=mode $2=expected-exit $3=expected-grep $4=required check-line grep
 	local mode=$1
 	local want=$2
 	local pattern=${3:-}
+	local check=${4:-}
 	local root="$ROOT/$mode"
 	make_fixture "$root"
 	local log="$root/runner.log"
@@ -475,6 +490,12 @@ run_case() { # $1=mode $2=expected-exit $3=expected-grep(or empty)
 	[ "$rc" -eq "$want" ] || verdict=FAIL
 	if [ -n "$pattern" ] && ! grep -qE "$pattern" "$log"; then
 		verdict=FAIL
+	fi
+	# The failure has to land on the intended CHECK line, not merely somewhere:
+	# a scenario that passes for the wrong reason is a broken scenario.
+	if [ -n "$check" ] && ! grep -rqE "$check" "$root/evidence"; then
+		verdict=FAIL
+		echo "  missing check line: $check" >&2
 	fi
 	printf '%-18s exit=%d expected=%d %s\n' "$mode" "$rc" "$want" "$verdict"
 	[ "$verdict" = PASS ] || {
@@ -495,6 +516,8 @@ run_case missing-table 1 'declared expectations not met' || STATUS=1
 run_case neg-baseline 1 'declared expectations not met' || STATUS=1
 run_case from-delta 1 'declared expectations not met' || STATUS=1
 run_case idx-absent 1 'declared expectations not met' || STATUS=1
+run_case to-anchor-from 1 'declared expectations not met' \
+	'CHECK stage-a-anchor-dyn_to_big FAIL .*refs=0 expected=1700 dir=from want=to' || STATUS=1
 
 # env-gap: an unusable dbdump must short-circuit to 3 before any leg runs.
 root="$ROOT/env-gap"

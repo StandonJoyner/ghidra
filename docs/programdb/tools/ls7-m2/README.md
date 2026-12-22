@@ -108,6 +108,11 @@ ACCT   from_delta=1704 from_model=1704 to_delta=6802 to_model=6802 negRowNew=0 a
 此外 1700 条 to 侧 from 地址逐个核对 `refs==1`（`MERGE … mismatches=0`），所以“某条构造悄悄并到已有行”
 不会被总量掩盖。
 
+**锚点按槽的语义选方向**：`ANCHOR` 行带 `dir=`，四个 from 侧槽（`dyn_from_small`/`dyn_from_1700`/
+`dyn_from_1701`/`move`）用 `getReferencesFrom`，`dyn_to_big` 是 1700 条引用的 **to 侧目标**，必须用
+`getReferencesTo`（返回 `ReferenceIterator`，逐条数）。方向也进期望（spec 里每个锚点声明 `dir`），
+runner 除了比 `refs` 还比 `dir`——否则 to 侧槽用错 getter 时读到 0，只要期望恰好是 0 就会被放过。
+
 **索引兄弟 `#0`**：`<table>#<column>` 是 native reader 从 master record 的 `indexedColumn` 合成出来的
 标签（`native/ghidra-native/src/db/native_reader.rs` 的 `label()`），Java 侧没有叫 `X#0` 的表——索引
 后备表与主表同名（`db.MasterTable.createTableRecord` 用 primary 名 + `indexedColumn`），所以
@@ -148,8 +153,9 @@ bash docs/programdb/tools/ls7-m2/smoke-ls7-m2-tools.sh /tmp/ls7-m2-smoke
 
 桩件只回放契约形状（非真库证据），覆盖：happy=0、env-gap=3、digest-diff=1、count-mismatch=1、
 counter-mismatch=1、verify-fail=1、fallback=1、missing-table=1、neg-baseline=1、from-delta=1、
-idx-absent=1。后三条专门守住本波修掉的三类期望错误：负键不认源库基线、阶段 A 增量把既有行当新建、
-索引兄弟没参与形态判定。
+idx-absent=1、to-anchor-from=1。后四条专门守住已修掉的四类期望错误：负键不认源库基线、阶段 A 增量把
+既有行当新建、索引兄弟没参与形态判定、to 侧锚点用错方向。`to-anchor-from` 额外要求失败落在
+`CHECK stage-a-anchor-dyn_to_big FAIL` 这一行上（`run_case` 的第 4 个参数），不能靠别的检查兜住。
 
 ## CI 需要真跑的部分
 

@@ -86,6 +86,7 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.Reference;
+import ghidra.program.model.symbol.ReferenceIterator;
 import ghidra.program.model.symbol.ReferenceManager;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.SymbolTable;
@@ -309,12 +310,16 @@ public class ReferencesWritePayload extends GhidraScript {
 		// Merge accounting: every construction target that must be its own row is
 		// checked by reference count, so a silent merge cannot hide inside a
 		// correct-looking total. Anchors: 1699 / 1700 / 1701 / 1700 / 1.
+		// The direction follows the slot's meaning: four slots anchor a from-side
+		// list (their target), while `dyn_to_big` anchors a to-side list, so it is
+		// the 1700 references *into* T_BIG that must be counted. Reading it with
+		// getReferencesFrom() would always return 0 and the anchor would be blind.
 		boolean anchors = true;
-		anchors &= anchor(lines, "dyn_from_small", addr(F_SMALL), THRESHOLD - 1, refs);
-		anchors &= anchor(lines, "dyn_from_1700", addr(F_1700), THRESHOLD, refs);
-		anchors &= anchor(lines, "dyn_from_1701", addr(F_1701), THRESHOLD + 1, refs);
-		anchors &= anchor(lines, "dyn_to_big", addr(T_BIG), THRESHOLD, refs);
-		anchors &= anchor(lines, "move", addr(F_MOVE), 1, refs);
+		anchors &= anchor(lines, "dyn_from_small", addr(F_SMALL), THRESHOLD - 1, refs, false);
+		anchors &= anchor(lines, "dyn_from_1700", addr(F_1700), THRESHOLD, refs, false);
+		anchors &= anchor(lines, "dyn_from_1701", addr(F_1701), THRESHOLD + 1, refs, false);
+		anchors &= anchor(lines, "dyn_to_big", addr(T_BIG), THRESHOLD, refs, true);
+		anchors &= anchor(lines, "move", addr(F_MOVE), 1, refs, false);
 		anchors &= toSideMerge(lines, refs, THRESHOLD);
 		long fromDelta = fromTable.getRecordCount() - baseFrom;
 		long toDelta = toTable.getRecordCount() - baseTo;
@@ -756,11 +761,31 @@ public class ReferencesWritePayload extends GhidraScript {
 		return expectPresent && paired;
 	}
 
+	/**
+	 * Counts the references anchored at {@code address} in the slot's own
+	 * direction and compares them with the model. {@code toSide} walks
+	 * {@link ReferenceManager#getReferencesTo(Address)} (a ReferenceIterator) for
+	 * a to-side list ({@code dyn_to_big}) and indexes
+	 * {@link ReferenceManager#getReferencesFrom(Address)} for the four from-side
+	 * lists. The direction is printed so the runner can assert it, instead of
+	 * trusting that the count came from the right getter.
+	 */
 	private boolean anchor(List<String> lines, String slot, Address address, int expected,
-			ReferenceManager refs) {
-		int actual = refs.getReferencesFrom(address).length;
-		lines.add("ANCHOR slot=" + slot + " addr=" + address + " refs=" + actual + " expected=" +
-			expected + " match=" + (actual == expected ? 1 : 0));
+			ReferenceManager refs, boolean toSide) {
+		int actual;
+		if (toSide) {
+			actual = 0;
+			ReferenceIterator into = refs.getReferencesTo(address);
+			while (into.hasNext()) {
+				into.next();
+				actual++;
+			}
+		}
+		else {
+			actual = refs.getReferencesFrom(address).length;
+		}
+		lines.add("ANCHOR slot=" + slot + " addr=" + address + " dir=" + (toSide ? "to" : "from") +
+			" refs=" + actual + " expected=" + expected + " match=" + (actual == expected ? 1 : 0));
 		return actual == expected;
 	}
 

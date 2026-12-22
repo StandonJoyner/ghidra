@@ -490,11 +490,15 @@ for line in lines('stage-a-manifest.txt'):
         got_anchors[fields.get('slot')] = fields
 for want in SPEC['stage_a_anchors']:
     got = got_anchors.get(want['slot'])
+    # The direction is asserted, not assumed: a to-side slot counted with
+    # getReferencesFrom() also reads 0, so refs-only would accept the wrong
+    # getter whenever the expected value happened to be 0.
     ok = (got is not None and as_int(got.get('refs')) == int(want['refs']) and
-          got.get('match') == '1')
+          got.get('dir') == want['dir'] and got.get('match') == '1')
     check('stage-a-anchor-%s' % want['slot'], ok,
-          'refs=%s expected=%s match=%s' %
-          (got.get('refs') if got else None, want['refs'], got.get('match') if got else None))
+          'refs=%s expected=%s dir=%s want=%s match=%s' %
+          (got.get('refs') if got else None, want['refs'], got.get('dir') if got else None,
+           want['dir'], got.get('match') if got else None))
 
 merge_lines = [line for line in lines('stage-a-manifest.txt') if line.startswith('MERGE ')]
 merge = kv(merge_lines[-1]) if merge_lines else {}
