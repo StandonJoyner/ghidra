@@ -3008,3 +3008,77 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - **翻默认另立单**（DA215）。
 - **§4.4.8 探针缺陷**（`ReferencesInvariantProbe` 的 `partnerKey >= 0`）按 owner 授权单列 PR，本单未动。
 - **单测未执行**（无 JDK），不写「通过」。
+
+---
+
+## DA235 `LS-7` `M2` 关账（References 域写路径：W1–W9 接线、写腿判据七条、内核字段键父项删除修复）（2026-12-23）
+
+**日期**：2026-12-23　**基线**：`1d414158294941babce9aa38b27e4f7e38f9c443`（`master`；`M2` 期间入库 PR #75–#82）
+**状态**：`LS-7` `M2` **已关账**（`M0`/`M1` 保持已关账）；`M3` 未开工。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，**不碰 `LS-6`/`LS-8` 已关账正文**，不改历史 DA 正文。
+**编号**：`DA235`。收号自检（2026-12-23，`1d414158`）：`decision-log*.md` 内最大正式号为 `DA234`（2026-12-22 `LS-7` `M2` 前置补口径 + 开关骨架单），`DA235` 未被占用（仅 `decision-log.md`「首个可用号」的前向引用里出现 `DA235`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、裁定
+
+1. **`M2` 关账判据**＝§4.4 判据七条全过（含 B1–B10 共 28 项 step）＋ 非退化分母如实 ＋ 拒绝两格标注空真值；未放宽判据。
+2. **内核字段键父项删除按真实内核缺陷修复**（PR #82），不是入参非法、与零列索引无关；修后 `fallbackWarnings` 4→0、digest 不变。
+3. **`storage-io` 只有代码审阅证据**（无故障注入缝），不写「已验证」。
+4. 本单不改代码、ABI、`.gbf` 布局、开关默认；`M3` 未开工；历史 DA（含 `LS-6`/`LS-8` 关账正文）一律不改。
+
+### 二、入库链（PR #75–#82）
+
+| PR | 内容 | 规模 | master |
+|---|---|---|---|
+| #75 | `LS-7` `M2` 补口径单（§4.4 判据表、W1–W9 写面、反空真值门、`rowDeletes` 为对 `LS-6` 六格的刻意偏离） | 2 文件 +208/−16（docs） | `96c2ba81` |
+| #76 | 开关骨架（`ReferenceNativeRowSwitch` 七格、两 token `storage-io`/`null-sentinel-no-dyntable`、`nativeRowWiringCounts()` 零产品调用点） | 7 文件 +590/−7 | `83b6eb0a` |
+| #77 | `M1.1` 探针负键修复（`partnerKey>=0` 与 `-1` 哨兵双缺） | 2 文件 +81/−26 | `3f41875f` |
+| #78 | `M2` 接线（W1–W7 + `RefListV0` 注释，W8/W9 经适配器漏斗只计一次） | 6 文件 +725/−56 | `5ebcf40c` |
+| #79 | 写腿工具 | 5 新文件 +2558 | `9c9e64ab` |
+| #80 | 工具三处根因修复（负键共用列表、1704/6802 模型、`#0` 走 `getIndexedColumns`+`indexIterator`） | +683/−152 | `b0636431` |
+| #81 | 工具第四处 + 三层拆分（`anchor()` 方向参数、`anchorMatches`/`acctMatches`/`shapeMatches`/`mergeMatches` 四独立布尔） | +192/−58 | `2053cc25` |
+| #82 | 内核字段键父项删除 | 3 文件 +765/−55（`engine.rs` +427/−36、`fieldnode.rs` +7、`tests.rs` +331/−19） | `1d414158` |
+
+### 三、`M1.1` 补证读数（run `51086343993`）
+
+- node：`DYN name=FromBigRefList_fffffffffffffffe rows=7629 first=0 last=0x1dcc gaps=0 pairedNullRows=1 orphan=0`（**修前 `orphan=1`**）。
+- npp 修前/修后 `invariants` **逐字节相同**（java `0b603ee9…`、native `53d8e37d…`）。
+- 两语料 `FORM` 与 DA231 一致。
+
+### 四、`M2` 出口判据（run `51134786251`，两语料 `RESULT: PASS`）
+
+1. **表集**：npp `table-set count=6`（main 5 + index 3 条 digest，`FROM REFS 34573`、`TO REFS 21514`、`BigRefList_…3fcfa0 1707`、`BigRefList_…31000040 1700`、`FromBigRefList_…fffe 1701`）；node `table-set count=18`（`FROM REFS 398036`、`TO REFS 191734`、7 张既有 BigRef `3714/7281/1962/3335/1919/2855/4302`、`…31000040 1700`、`…fffe 9329`）；两腿 digest 逐字节相同。
+2. **解码**：`nativeDecodes=1704`（两语料）。
+3. **写/删/读**：`rowWrites=1718 rowDeletes=5113 rowReads=1710 javaDecodes=0`，B1–B10 共 28 项 step 全 PASS；`B6 big-delete-to-empty` 1700 写 3403 删（`uniform=true stepWrites=1 stepDeletes=2 lastWrites=0 lastDeletes=3`），`B7 remove-all-from` 0 写 1702 删。
+4. **逐表 count 两路**（`getRecordCount` 与 `dbdump --list`）全部相等；两张删空表 `…31000020`/`…31000030` 及 `#0` 均 `ABSENT` 非 0；`count-dyn_neg` npp 1701 / node 9329。
+- **判据 5（非退化）分母**：npp `main 4+1=5 / index 2+1=3 / entries=8`；node `main 10+1=11 / index 8+1=9 / entries=20`。
+6. **verify**：两语料×两腿×main/index 共 **8 次** `RESULT: PASS`、exit 0，`index-verify: VERIFIED`。
+7. **fallback**：native 两语料 `fallbackWarnings=0 unsupportedIterators=1`（java 结构性 0 不作证据）。
+- **拒绝两格**：`writeRefused=0 deleteRefused=0`、`REFUSE-lines=0`，标「**空真值，不作通过证据**」。
+
+### 五、内核发现与修复（单列）
+
+- `LS-7` 首次把索引树删到只剩根叶，native 两语料 `fallbackWarnings=4`，四条 `gn_table_delete_fieldkey failed: error -4: field-key leaf removal pending`。
+- **归因**：`-4` 是 `GN_E_ILLEGAL_ARG`，但触发点是 `engine.rs:2097-2101` 的 `remaining==0 && !path.is_empty()`，注释自述「need parent entry removal (deleteEntry) -- next batch」——是**内核未实现的父项删除分支**，不是入参非法（FFI 检查全过），与零列索引无关（guard 不读列数），变长键测试里同一条拒绝也被断言过。
+- 四条告警是**四次独立行删除被拒**，不是重复计数；叶位归因是按 buffer 16KB/16B 条目推算，告警不带键，报告已标推算。
+- **修复后** `fallbackWarnings` **4→0**；digest 与第三轮完全一致（未因父项删除变化）；`cargo` **678→683**、`cargo fmt --check` OK。
+
+### 六、机制类事实（单列，不混进判据）
+
+1. `LS-6`/`LS-8` 的 `fallbackWarnings=0` 是「**没被走到**」，不是「可用」——它们的负载从未把索引树删到根叶；`LS-7` 是首次触发。写明这一点，否则会误判读路径已全绿。
+2. `X#0` **不是独立存储的表**：native reader 按 master record 的 `indexedColumn` 合成标签，Java 侧索引后备表沿用主表名，所以 `getTable(name+"#0")` 必 null；正确探法是 `getIndexedColumns()` + `indexIterator(0)`。
+3. `addExternalEntryPointRef` 固定写 `Address.EXT_FROM_ADDRESS`（键 −2），全程序共用一张 from 列表，源库是否已有行必须写前读取后再定期望。
+4. 工具侧四个缺陷全是**判据自己写错**（负键哨兵、增量未扣既有行、`#0` 探错路径、锚点方向单一），无一处产品差异；每次都在预检停住，未产出假通过。
+
+### 七、残余
+
+- 拒绝两格为**空真值**。
+- `storage-io` **无故障注入缝**（只有代码审阅证据）。
+- **按域归因未做**。
+- `M3` 未开工。
+- 证据仅在 artifact，未入仓。
+
+### 八、落点
+
+1. 本条（`DA235`）。
+2. `design/l2-slice-references-design.md`：文首状态、§4.1 `M2` 行改「已关账」；新增 §4.1.2「`M2` 结果」表。
+3. `STAGE-INDEX.md`：`LS-7` 三处行（§2 编号、§4 第 6 行、§4.1 详情）改「`M0`/`M1`/`M2` 已关账、`M3` 未开工」。
+4. `decision-log.md`：索引加 `DA235` 行；收号自检改「最大正式号 `DA235`、首个可用 `DA236`」。
