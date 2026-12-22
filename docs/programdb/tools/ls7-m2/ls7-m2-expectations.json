@@ -243,22 +243,27 @@
   "stage_a_anchors": [
     {
       "slot": "dyn_from_small",
+      "dir": "from",
       "refs": 1699
     },
     {
       "slot": "dyn_from_1700",
+      "dir": "from",
       "refs": 1700
     },
     {
       "slot": "dyn_from_1701",
+      "dir": "from",
       "refs": 1701
     },
     {
       "slot": "dyn_to_big",
+      "dir": "to",
       "refs": 1700
     },
     {
       "slot": "move",
+      "dir": "from",
       "refs": 1
     }
   ],

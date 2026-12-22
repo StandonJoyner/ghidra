@@ -475,13 +475,13 @@ for table, expected in (('FROM REFS', stage_a_from), ('TO REFS', stage_a_to)):
 acct = kv([line for line in lines('stage-a-manifest.txt') if line.startswith('ACCT ')][-1]) \
     if [line for line in lines('stage-a-manifest.txt') if line.startswith('ACCT ')] else {}
 check('stage-a-acct',
-      bool(acct) and as_int(acct.get('match')) == 1 and
+      bool(acct) and as_int(acct.get('acctMatches')) == 1 and
       as_int(acct.get('from_model')) == stage_a_from and
       as_int(acct.get('to_model')) == stage_a_to and
       as_int(acct.get('negRowNew')) == neg_row_new,
-      'from_delta=%s from_model=%s to_delta=%s to_model=%s negRowNew=%s anchors=%s match=%s' %
+      'from_delta=%s from_model=%s to_delta=%s to_model=%s negRowNew=%s acctMatches=%s' %
       (acct.get('from_delta'), acct.get('from_model'), acct.get('to_delta'),
-       acct.get('to_model'), acct.get('negRowNew'), acct.get('anchors'), acct.get('match')))
+       acct.get('to_model'), acct.get('negRowNew'), acct.get('acctMatches')))
 
 got_anchors = {}
 for line in lines('stage-a-manifest.txt'):
@@ -490,11 +490,15 @@ for line in lines('stage-a-manifest.txt'):
         got_anchors[fields.get('slot')] = fields
 for want in SPEC['stage_a_anchors']:
     got = got_anchors.get(want['slot'])
+    # The direction is asserted, not assumed: a to-side slot counted with
+    # getReferencesFrom() also reads 0, so refs-only would accept the wrong
+    # getter whenever the expected value happened to be 0.
     ok = (got is not None and as_int(got.get('refs')) == int(want['refs']) and
-          got.get('match') == '1')
+          got.get('dir') == want['dir'] and got.get('match') == '1')
     check('stage-a-anchor-%s' % want['slot'], ok,
-          'refs=%s expected=%s match=%s' %
-          (got.get('refs') if got else None, want['refs'], got.get('match') if got else None))
+          'refs=%s expected=%s dir=%s want=%s match=%s' %
+          (got.get('refs') if got else None, want['refs'], got.get('dir') if got else None,
+           want['dir'], got.get('match') if got else None))
 
 merge_lines = [line for line in lines('stage-a-manifest.txt') if line.startswith('MERGE ')]
 merge = kv(merge_lines[-1]) if merge_lines else {}
@@ -548,11 +552,16 @@ for want in SPEC['stage_a_indices']:
 
 shape_lines = [line for line in lines('stage-a-manifest.txt') if line.startswith('SHAPE ')]
 shape = kv(shape_lines[-1]) if shape_lines else {}
-check('stage-a-shape',
-      shape.get('constructedShapeMatches') == 'true' and shape.get('indicesPaired') == 'true',
-      'constructedShapeMatches=%s indicesPaired=%s accountingMatches=%s' %
-      (shape.get('constructedShapeMatches'), shape.get('indicesPaired'),
-       shape.get('accountingMatches')))
+# Three layer gates, each reading only its own flag. They must not share a
+# variable: one defect then turns several CHECK lines red and the failing layer
+# is no longer identifiable from the failure count alone.
+check('stage-a-anchors', shape.get('anchorMatches') == 'true',
+      'anchorMatches=%s acctMatches=%s shapeMatches=%s' %
+      (shape.get('anchorMatches'), shape.get('acctMatches'), shape.get('shapeMatches')))
+check('stage-a-shape', shape.get('shapeMatches') == 'true',
+      'shapeMatches=%s indicesPaired=%s anchorMatches=%s acctMatches=%s' %
+      (shape.get('shapeMatches'), shape.get('indicesPaired'), shape.get('anchorMatches'),
+       shape.get('acctMatches')))
 
 # ---------------------------------------------------------------- stage B steps
 declared = {step['id']: step for step in SPEC['steps']}

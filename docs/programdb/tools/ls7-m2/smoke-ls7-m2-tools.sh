@@ -130,6 +130,12 @@ def stage_a(script, target):
     row_new = 1 if claimed_present == 0 else 0
     measured_from = MODEL['stage_a_from_rows_fixed']
     from_rows = SRC_FROM + measured_from
+    # `acct-only` perturbs the accounting bookkeeping on its own: the store is
+    # correct (so criterion 4 still holds) but the reported TO delta misses the
+    # modelled 6802. Anchors and table shape stay correct, so only the accounting
+    # layer may go red.
+    acct_ok = MODE != 'acct-only'
+    reported_to_delta = MODEL['stage_a_to_rows_fixed'] - (0 if acct_ok else 1)
     to_rows = SRC_TO + MODEL['stage_a_to_rows_fixed']
     tables = model['tables']
     tables['FROM REFS'] = from_rows
@@ -164,24 +170,37 @@ def stage_a(script, target):
                         'mainRow=PRESENT mainRowNull=0 mainRowRefs=%d name=%s'
                         % (slot, refs, refs, name))
 
+    # Anchors come before the accounting, as in the payload: ACCT reports what the
+    # anchor pass concluded, so a wrong-direction read must show up in both.
+    anchors_ok = True
+    for slot, refs, direction in (('dyn_from_small', 1699, 'from'), ('dyn_from_1700', 1700, 'from'),
+                                  ('dyn_from_1701', 1701, 'from'), ('dyn_to_big', 1700, 'to'),
+                                  ('move', 1, 'from')):
+        if slot == 'dyn_to_big' and MODE == 'to-anchor-from':
+            # Reproduces the fourth tool defect: a to-side slot counted with
+            # getReferencesFrom() reads 0 although 1700 references point at T_BIG.
+            rows.append('ANCHOR slot=%s addr=7100%04x dir=from refs=0 expected=%d match=0'
+                        % (slot, refs, refs))
+            anchors_ok = False
+            continue
+        rows.append('ANCHOR slot=%s addr=7100%04x dir=%s refs=%d expected=%d match=1'
+                    % (slot, refs, direction, refs, refs))
+    rows.append('MERGE slot=to_side_froms n=%d eachRefs=1 mismatches=0 firstBad=-1'
+                % MODEL['to_side_froms'])
+
     rows.append('AFTER-A table=FROM_REFS rows=%d delta=%d model=%d match=%d'
                 % (from_rows, measured_from,
                    MODEL['stage_a_from_rows_fixed'] + row_new,
                    1 if measured_from == MODEL['stage_a_from_rows_fixed'] + row_new else 0))
-    rows.append('AFTER-A table=TO_REFS rows=%d delta=%d model=%d match=1'
-                % (to_rows, MODEL['stage_a_to_rows_fixed'], MODEL['stage_a_to_rows_fixed']))
+    rows.append('AFTER-A table=TO_REFS rows=%d delta=%d model=%d match=%d'
+                % (to_rows, reported_to_delta, MODEL['stage_a_to_rows_fixed'],
+                   1 if reported_to_delta == MODEL['stage_a_to_rows_fixed'] else 0))
     model_from = MODEL['stage_a_from_rows_fixed'] + row_new
     rows.append('ACCT from_delta=%d from_model=%d to_delta=%d to_model=%d negRowNew=%d '
-                'anchors=1 match=%d'
-                % (measured_from, model_from, MODEL['stage_a_to_rows_fixed'],
+                'acctMatches=%d'
+                % (measured_from, model_from, reported_to_delta,
                    MODEL['stage_a_to_rows_fixed'], row_new,
-                   1 if measured_from == model_from else 0))
-    for slot, refs in (('dyn_from_small', 1699), ('dyn_from_1700', 1700),
-                       ('dyn_from_1701', 1701), ('dyn_to_big', 1700), ('move', 1)):
-        rows.append('ANCHOR slot=%s addr=7100%04x refs=%d expected=%d match=1'
-                    % (slot, refs, refs, refs))
-    rows.append('MERGE slot=to_side_froms n=%d eachRefs=1 mismatches=0 firstBad=-1'
-                % MODEL['to_side_froms'])
+                   1 if acct_ok and measured_from == model_from else 0))
 
     indices_ok = True
     for slot in ('dyn_from_small', 'dyn_from_1700', 'dyn_from_1701', 'dyn_to_big', 'dyn_neg'):
@@ -196,6 +215,13 @@ def stage_a(script, target):
                         % (slot[4:], name))
             continue
         value = tables[name]
+        if slot == 'dyn_to_big' and MODE == 'shape-only':
+            # Index sibling exists but is one entry short: the table form is wrong
+            # while every reference anchor and both main-row deltas stay correct.
+            rows.append('IDX slot=idx_%s state=PRESENT table=%s#0 columns=0 entries=%d rows=%d '
+                        'paired=0 expectPresent=1' % (slot[4:], name, value - 1, value))
+            indices_ok = False
+            continue
         rows.append('IDX slot=idx_%s state=PRESENT table=%s#0 columns=0 entries=%d rows=%d '
                     'paired=1 expectPresent=1' % (slot[4:], name, value, value))
 
@@ -216,8 +242,14 @@ def stage_a(script, target):
                 'nativeDecodes=0 javaDecodes=0 writeRefused=0 deleteRefused=0')
     rows.append('WIRING stage=A globals fallbackWarnings=0 unsupportedIterators=1')
     rows.append('ZERO stage=A sevenCountersAllZero=true')
-    rows.append('SHAPE stage=A constructedShapeMatches=true indicesPaired=%s '
-                'accountingMatches=true' % ('true' if indices_ok else 'false'))
+    # One flag per layer, exactly as the payload prints them. A single shared
+    # boolean would make one injected defect trip two of the three CHECK lines.
+    rows.append('SHAPE stage=A anchorMatches=%s acctMatches=%s shapeMatches=%s '
+                'indicesPaired=%s mergeMatches=true'
+                % ('true' if anchors_ok else 'false',
+                   'true' if acct_ok and measured_from == model_from else 'false',
+                   'true' if indices_ok else 'false',
+                   'true' if indices_ok else 'false'))
     for row in rows:
         emit(script, row)
     out(os.path.join(target, program + '.stage-a-manifest.txt'),
@@ -455,10 +487,11 @@ json.dump({'tables': {'FROM REFS': 32870, 'TO REFS': 18111,
 PY
 }
 
-run_case() { # $1=mode $2=expected-exit $3=expected-grep(or empty)
+run_case() { # $1=mode $2=expected-exit $3=expected-grep $4=';'-separated required CHECK lines
 	local mode=$1
 	local want=$2
 	local pattern=${3:-}
+	local checks=${4:-}
 	local root="$ROOT/$mode"
 	make_fixture "$root"
 	local log="$root/runner.log"
@@ -475,6 +508,18 @@ run_case() { # $1=mode $2=expected-exit $3=expected-grep(or empty)
 	[ "$rc" -eq "$want" ] || verdict=FAIL
 	if [ -n "$pattern" ] && ! grep -qE "$pattern" "$log"; then
 		verdict=FAIL
+	fi
+	# Each required CHECK line must appear with the expected verdict: a scenario
+	# that passes because some other check caught the defect is a broken scenario.
+	if [ -n "$checks" ]; then
+		local one
+		while IFS= read -r one; do
+			[ -n "$one" ] || continue
+			grep -rqE "$one" "$root/evidence" || {
+				verdict=FAIL
+				echo "  missing check line: $one" >&2
+			}
+		done <<<"$(printf '%s' "$checks" | tr ';' '\n')"
 	fi
 	printf '%-18s exit=%d expected=%d %s\n' "$mode" "$rc" "$want" "$verdict"
 	[ "$verdict" = PASS ] || {
@@ -495,6 +540,13 @@ run_case missing-table 1 'declared expectations not met' || STATUS=1
 run_case neg-baseline 1 'declared expectations not met' || STATUS=1
 run_case from-delta 1 'declared expectations not met' || STATUS=1
 run_case idx-absent 1 'declared expectations not met' || STATUS=1
+# Layer isolation: each of the three inputs may turn only its own gate red.
+run_case to-anchor-from 1 'declared expectations not met' \
+	'CHECK stage-a-anchor-dyn_to_big FAIL .*refs=0 expected=1700 dir=from want=to;CHECK stage-a-anchors FAIL;CHECK stage-a-acct PASS;CHECK stage-a-shape PASS' || STATUS=1
+run_case acct-only 1 'declared expectations not met' \
+	'CHECK stage-a-acct FAIL;CHECK stage-a-anchors PASS;CHECK stage-a-shape PASS' || STATUS=1
+run_case shape-only 1 'declared expectations not met' \
+	'CHECK stage-a-shape FAIL;CHECK stage-a-anchors PASS;CHECK stage-a-acct PASS' || STATUS=1
 
 # env-gap: an unusable dbdump must short-circuit to 3 before any leg runs.
 root="$ROOT/env-gap"
