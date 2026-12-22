@@ -86,6 +86,7 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.Reference;
+import ghidra.program.model.symbol.ReferenceIterator;
 import ghidra.program.model.symbol.ReferenceManager;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.SymbolTable;
@@ -274,18 +275,22 @@ public class ReferencesWritePayload extends GhidraScript {
 
 		// Post-construction shape, read back through the table API, not through
 		// the reference manager (so a reader bug cannot make the assertions pass).
-		boolean shapes = true;
+		// Three independent verdicts are kept apart on purpose (anchor / accounting
+		// / shape): one boolean shared by two CHECK lines makes a single defect turn
+		// several lines red and hides which layer broke.
+		boolean boundaryOk = true;
 		boolean indices = true;
 		slot(lines, "main_from", MAIN_FROM, "main", handle);
 		slot(lines, "main_to", MAIN_TO, "main", handle);
-		shapes &= boundary(lines, "dyn_from_small", addrMap, addr(F_SMALL), true, THRESHOLD - 1,
+		boundaryOk &= boundary(lines, "dyn_from_small", addrMap, addr(F_SMALL), true,
+			THRESHOLD - 1, handle);
+		boundaryOk &= boundary(lines, "dyn_from_1700", addrMap, addr(F_1700), true, THRESHOLD,
 			handle);
-		shapes &= boundary(lines, "dyn_from_1700", addrMap, addr(F_1700), true, THRESHOLD, handle);
-		shapes &= boundary(lines, "dyn_from_1701", addrMap, addr(F_1701), true, THRESHOLD + 1,
-			handle);
-		shapes &= boundary(lines, "dyn_to_big", addrMap, addr(T_BIG), false, THRESHOLD, handle);
+		boundaryOk &= boundary(lines, "dyn_from_1701", addrMap, addr(F_1701), true,
+			THRESHOLD + 1, handle);
+		boundaryOk &= boundary(lines, "dyn_to_big", addrMap, addr(T_BIG), false, THRESHOLD, handle);
 		// The negative-key list is baseline + 1700, not a flat 1700.
-		shapes &= boundary(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true,
+		boundaryOk &= boundary(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true,
 			negRefs + THRESHOLD, handle);
 		indices &= indexSlot(lines, "idx_from_small", addrMap, addr(F_SMALL), true, handle, false);
 		indices &= indexSlot(lines, "idx_from_1700", addrMap, addr(F_1700), true, handle, true);
@@ -309,26 +314,33 @@ public class ReferencesWritePayload extends GhidraScript {
 		// Merge accounting: every construction target that must be its own row is
 		// checked by reference count, so a silent merge cannot hide inside a
 		// correct-looking total. Anchors: 1699 / 1700 / 1701 / 1700 / 1.
-		boolean anchors = true;
-		anchors &= anchor(lines, "dyn_from_small", addr(F_SMALL), THRESHOLD - 1, refs);
-		anchors &= anchor(lines, "dyn_from_1700", addr(F_1700), THRESHOLD, refs);
-		anchors &= anchor(lines, "dyn_from_1701", addr(F_1701), THRESHOLD + 1, refs);
-		anchors &= anchor(lines, "dyn_to_big", addr(T_BIG), THRESHOLD, refs);
-		anchors &= anchor(lines, "move", addr(F_MOVE), 1, refs);
-		anchors &= toSideMerge(lines, refs, THRESHOLD);
+		// The direction follows the slot's meaning: four slots anchor a from-side
+		// list (their target), while `dyn_to_big` anchors a to-side list, so it is
+		// the 1700 references *into* T_BIG that must be counted. Reading it with
+		// getReferencesFrom() would always return 0 and the anchor would be blind.
+		boolean anchorMatches = true;
+		anchorMatches &= anchor(lines, "dyn_from_small", addr(F_SMALL), THRESHOLD - 1, refs, false);
+		anchorMatches &= anchor(lines, "dyn_from_1700", addr(F_1700), THRESHOLD, refs, false);
+		anchorMatches &= anchor(lines, "dyn_from_1701", addr(F_1701), THRESHOLD + 1, refs, false);
+		anchorMatches &= anchor(lines, "dyn_to_big", addr(T_BIG), THRESHOLD, refs, true);
+		anchorMatches &= anchor(lines, "move", addr(F_MOVE), 1, refs, false);
+		// The 1700 from-addresses of the to-side list are their own check line: a
+		// merge there is neither an anchor miss nor an accounting miss.
+		boolean mergeMatches = toSideMerge(lines, refs, THRESHOLD);
 		long fromDelta = fromTable.getRecordCount() - baseFrom;
 		long toDelta = toTable.getRecordCount() - baseTo;
 		long modelFrom = 1704 + (negRowNew ? 1 : 0);
 		long fromAfter = fromTable.getRecordCount();
 		long toAfter = toTable.getRecordCount();
+		boolean acctMatches = fromDelta == modelFrom && toDelta == 6802;
+		boolean shapeMatches = boundaryOk && indices;
 		lines.add("AFTER-A table=" + token(MAIN_FROM) + " rows=" + fromAfter + " delta=" +
 			fromDelta + " model=" + modelFrom + " match=" + (fromDelta == modelFrom ? 1 : 0));
 		lines.add("AFTER-A table=" + token(MAIN_TO) + " rows=" + toAfter + " delta=" + toDelta +
 			" model=6802 match=" + (toDelta == 6802 ? 1 : 0));
 		lines.add("ACCT from_delta=" + fromDelta + " from_model=" + modelFrom + " to_delta=" +
-			toDelta + " to_model=6802 negRowNew=" + (negRowNew ? 1 : 0) + " anchors=" +
-			(anchors ? 1 : 0) + " match=" + (fromDelta == modelFrom && toDelta == 6802 ? 1 : 0));
-		shapes &= anchors && fromDelta == modelFrom && toDelta == 6802;
+			toDelta + " to_model=6802 negRowNew=" + (negRowNew ? 1 : 0) + " acctMatches=" +
+			(acctMatches ? 1 : 0));
 
 		dynKey(lines, "dyn_neg", addrMap, Address.EXT_FROM_ADDRESS, true, handle);
 		dynKey(lines, "dyn_from_1701", addrMap, addr(F_1701), true, handle);
@@ -344,20 +356,31 @@ public class ReferencesWritePayload extends GhidraScript {
 			zero &= value == 0;
 		}
 		lines.add("ZERO stage=A sevenCountersAllZero=" + zero);
-		lines.add("SHAPE stage=A constructedShapeMatches=" + shapes + " indicesPaired=" +
-			indices + " accountingMatches=" + shapes);
-		write(manifest, lines, zero && shapes && indices, "stage=A");
+		// One flag per layer; no flag is allowed to stand in for another.
+		lines.add("SHAPE stage=A anchorMatches=" + anchorMatches + " acctMatches=" + acctMatches +
+			" shapeMatches=" + shapeMatches + " indicesPaired=" + indices + " mergeMatches=" +
+			mergeMatches);
+		boolean pass = zero && anchorMatches && acctMatches && shapeMatches && mergeMatches;
+		write(manifest, lines, pass, "stage=A");
 		if (!zero) {
 			throw new IllegalStateException("stage A is switch-off but a counter moved: " +
 				countersText(counters));
 		}
-		if (!shapes) {
-			throw new IllegalStateException(
-				"stage A: a constructed list does not match the payload model (see ACCT)");
+		if (!anchorMatches) {
+			throw new IllegalStateException("stage A: an anchor list does not hold the modelled refs" +
+				" (see ANCHOR)");
 		}
-		if (!indices) {
+		if (!acctMatches) {
 			throw new IllegalStateException(
-				"stage A: a constructed list has no paired #0 index sibling");
+				"stage A: FROM/TO REFS row delta does not match the constructed model (see ACCT)");
+		}
+		if (!shapeMatches) {
+			throw new IllegalStateException("stage A: a constructed table is missing its shape or" +
+				" its #0 index sibling (see BOUNDARY/IDX)");
+		}
+		if (!mergeMatches) {
+			throw new IllegalStateException("stage A: a to-side from-address carries more than one" +
+				" reference (see MERGE)");
 		}
 		println("ReferencesWritePayload> " + manifest);
 	}
@@ -756,11 +779,31 @@ public class ReferencesWritePayload extends GhidraScript {
 		return expectPresent && paired;
 	}
 
+	/**
+	 * Counts the references anchored at {@code address} in the slot's own
+	 * direction and compares them with the model. {@code toSide} walks
+	 * {@link ReferenceManager#getReferencesTo(Address)} (a ReferenceIterator) for
+	 * a to-side list ({@code dyn_to_big}) and indexes
+	 * {@link ReferenceManager#getReferencesFrom(Address)} for the four from-side
+	 * lists. The direction is printed so the runner can assert it, instead of
+	 * trusting that the count came from the right getter.
+	 */
 	private boolean anchor(List<String> lines, String slot, Address address, int expected,
-			ReferenceManager refs) {
-		int actual = refs.getReferencesFrom(address).length;
-		lines.add("ANCHOR slot=" + slot + " addr=" + address + " refs=" + actual + " expected=" +
-			expected + " match=" + (actual == expected ? 1 : 0));
+			ReferenceManager refs, boolean toSide) {
+		int actual;
+		if (toSide) {
+			actual = 0;
+			ReferenceIterator into = refs.getReferencesTo(address);
+			while (into.hasNext()) {
+				into.next();
+				actual++;
+			}
+		}
+		else {
+			actual = refs.getReferencesFrom(address).length;
+		}
+		lines.add("ANCHOR slot=" + slot + " addr=" + address + " dir=" + (toSide ? "to" : "from") +
+			" refs=" + actual + " expected=" + expected + " match=" + (actual == expected ? 1 : 0));
 		return actual == expected;
 	}
 
