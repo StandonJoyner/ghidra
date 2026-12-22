@@ -1,0 +1,8 @@
+TABLE Composite Data Types rows=29 diffRows=1 maskedRows=1 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Composite Data Types#3 rows=29 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Composite Data Types#8 rows=29 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
+TABLE Data Type Archive IDs rows=1 diffRows=1 maskedRows=1 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Label History rows=83867 diffRows=11 maskedRows=11 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Memory Blocks rows=9 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Sub Memory Blocks rows=14 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+RESULT: MASKED-DIFF tables=114 compared=88 unsupported=0 diffRows=13 maskedRows=13 unmaskedRows=0 lenDiff=2 presenceDiff=0 rowCountDiff=0

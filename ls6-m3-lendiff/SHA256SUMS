@@ -1,0 +1,22 @@
+# LS-6 M3 lenDiff 归因交付物：字节数 / sha256（2026-12-22，只读取证）
+# 列序：sha256 / 字节数 / 相对路径（含字节数列，非 `sha256sum -c` 格式；
+# 复算方式：`sha256sum <相对路径>` 与第一列比对）
+
+a2c825ac55cd4004e8f4cf05084e1c914c5ef672c5e61ef0b55e868a53ade4a3     10286 B  evidence/ls6-51050294492-full-db-mask-node.txt
+f215d0060cd930093658806b26623449032478cdd925a984abea72104b52bc18      8618 B  evidence/ls6-51050294492-full-db-mask-npp.txt
+55c44a79fb2cadd42431e69dee8d11695fc24730c89c33f37bd4210a0ba00320      8369 B  evidence/ls6-51050294492-list-legA-node.txt
+308571cc444e92580962df3bdf75f64d80c970b5ef47c16cfeafdd516bb9288a      7067 B  evidence/ls6-51050294492-list-legA-npp.txt
+55c44a79fb2cadd42431e69dee8d11695fc24730c89c33f37bd4210a0ba00320      8369 B  evidence/ls6-51050294492-list-legB-node.txt
+308571cc444e92580962df3bdf75f64d80c970b5ef47c16cfeafdd516bb9288a      7067 B  evidence/ls6-51050294492-list-legB-npp.txt
+c2030bedf824b9f76beecd4ef39b6e6ceefc37340af094215d10bdbaff0095c3      8355 B  evidence/ls6-51050294492-list-source-node.txt
+ba3c18c70481e33125ae571b752a26b75c0e900650ab9495836088d2b855acc8      7056 B  evidence/ls6-51050294492-list-source-npp.txt
+62cc8d61f4050b849601ec0fb899e7d20150f6dc117ac87b5e1c27bc48358b25     10060 B  evidence/ls8-50734276216-full-db-mask-node.txt
+f8ae7c9a22e520773bbcba94eb3850375f6da51cb4764492706384e36a4acda4      8392 B  evidence/ls8-50734276216-full-db-mask-npp.txt
+d5a759b46d5703959b655a081300c92813cd20d619d0bc7427f89ab1cd012b59      3953 B  evidence/provenance.txt
+3cc8bacaea6aae0ecdb3abc55bd1c0159e2616bb60f3e8ce4c4211eeaf5979b5       976 B  evidence/quotes-job-log.txt
+6a2759010c7f96b93e65698cf4d12b3475d5b1b22038796bfeddc1af09ba00eb      2616 B  evidence/quotes-list-composite.txt
+6ca3567900ef91a240e56d8dcc09d163ae11471a78d0aa5fa5cef0c3b98b95b9       885 B  evidence/quotes-ls6-node.txt
+f86cab6dc61f8319e06e63901d1717be8508332d0ac1c9db333e4c946aeb84dc       885 B  evidence/quotes-ls6-npp.txt
+47b05b166e8328787afafbbf2e309cb3fc26a815d94b8ec70141eac4e29b6f71       886 B  evidence/quotes-ls8-node.txt
+3aa3614ba395f912d3e1a75dde40c89ba7240dabf2d8d3a4fe2f3db91fe5e124       886 B  evidence/quotes-ls8-npp.txt
+76bf530e30e161c3c0c4c4c3028bde1e996878c14a0b4b7f53275440464464e9     27652 B  REPORT.md

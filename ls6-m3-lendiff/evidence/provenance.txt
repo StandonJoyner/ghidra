@@ -1,0 +1,76 @@
+LS-6 M3 lenDiff 归因 —— 证据来源与获取方式（只读）
+=====================================================
+
+基线
+----
+repo           : https://github.com/StandonJoyner/ghidra.git
+baseline commit: b9b65c0ea186a5bba3318823c04e81a4904a1824（master）
+本沙箱工作树    : 同一 commit，`git status --short` 空，HEAD 未移动，未改任何文件
+
+A. 被归因的那次取证（LS-6 M3 出口取证）
+---------------------------------------
+run id         : 51050294492
+display title  : scratch: LS-6 M3 nondegradation RECORD baseline then gate per README
+head sha       : 22062070669bbdd1b3cfdb7f751d432f32b2cc0c
+conclusion     : failure（pair job 第 13 步 "Run LS-6 M3 pair for npp then node" 失败；
+                 失败原因即本报告归因的 MASKED-DIFF）
+pair job id    : 157620412741
+artifact       : ls6-m3-pair-evidence
+artifact id    : 17544066940
+artifact bytes : 185896
+artifact digest: sha256:52ecbd22a43deb86589c1fd0b3adcb0efcf35160df352462ba295e57f5020578
+expires_at     : 2027-03-22T11:51:26Z
+
+获取命令（原样）：
+  gh run download 51050294492 --repo StandonJoyner/ghidra \
+      -n ls6-m3-pair-evidence -D /tmp/ls6art/pair
+
+artifact 内路径前缀：ls6-m3/evidence/20261222-m3/
+
+B. 对照的那次取证（LS-8 M3 出口取证）
+-------------------------------------
+run id         : 50734276216
+display title  : scratch: LS-8 M3 exit evidence run on master 6993cdce
+head sha       : 351436e892d542e3b13be79d51b9798f1e9a2e1a
+conclusion     : success
+artifact       : ls8-m3-pair
+artifact id    : 17409513536
+artifact bytes : 53021
+artifact digest: sha256:2096b5026cc09bb22f14b30251f933f0b74e2fd7c6726b8685f072f907b2c716
+expires_at     : 2027-03-21T05:19:01Z
+
+获取命令（原样）：
+  gh run download 50734276216 --repo StandonJoyner/ghidra \
+      -n ls8-m3-pair -D /tmp/ls8art/pair
+
+artifact 内路径前缀：evidence/
+
+C. 作业日志（用于确认工具不打印 RAW 行）
+----------------------------------------
+job 157620412741 全量日志：gh run view 51050294492 --repo StandonJoyner/ghidra \
+      --job 157620412741 --log > /tmp/pair-job.log
+bytes  : 2285139
+lines  : 13324
+sha256 : 见本目录 SHA256SUMS 中 "log-pair-job-51050294492.txt.sha256"（日志本体 2.2 MB 未入库，
+         只留 "RAW " 行计数 = 0 与 Composite Data Types#8 的 6 条出现）
+grep 结果：`grep -c "RAW " /tmp/pair-job.log` = 0（工具链从未输出 dbdump --raw 行）
+
+D. 本沙箱为什么不能重建同一份库（逐条实测）
+------------------------------------------
+1. `java` / `javac` / `gradle` 均不在 PATH：`java -version` -> "java: command not found"（无 JDK 25）
+2. 仓库无 `dependencies/`（fetchDependencies 未跑），无 `build/` 目录，无 Ghidra 发行树
+3. 全盘 `find / -maxdepth 4 -iname 'dbdump*'` 无结果（无静态 dbdump 二进制）
+4. 语料不在盘上：全盘 `-iname 'notepad*.exe'` / `-iname 'node.exe'` 无结果
+5. 两腿 `.gbf` 只存在于 CI 工作区 `build/ls6-m3/<tag>/`，按
+   docs/programdb/tools/ls6-m3/README.md:85 不入库、由 "Upload M3 evidence" 只上传
+   `$EVIDENCE` 文本产物（artifact 185896 B，无 .gbf）
+   => 旧提交里虽有一次 `dbdump --raw` 形态的落盘（docs/programdb/evidence/rust-core/ls1/C5e/…），
+      但那是 2026-12-16 的 shell32 库，与 51050294492 的两腿库不是同一份，不能替代。
+
+E. 本报告使用的只读命令（未改任何代码/脚本/判据/掩码/ABI，未建 PR）
+------------------------------------------------------------------
+sha256sum / stat -c %s                       对 artifact 文件出字节数与 sha256
+grep -E '^(TABLE|RESULT: )' full-db-mask-*.txt
+grep -E '^Composite Data Types' list-*.txt   取 dbdump --list 的表形状（ver/root/key/fields/rows/reader）
+gh api repos/.../actions/runs/<id>/artifacts 取 artifact 名单与 digest
+gh run view <run> --job <job> --log          取作业日志（只读）

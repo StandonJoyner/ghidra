@@ -1,0 +1,101 @@
+TABLE ADDRESS MAP rows=4 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Arrays rows=13 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Arrays#3 rows=13 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE BigRefList_20000000003fcfa0 rows=1707 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE BigRefList_20000000003fcfa0#0 rows=1707 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Bookmark Types rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Bookmarks0 rows=8 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Bookmarks0#0 rows=8 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Bookmarks0#1 rows=8 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Built-in datatypes rows=18 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Built-in datatypes#2 rows=18 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Calling Conventions rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Categories rows=2 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Categories#1 rows=2 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Comment History rows=4399 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Comment History#0 rows=4399 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Comments rows=4399 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Component Data Types rows=197 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Component Data Types#0 rows=197 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Composite Data Types rows=27 diffRows=1 maskedRows=1 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Composite Data Types#3 rows=27 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Composite Data Types#8 rows=27 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
+EMPTY       ContextTable
+TABLE DT_PARENT_CHILD rows=59 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE DT_PARENT_CHILD#0 rows=59 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE DT_PARENT_CHILD#1 rows=59 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Data rows=45905 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Data Type Archive IDs rows=1 diffRows=1 maskedRows=1 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE DataTypeManager rows=10 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+EMPTY       Default Settings
+EMPTY       Default Settings Names
+EMPTY       Default Settings#0
+TABLE Enumeration Data Types rows=2 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Enumeration Data Types#2 rows=2 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Enumeration Data Types#5 rows=2 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Enumeration Values rows=53 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Enumeration Values#2 rows=53 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+EMPTY       Equate References
+EMPTY       Equate References#0
+EMPTY       Equate References#1
+EMPTY       Equates
+EMPTY       Equates#0
+TABLE FROM REFS rows=32870 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE File Bytes rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Fragment Table0 rows=10 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Fragment Table0#0 rows=10 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Function Data rows=8359 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+EMPTY       Function Definitions
+EMPTY       Function Definitions#2
+EMPTY       Function Definitions#7
+EMPTY       Function Parameters
+EMPTY       Function Parameters#0
+EMPTY       Instance Settings
+EMPTY       Instance Settings Names
+EMPTY       Instance Settings#0
+EMPTY       Instructions
+TABLE Label History rows=11499 diffRows=11 maskedRows=11 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Label History#0 rows=11499 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Memory Blocks rows=9 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Metadata rows=39 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Module Table0 rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Module Table0#0 rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Parent/Child Relationships0 rows=10 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Parent/Child Relationships0#0 rows=10 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Parent/Child Relationships0#1 rows=10 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Pointers rows=3 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Pointers#1 rows=3 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Program rows=7 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+EMPTY       Properties
+TABLE Property Map - Lengths rows=9771 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Property Table rows=20 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+EMPTY       Prototypes
+TABLE Range Map - AddressSet - CodeMap rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Range Map - AddressSet - CodeMap#1 rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Range Map - Fragment Addresses0 rows=11 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Range Map - Fragment Addresses0#1 rows=11 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Range Map - SCOPE ADDRESSES rows=8359 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Range Map - SCOPE ADDRESSES#1 rows=8359 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Relocations rows=13234 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Relocations#0 rows=13234 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Sub Memory Blocks rows=16 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols rows=11493 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols#0 rows=11493 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols#1 rows=11493 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols#10 rows=624 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols#14 rows=624 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols#2 rows=11493 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols#5 rows=3145 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Symbols#6 rows=11472 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+EMPTY       Symbols#9
+TABLE TO REFS rows=18111 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Thunk Functions rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Thunk Functions#0 rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Trees rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+TABLE Trees#0 rows=1 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0 unmaskedByteOffsets=[-]
+EMPTY       Typedefs
+EMPTY       Typedefs#3
+EMPTY       Typedefs#5
+EMPTY       Variable Storage
+EMPTY       Variable Storage#0
+RESULT: MASKED-DIFF tables=100 compared=74 unsupported=0 diffRows=13 maskedRows=13 unmaskedRows=0 lenDiff=2 presenceDiff=0 rowCountDiff=0

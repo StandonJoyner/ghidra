@@ -1,0 +1,6 @@
+Run LS-6 M3 pair for npp then node	2026-12-22T12:01:53.8462828Z TABLE Composite Data Types#8 rows=27 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
+Run LS-6 M3 pair for npp then node	2026-12-22T12:03:00.4208145Z TABLE Composite Data Types#8 rows=29 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
+Print M3 evidence	2026-12-22T12:03:00.6108896Z TABLE Composite Data Types#8 rows=27 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
+Print M3 evidence	2026-12-22T12:03:00.6155723Z TABLE Composite Data Types#8 rows=27 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
+Print M3 evidence	2026-12-22T12:03:00.6188004Z TABLE Composite Data Types#8 rows=29 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
+Print M3 evidence	2026-12-22T12:03:00.6238260Z TABLE Composite Data Types#8 rows=29 diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=2 unmaskedByteOffsets=[-]
