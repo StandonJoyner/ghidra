@@ -5720,15 +5720,27 @@ mod fieldkey_delete_separators {
     /// strictly ascending and that the cursor agrees with it.
     fn check_tree(fixture: &Fixture, table: u64, root: i32, shape: KeyShape) -> Vec<Vec<u8>> {
         check_separators(fixture, root, shape, 0);
-        let mut walked = Vec::new();
+        let mut walked: Vec<Vec<u8>> = Vec::new();
         for id in leaf_chain(fixture, root, shape) {
             let image = raw_node(fixture, id);
             let leaf = FieldLeaf::new(&image, shape, 0).expect("leaf node");
             for index in 0..leaf.key_count() {
                 let key = leaf.key(index).expect("leaf key").to_vec();
                 if let Some(previous) = walked.last() {
+                    // Keys are stored with a 4-byte length prefix, so raw byte
+                    // order is not the tree's order unless every key has the
+                    // same width. Compare through the table's own key order.
+                    let ordered = match shape {
+                        KeyShape::Var {
+                            pk_len: Some(pk_len),
+                        } => {
+                            super::super::fieldkey::compare_var_keys(previous, &key, pk_len, true)
+                                == std::cmp::Ordering::Less
+                        }
+                        _ => previous < &key,
+                    };
                     assert!(
-                        previous < &key,
+                        ordered,
                         "leaf chain is not strictly ascending: {previous:?} then {key:?}"
                     );
                 }
@@ -5806,9 +5818,9 @@ mod fieldkey_delete_separators {
 
     /// 1000 variable-key (`0x34`) rows across a multi-leaf tree, deleted in
     /// ascending key order down to one key per leaf: the set, the order and
-    /// every separator have to survive. Emptying a non-root leaf still needs
-    /// parent entry removal, which the kernel does not implement, so that
-    /// delete is the rejection path: it must fail without touching the tree.
+    /// every separator have to survive. Emptying the leftmost leaf then removes
+    /// it from its parent, which is the same cascade the tree takes all the way
+    /// to an empty table.
     ///
     /// The batch-5 draft named the `0x32` (12-byte fixed key) family for this
     /// test, but a type-6 leaf split is still deferred
@@ -5898,28 +5910,328 @@ mod fieldkey_delete_separators {
             "only one key per leaf may remain"
         );
 
-        // Rejection path: emptying a non-root leaf needs parent entry removal,
-        // which the kernel does not implement yet. The delete must be refused
-        // and the tree must stay exactly as it was.
-        let error =
-            engine::delete_fieldkey_body(table, &survivors[0]).expect_err("empty leaf refused");
+        // Emptying the leftmost leaf removes it from its parent and unlinks it
+        // from the sibling chain; every other row stays reachable and ordered.
+        let (new_root, removed) =
+            engine::delete_fieldkey_body(table, &survivors[0]).expect("remove the emptied leaf");
+        assert!(removed, "the emptied leaf's last key must report deleted");
+        let expected: Vec<Vec<u8>> = survivors[1..].to_vec();
         assert_eq!(
-            error,
-            crate::GN_E_ILLEGAL_ARG,
-            "refusal is an argument error"
-        );
-        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
-        assert!(
-            message.to_string_lossy().contains("leaf removal pending"),
-            "unexpected refusal message: {}",
-            message.to_string_lossy()
-        );
-        assert_eq!(
-            survivors,
-            check_tree(&fixture, table, root, VAR_SHAPE),
-            "a refused delete must leave the tree untouched"
+            expected,
+            check_tree(&fixture, table, new_root, VAR_SHAPE),
+            "removing the emptied leaf keeps every other row reachable"
         );
 
+        engine::dispose_table(table).expect("dispose");
+    }
+
+    /// `0x34` key with an arbitrary-length string value:
+    /// `[i32 len][value][i64 primary key]`.
+    fn var_key_value(value: &[u8], pk: i64) -> Vec<u8> {
+        let mut key = (value.len() as i32).to_be_bytes().to_vec();
+        key.extend_from_slice(value);
+        key.extend_from_slice(&pk.to_be_bytes());
+        key
+    }
+
+    /// LS-7 M2 B6 shape: every row of a multi-leaf `0x34` tree deleted in
+    /// descending order. Each leaf empties at its right end, is unlinked from
+    /// the sibling chain and loses its parent entry; the tree must stay
+    /// consistent after every single delete, end at root `-1`, and reopen
+    /// empty.
+    #[test]
+    fn deleting_a_three_leaf_tree_to_empty_keeps_every_step_consistent() {
+        let fixture = Fixture::new();
+        let mut table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("open var key index table");
+        let mut root = -1;
+        let mut keys = Vec::new();
+        for index in 0..200i64 {
+            let key = var_key(VALUE_BASE + index as i32, index);
+            root = engine::put_fieldkey_body(table, &key, &[])
+                .expect("put index row")
+                .0;
+            keys.push(key);
+        }
+        assert!(
+            leaf_chain(&fixture, root, VAR_SHAPE).len() >= 3,
+            "200 rows must span at least three 1 KiB leaves"
+        );
+        check_separators(&fixture, root, VAR_SHAPE, 0);
+
+        let mut expected = keys.clone();
+        for (step, key) in keys.iter().rev().enumerate() {
+            let (new_root, removed) =
+                engine::delete_fieldkey_body(table, key).expect("delete index row");
+            assert!(removed, "row {step} must report deleted");
+            root = new_root;
+            expected.pop();
+            if expected.is_empty() {
+                assert_eq!(root, -1, "the last row removes the root leaf");
+            } else {
+                assert_eq!(
+                    expected,
+                    check_tree(&fixture, table, root, VAR_SHAPE),
+                    "tree after delete {step}"
+                );
+            }
+            if expected.len() == 50 {
+                // Reopen the partially deleted tree: the merged root and every
+                // page it reaches must survive a close/dispose/open cycle.
+                engine::close_table(table).expect("close");
+                engine::dispose_table(table).expect("dispose");
+                table = engine::open_table_typed(fixture.handle, root, 1, &[], None, 0x34)
+                    .expect("reopen the partially deleted tree");
+                assert_eq!(
+                    expected,
+                    check_tree(&fixture, table, root, VAR_SHAPE),
+                    "reopened with 50 rows"
+                );
+            }
+        }
+        assert!(scan_all(table).is_empty(), "the table scans empty");
+
+        // Reopen the committed (now absent) root: the table is empty on disk.
+        engine::close_table(table).expect("close");
+        engine::dispose_table(table).expect("dispose");
+        let reopened = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("reopen empty table");
+        assert!(scan_all(reopened).is_empty(), "the reopened table is empty");
+        engine::close_table(reopened).expect("close reopened");
+        engine::dispose_table(reopened).expect("dispose reopened");
+    }
+
+    /// Emptying the left leaf of a two-child root collapses the root
+    /// (`FixedKeyInteriorNode.deleteChild` `keyCount == 2` branch): the
+    /// surviving leaf becomes the root and the old root buffer is freed.
+    #[test]
+    fn emptying_a_leaf_collapses_a_two_child_root() {
+        let fixture = Fixture::new();
+        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("open var key index table");
+        let mut root = -1;
+        let mut keys: Vec<Vec<u8>> = Vec::new();
+        loop {
+            let index = keys.len() as i64;
+            let key = var_key(VALUE_BASE + index as i32, index);
+            root = engine::put_fieldkey_body(table, &key, &[])
+                .expect("put index row")
+                .0;
+            keys.push(key);
+            if keys.len() % 5 == 0 {
+                match leaf_chain(&fixture, root, VAR_SHAPE).len() {
+                    2 => break,
+                    1 => {}
+                    other => panic!("the tree skipped the two-leaf shape ({other} leaves)"),
+                }
+            }
+            assert!(keys.len() < 200, "no two-leaf tree appeared");
+        }
+        let leaves = leaf_chain(&fixture, root, VAR_SHAPE);
+        assert_eq!(leaves.len(), 2, "the tree has exactly two leaves");
+        assert_eq!(raw_node(&fixture, root)[0], 3, "the root is an interior");
+        let old_root = root;
+
+        let left_image = raw_node(&fixture, leaves[0]);
+        let left_leaf = FieldLeaf::new(&left_image, VAR_SHAPE, 0).expect("left leaf");
+        let left_keys: Vec<Vec<u8>> = (0..left_leaf.key_count())
+            .map(|index| left_leaf.key(index).expect("left key").to_vec())
+            .collect();
+        assert!(!left_keys.is_empty(), "the left leaf holds rows");
+        for key in &left_keys {
+            root = engine::delete_fieldkey_body(table, key)
+                .expect("delete left leaf row")
+                .0;
+        }
+        assert_eq!(root, leaves[1], "the surviving leaf becomes the root");
+        assert_eq!(
+            raw_node(&fixture, root)[0],
+            4,
+            "the collapsed root is the surviving leaf"
+        );
+        assert!(
+            fixture.bm.lock().unwrap().get_buffer(old_root).is_err(),
+            "the old root buffer is freed"
+        );
+        let right_keys: Vec<Vec<u8>> = keys
+            .iter()
+            .filter(|key| !left_keys.contains(key))
+            .cloned()
+            .collect();
+        assert_eq!(
+            right_keys,
+            check_tree(&fixture, table, root, VAR_SHAPE),
+            "the surviving leaf keeps every remaining row"
+        );
+
+        for key in &right_keys {
+            root = engine::delete_fieldkey_body(table, key)
+                .expect("delete surviving row")
+                .0;
+        }
+        assert_eq!(root, -1, "the last row removes the root leaf");
+        assert!(scan_all(table).is_empty());
+        engine::dispose_table(table).expect("dispose");
+    }
+
+    /// Variable-length separators give the leaves uneven capacity, so a
+    /// shuffled delete order forces both merge and redistribution in the
+    /// interiors. Key order, separator minima, leaf links and the cursor's row
+    /// set must hold throughout, and the committed tree must reopen mid-way.
+    #[test]
+    fn merging_and_redistributing_keeps_order_and_counts() {
+        let fixture = Fixture::new();
+        let mut table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("open var key index table");
+        let mut state = 0x5eed_1234_9abc_def0u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let mut keys = Vec::new();
+        let mut root = -1;
+        for index in 0..300i64 {
+            let len = 60 + (next() % 36) as usize;
+            let mut value = format!("v{index:04}").into_bytes();
+            while value.len() < len {
+                value.push(b'a' + (next() % 26) as u8);
+            }
+            let key = var_key_value(&value, index);
+            root = engine::put_fieldkey_body(table, &key, &[])
+                .expect("put variable-length index row")
+                .0;
+            keys.push(key);
+        }
+        assert!(
+            leaf_chain(&fixture, root, VAR_SHAPE).len() > 4,
+            "300 variable-width rows must span several leaves"
+        );
+        assert_eq!(
+            keys,
+            check_tree(&fixture, table, root, VAR_SHAPE),
+            "the freshly built variable-width tree is ordered"
+        );
+
+        let mut order: Vec<usize> = (0..keys.len()).collect();
+        for index in (1..order.len()).rev() {
+            let swap = (next() as usize) % (index + 1);
+            order.swap(index, swap);
+        }
+        let mut expected = keys.clone();
+        for (step, &which) in order.iter().enumerate() {
+            if step == 250 {
+                engine::close_table(table).expect("close");
+                engine::dispose_table(table).expect("dispose");
+                table = engine::open_table_typed(fixture.handle, root, 1, &[], None, 0x34)
+                    .expect("reopen the partially deleted tree");
+                assert_eq!(
+                    expected,
+                    check_tree(&fixture, table, root, VAR_SHAPE),
+                    "reopened after {step} deletes"
+                );
+            }
+            let key = &keys[which];
+            let (new_root, removed) =
+                engine::delete_fieldkey_body(table, key).expect("delete index row");
+            assert!(removed, "step {step} must report deleted");
+            root = new_root;
+            expected.retain(|held| held != key);
+            if step % 20 == 0 && !expected.is_empty() {
+                assert_eq!(
+                    expected,
+                    check_tree(&fixture, table, root, VAR_SHAPE),
+                    "order and count after delete {step}"
+                );
+            }
+        }
+        assert_eq!(root, -1);
+        assert!(scan_all(table).is_empty());
+        engine::dispose_table(table).expect("dispose");
+    }
+
+    /// The fixed-key family (`0x32`: 12-byte keys, type-5 interiors, type-7
+    /// leaves) takes the same delete cascade: every row of a multi-leaf tree is
+    /// removed, leaf by leaf, down to an empty root.
+    #[test]
+    fn fixed_key_tree_deletes_to_empty() {
+        let fixture = Fixture::new();
+        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], Some(0), 0x32)
+            .expect("open fixed key index table");
+        let shape = KeyShape::Fixed(12);
+        let mut root = -1;
+        let mut keys = Vec::new();
+        for index in 0..300i64 {
+            let mut key = (index as i32).to_be_bytes().to_vec();
+            key.extend_from_slice(&index.to_be_bytes());
+            root = engine::put_fieldkey_body(table, &key, &[])
+                .expect("put fixed index row")
+                .0;
+            keys.push(key);
+        }
+        assert!(
+            leaf_chain(&fixture, root, shape).len() > 1,
+            "300 fixed-key rows must span several leaves"
+        );
+        check_separators(&fixture, root, shape, 0);
+
+        let mut expected = keys.clone();
+        for (step, key) in keys.iter().enumerate() {
+            let (new_root, removed) =
+                engine::delete_fieldkey_body(table, key).expect("delete fixed index row");
+            assert!(removed, "row {step} must report deleted");
+            root = new_root;
+            expected.remove(0);
+            if expected.is_empty() {
+                assert_eq!(root, -1);
+            } else if step % 30 == 0 {
+                assert_eq!(
+                    expected,
+                    check_tree(&fixture, table, root, shape),
+                    "fixed tree after delete {step}"
+                );
+            }
+        }
+        assert!(scan_all(table).is_empty());
+        engine::dispose_table(table).expect("dispose");
+    }
+
+    /// Deleting a key that was never inserted is `Ok(false)`, not an error, and
+    /// leaves the tree byte-for-byte as it was.
+    #[test]
+    fn deleting_a_missing_key_reports_false() {
+        let fixture = Fixture::new();
+        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
+            .expect("open var key index table");
+        assert_eq!(
+            engine::delete_fieldkey_body(table, &var_key(1, 1)),
+            Ok((-1, false)),
+            "an empty table has no row to delete"
+        );
+        let mut root = -1;
+        for index in 0..60i64 {
+            let key = var_key(VALUE_BASE + index as i32, index);
+            root = engine::put_fieldkey_body(table, &key, &[])
+                .expect("put index row")
+                .0;
+        }
+        let before = check_tree(&fixture, table, root, VAR_SHAPE);
+        assert_eq!(
+            engine::delete_fieldkey_body(table, &var_key(0x7777, 0x7777)),
+            Ok((root, false)),
+            "a key beyond every separator is absent, not an error"
+        );
+        assert_eq!(
+            engine::delete_fieldkey_body(table, &var_key(VALUE_BASE + 20, 999)),
+            Ok((root, false)),
+            "a key that sorts between two rows is absent, not an error"
+        );
+        assert_eq!(
+            before,
+            check_tree(&fixture, table, root, VAR_SHAPE),
+            "a missing-key delete must not touch the tree"
+        );
         engine::dispose_table(table).expect("dispose");
     }
 }

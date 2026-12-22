@@ -1,0 +1,971 @@
+diff --git a/native/ghidra-native/src/db/btree/engine.rs b/native/ghidra-native/src/db/btree/engine.rs
+index e895eef7..3320db36 100644
+--- a/native/ghidra-native/src/db/btree/engine.rs
++++ b/native/ghidra-native/src/db/btree/engine.rs
+@@ -16,7 +16,7 @@ use super::super::table::{
+ };
+ use super::cursor::{self, CursorState};
+ use super::field_iter::FieldIter;
+-use super::fieldkey::{key_shape, LONG_KEY_TYPE};
++use super::fieldkey::{key_shape, KeyShape, LONG_KEY_TYPE};
+ use crate::db::table::KeyBound;
+ 
+ // Re-exported so db::table::* (and the ABI layer) can classify a key type
+@@ -1085,6 +1085,25 @@ pub(crate) fn delete_fieldkey_body(table: u64, key: &[u8]) -> Result<(i32, bool)
+     fieldkey_write(table, key, None)
+ }
+ 
++/// Leaf layout a field-key table writes. Hoisted out of
++/// [`fieldkey_write_in`] so the delete-side interior helpers can share it.
++#[derive(Clone, Copy)]
++enum FkMode {
++    Var {
++        pk_len: usize,
++        signed: bool,
++    },
++    Fixed {
++        key_size: usize,
++        record_length: usize,
++    },
++    /// Fixed-width key with variable-length records (leaf type 6, LS-5c
++    /// §7.1.1): `[key][RecOff][Ind]` entries, bodies packed at the tail.
++    FixedVar {
++        key_size: usize,
++    },
++}
++
+ /// Staged field-key write transaction (DA133): node images are loaded
+ /// once, manipulated purely, and written back at the end, so any refusal
+ /// before commit leaves the tree untouched. Every loaded/created buffer
+@@ -1096,6 +1115,11 @@ struct FieldkeyTxn {
+     dirty: Vec<i32>,
+     loaded: Vec<i32>,
+     created: Vec<i32>,
++    /// Buffers this transaction removes from the tree (a leaf that emptied, a
++    /// merged interior, a collapsed root). Their images stay owned so `commit`
++    /// can unlock them first; the physical free happens only after every node
++    /// has been published, and the id is never written back as dirty.
++    deleted: Vec<i32>,
+     /// Chained buffers created by this transaction (G7). Their bytes live in
+     /// ordinary buffers the txn never stages, so an abort has to delete them
+     /// explicitly or the file keeps an orphan chain.
+@@ -1184,6 +1208,9 @@ impl FieldkeyTxn {
+                 let _ = chain.delete(&mut bm);
+             }
+         }
++        // Staged deletions never reached the manager: on abort the images are
++        // released clean and the buffers stay allocated, exactly as before.
++        self.deleted.clear();
+         let ids: Vec<i32> = self
+             .created
+             .iter()
+@@ -1202,7 +1229,13 @@ impl FieldkeyTxn {
+     }
+ 
+     fn commit(&mut self) -> Result<(), i32> {
+-        let dirty: Vec<i32> = self.dirty.clone();
++        let deleted = self.deleted.clone();
++        let dirty: Vec<i32> = self
++            .dirty
++            .iter()
++            .copied()
++            .filter(|id| !deleted.contains(id))
++            .collect();
+         for id in &dirty {
+             match self.images.remove(id) {
+                 Some(image) => lock_bm(&self.bm)
+@@ -1213,23 +1246,38 @@ impl FieldkeyTxn {
+                     .map_err(|error| internal(&error.message().to_owned()))?,
+             }
+         }
+-        for id in self.loaded.clone() {
+-            if !dirty.contains(&id) {
+-                match self.images.remove(&id) {
+-                    Some(image) => {
+-                        let _ = lock_bm(&self.bm).release_buffer_owned(id, image, false, false);
+-                    }
+-                    None => {
+-                        let _ = lock_bm(&self.bm).release_buffer(id, &[], false, false);
+-                    }
+-                }
++        // Every remaining image -- a clean page this transaction only read, or
++        // a buffer it is about to free -- is handed back clean first:
++        // `delete_buffer` re-takes the buffer and rejects one still locked.
++        let held: Vec<i32> = self.images.keys().copied().collect();
++        for id in held {
++            if let Some(image) = self.images.remove(&id) {
++                let _ = lock_bm(&self.bm).release_buffer_owned(id, image, false, false);
+             }
+         }
++        for id in &deleted {
++            lock_bm(&self.bm)
++                .delete_buffer(*id)
++                .map_err(|error| internal(&error.message().to_owned()))?;
++        }
++        self.dirty.clear();
++        self.loaded.clear();
++        self.created.clear();
++        self.deleted.clear();
+         // Created chains stay live at commit; only the abort list is dropped.
+         self.chains.clear();
+         Ok(())
+     }
+ 
++    /// Stage a buffer for physical deletion at commit. Any earlier dirtiness is
++    /// dropped: a node removed from the tree must never be written back.
++    fn delete(&mut self, id: i32) {
++        self.dirty.retain(|dirty| *dirty != id);
++        if !self.deleted.contains(&id) {
++            self.deleted.push(id);
++        }
++    }
++
+     /// Create a chained buffer holding `body` and return its id (G7). The id
+     /// goes into the leaf record in place of the body.
+     fn create_chain(&mut self, body: &[u8]) -> Result<i32, i32> {
+@@ -1272,6 +1320,314 @@ impl FieldkeyTxn {
+     }
+ }
+ 
++/* ---- field-key interior delete support (FixedKeyInteriorNode delete side) ---- *
++ *
++ * Java removes an emptied leaf from its parent (`FixedKeyRecordNode.removeLeaf`
++ * -> `FixedKeyInteriorNode.deleteChild`), collapses a two-child root, propagates
++ * a changed minimum (`keyChanged`) and rebalances an interior that fell to half
++ * full (`balanceChild`: merge when the entries fit, otherwise redistribute).
++ * The VarKeyInteriorNode counterparts use byte-space checks because separators
++ * are variable length. These helpers rebuild the affected interior from its
++ * `(separator, child)` entries instead of shifting the packed key region, so
++ * both interior families share one code path and a separator of a different
++ * length needs no special case.
++ */
++
++fn map_interior_error(error: super::fieldnode::LeafWriteError) -> i32 {
++    use super::fieldnode::LeafWriteError as W;
++    match error {
++        W::Full => internal("field-key interior overflow during delete"),
++        W::Corrupt => internal("corrupt field-key interior"),
++        W::NotFound => internal("field-key interior entry vanished"),
++        W::Exists | W::TooLarge | W::Indirect | W::Unsupported => {
++            internal("unexpected field-key interior write error")
++        }
++    }
++}
++
++/// `(separator, child)` entries of an interior image, in index order.
++fn interior_entries(image: &[u8], shape: KeyShape) -> Result<Vec<(Vec<u8>, i32)>, i32> {
++    let interior = super::fieldnode::FieldInterior::new(image, shape)?;
++    let mut entries = Vec::with_capacity(interior.key_count());
++    for index in 0..interior.key_count() {
++        entries.push((interior.key(index)?.to_vec(), interior.child(index)?));
++    }
++    Ok(entries)
++}
++
++/// Rewrite an interior image from `entries` (the post-`deleteEntry` /
++/// post-`moveKeys*` state Java would leave behind).
++fn rebuild_interior(
++    mode: FkMode,
++    key_type: u8,
++    image: &mut [u8],
++    entries: &[(Vec<u8>, i32)],
++) -> Result<(), super::fieldnode::LeafWriteError> {
++    match mode {
++        FkMode::Var { .. } => super::fieldnode::build_var_interior(image, key_type, entries),
++        FkMode::Fixed { key_size, .. } | FkMode::FixedVar { key_size } => {
++            super::fieldnode::build_fixed_interior(image, key_size, entries)
++        }
++    }
++}
++
++/// Index of the separator that equals `key` (Java `getKeyIndex` hit).
++fn interior_entry_index(
++    image: &[u8],
++    shape: KeyShape,
++    key: &[u8],
++    order: crate::db::table::KeyOrder,
++) -> Result<usize, i32> {
++    let interior = super::fieldnode::FieldInterior::new(image, shape)?;
++    let (mut low, mut high) = (0usize, interior.key_count());
++    while low < high {
++        let middle = (low + high) / 2;
++        match crate::db::table::compare_keys(interior.key(middle)?, key, order) {
++            std::cmp::Ordering::Less => low = middle + 1,
++            std::cmp::Ordering::Equal => return Ok(middle),
++            std::cmp::Ordering::Greater => high = middle,
++        }
++    }
++    Err(internal("missing field-key child separator"))
++}
++
++/// Replace one separator in place (Java `updateKey`/`putKey`).
++fn set_interior_key(mode: FkMode, image: &mut [u8], index: usize, key: &[u8]) -> Result<(), i32> {
++    match mode {
++        FkMode::Var { pk_len, .. } => {
++            super::fieldnode::update_var_interior_key(image, pk_len, index, key)
++                .map_err(map_interior_error)
++        }
++        FkMode::Fixed { key_size, .. } | FkMode::FixedVar { key_size } => {
++            if key.len() != key_size {
++                return Err(internal("field-key separator width mismatch"));
++            }
++            let at = 5 + index * (key_size + 4);
++            let end = at + key_size;
++            if end > image.len() {
++                return Err(internal("field-key interior key out of range"));
++            }
++            image[at..end].copy_from_slice(key);
++            Ok(())
++        }
++    }
++}
++
++/// Java `balanceChild`'s half-full test: fixed interiors compare the key count
++/// with `maxKeyCount / 2`; var interiors compare the data-region free space
++/// with `HALF_KEY_CAPACITY * (maxKeyLength + ENTRY_SIZE)`.
++fn interior_underfull(mode: FkMode, image: &[u8], shape: KeyShape) -> Result<bool, i32> {
++    let count = super::fieldnode::FieldInterior::new(image, shape)?.key_count();
++    match mode {
++        FkMode::Fixed { key_size, .. } | FkMode::FixedVar { key_size } => {
++            let max_keys = image.len().saturating_sub(5) / (key_size + 4);
++            Ok(count <= max_keys / 2)
++        }
++        FkMode::Var { .. } => {
++            // VarKeyInteriorNode.getMaxKeyLength: ((length - BASE) / 8) - 8,
++            // with BASE 6 and ENTRY_SIZE 8, so the threshold is 4 * ((length - 6) / 8).
++            let max_key_length = (image.len().saturating_sub(6) / 8).saturating_sub(8);
++            let threshold = 4 * (max_key_length + 8);
++            let free =
++                super::fieldnode::var_interior_free_space(image).map_err(map_interior_error)?;
++            Ok(free >= threshold)
++        }
++    }
++}
++
++/// Java `keyChanged`: store a changed child minimum in every ancestor whose
++/// separator names it, stopping at the first non-leftmost entry because that
++/// ancestor's own minimum did not move.
++fn rewrite_ancestor_minimum(
++    txn: &mut FieldkeyTxn,
++    path: &[(i32, usize)],
++    new_min: &[u8],
++    mode: FkMode,
++) -> Result<(), i32> {
++    for (ancestor_id, child_idx) in path.iter().rev() {
++        let mut image = txn.image(*ancestor_id)?;
++        set_interior_key(mode, &mut image, *child_idx, new_min)?;
++        txn.stage(*ancestor_id, image);
++        if *child_idx != 0 {
++            break;
++        }
++    }
++    Ok(())
++}
++
++/// Field-key `FixedKeyInteriorNode.deleteChild` / `VarKeyInteriorNode.deleteChild`:
++/// `path` is the route to the parent (its last entry is the parent). Pops the
++/// parent, drops the child entry named by `key`, collapses a two-child root and
++/// rebalances a parent that fell to half full.
++fn fieldkey_delete_child(
++    txn: &mut FieldkeyTxn,
++    path: &mut Vec<(i32, usize)>,
++    current_root: i32,
++    key: &[u8],
++    mode: FkMode,
++    shape: KeyShape,
++    key_type: u8,
++    order: crate::db::table::KeyOrder,
++) -> Result<i32, i32> {
++    let is_root = path.len() == 1;
++    let (parent_id, _) = path
++        .pop()
++        .ok_or_else(|| internal("field-key child delete reached above the root"))?;
++    let parent = txn.image(parent_id)?;
++    let index = interior_entry_index(&parent, shape, key, order)?;
++    let count = super::fieldnode::FieldInterior::new(&parent, shape)?.key_count();
++    if count == 2 && is_root {
++        // Java: a two-child root hands the tree to the surviving child.
++        let survivor = super::fieldnode::FieldInterior::new(&parent, shape)?.child(1 - index)?;
++        txn.delete(parent_id);
++        return Ok(survivor);
++    }
++    if count < 3 {
++        return Err(internal("field-key interior lost a child below the root"));
++    }
++    let mut entries = interior_entries(&parent, shape)?;
++    entries.remove(index);
++    let mut rewritten = parent;
++    rebuild_interior(mode, key_type, &mut rewritten, &entries).map_err(map_interior_error)?;
++    txn.stage(parent_id, rewritten);
++    if index == 0 {
++        let new_min = entries
++            .first()
++            .map(|entry| entry.0.clone())
++            .ok_or_else(|| internal("field-key interior lost every child"))?;
++        rewrite_ancestor_minimum(txn, path, &new_min, mode)?;
++    }
++    // The root has no sibling to rebalance with; only a two-child root
++    // collapses, which is handled above.
++    if is_root {
++        return Ok(current_root);
++    }
++    let grandparent_id = path
++        .last()
++        .ok_or_else(|| internal("missing parent during field-key interior balancing"))?
++        .0;
++    fieldkey_balance_child(
++        txn,
++        path,
++        current_root,
++        grandparent_id,
++        parent_id,
++        mode,
++        shape,
++        key_type,
++        order,
++    )
++}
++
++/// Field-key `balanceChild`: merge with the right sibling (left sibling for the
++/// rightmost child) when every entry fits, otherwise redistribute around the
++/// most even split that still fits both nodes.
++fn fieldkey_balance_child(
++    txn: &mut FieldkeyTxn,
++    path: &[(i32, usize)],
++    current_root: i32,
++    parent_id: i32,
++    node_id: i32,
++    mode: FkMode,
++    shape: KeyShape,
++    key_type: u8,
++    order: crate::db::table::KeyOrder,
++) -> Result<i32, i32> {
++    let node_image = txn.image(node_id)?;
++    if !interior_underfull(mode, &node_image, shape)? {
++        return Ok(current_root);
++    }
++    let parent_image = txn.image(parent_id)?;
++    let parent_count = super::fieldnode::FieldInterior::new(&parent_image, shape)?.key_count();
++    let index = {
++        let node_min = super::fieldnode::FieldInterior::new(&node_image, shape)?
++            .key(0)?
++            .to_vec();
++        interior_entry_index(&parent_image, shape, &node_min, order)?
++    };
++    let node_is_rightmost = index + 1 == parent_count;
++    let (left_id, right_id) = {
++        let parent = super::fieldnode::FieldInterior::new(&parent_image, shape)?;
++        if node_is_rightmost {
++            if index == 0 {
++                return Err(internal("field-key interior has no balancing sibling"));
++            }
++            (parent.child(index - 1)?, node_id)
++        } else {
++            (node_id, parent.child(index + 1)?)
++        }
++    };
++    let left_image = txn.image(left_id)?;
++    let right_image = txn.image(right_id)?;
++    let left_entries = interior_entries(&left_image, shape)?;
++    let right_entries = interior_entries(&right_image, shape)?;
++    let right_key = right_entries
++        .first()
++        .map(|entry| entry.0.clone())
++        .ok_or_else(|| internal("field-key sibling interior is empty"))?;
++    let mut combined = left_entries;
++    combined.extend(right_entries);
++
++    // Java `moveKeysLeft` branch: right disappears into left, then its parent
++    // entry is removed by the same cascade that emptied the node.
++    let mut merged = left_image.clone();
++    if rebuild_interior(mode, key_type, &mut merged, &combined).is_ok() {
++        txn.stage(left_id, merged);
++        txn.delete(right_id);
++        return fieldkey_delete_child(
++            txn,
++            &mut path.to_vec(),
++            current_root,
++            &right_key,
++            mode,
++            shape,
++            key_type,
++            order,
++        );
++    }
++
++    // Redistribution: both nodes keep at least two children so a later
++    // `deleteChild` still finds a deletable entry (Java's own assertion needs
++    // three keys before `deleteEntry`).
++    let total = combined.len();
++    let mut best: Option<(usize, Vec<u8>, Vec<u8>)> = None;
++    let mut best_gap = usize::MAX;
++    for split in 2..total.saturating_sub(1) {
++        if total - split < 2 {
++            break;
++        }
++        let mut left = left_image.clone();
++        if rebuild_interior(mode, key_type, &mut left, &combined[..split]).is_err() {
++            continue;
++        }
++        let mut right = right_image.clone();
++        if rebuild_interior(mode, key_type, &mut right, &combined[split..]).is_err() {
++            continue;
++        }
++        let gap = split.abs_diff(total - split);
++        if gap < best_gap {
++            best_gap = gap;
++            best = Some((split, left, right));
++        }
++    }
++    let Some((split, left, right)) = best else {
++        return Err(internal("field-key interior cannot be rebalanced"));
++    };
++    let new_right_key = combined[split].0.clone();
++    txn.stage(left_id, left);
++    txn.stage(right_id, right);
++    // Java `keyChanged(rightKey, rightNode.getKey(0))` addresses the right
++    // child's separator, not the left index used to pick the sibling pair.
++    let right_index = if node_is_rightmost { index } else { index + 1 };
++    let mut parent_owned = parent_image;
++    set_interior_key(mode, &mut parent_owned, right_index, &new_right_key)?;
++    txn.stage(parent_id, parent_owned);
++    if right_index == 0 {
++        rewrite_ancestor_minimum(txn, path, &new_right_key, mode)?;
++    }
++    Ok(current_root)
++}
++
+ /// Lazily create the chained buffer for one write call, caching the id in
+ /// `slot` so a retried attempt (split, alternate leaf) reuses the chain.
+ fn ensure_chain(txn: &mut FieldkeyTxn, slot: &mut Option<i32>, body: &[u8]) -> Result<i32, i32> {
+@@ -1330,22 +1686,6 @@ fn fieldkey_write_in(
+     use super::fieldnode::LeafWriteError as W;
+     let order = crate::db::table::KeyOrder::for_key_type(engine.key_type);
+     let shape = super::fieldkey::key_shape(engine.key_type)?;
+-    #[derive(Clone, Copy)]
+-    enum FkMode {
+-        Var {
+-            pk_len: usize,
+-            signed: bool,
+-        },
+-        Fixed {
+-            key_size: usize,
+-            record_length: usize,
+-        },
+-        /// Fixed-width key with variable-length records (leaf type 6, LS-5c
+-        /// §7.1.1): `[key][RecOff][Ind]` entries, bodies packed at the tail.
+-        FixedVar {
+-            key_size: usize,
+-        },
+-    }
+     let mode = if let Some((pk_len, signed)) = order.var_pk() {
+         FkMode::Var { pk_len, signed }
+     } else if order.supports_fixed() {
+@@ -1426,6 +1766,13 @@ fn fieldkey_write_in(
+         };
+         i32::from_be_bytes(img[at..at + 4].try_into().unwrap())
+     };
++    let get_prev = |mode: FkMode, img: &[u8]| -> i32 {
++        let at = match mode {
++            FkMode::Var { .. } => 6,
++            FkMode::Fixed { .. } | FkMode::FixedVar { .. } => 5,
++        };
++        i32::from_be_bytes(img[at..at + 4].try_into().unwrap())
++    };
+     engine.view_epoch = engine.view_epoch.wrapping_add(1);
+     let map_write_err = |error: W| -> i32 {
+         match error {
+@@ -1444,6 +1791,7 @@ fn fieldkey_write_in(
+         dirty: Vec::new(),
+         loaded: Vec::new(),
+         created: Vec::new(),
++        deleted: Vec::new(),
+         chains: Vec::new(),
+     };
+     macro_rules! abort_err {
+@@ -2050,8 +2398,11 @@ fn fieldkey_write_in(
+             }
+         }
+         None => {
+-            // Delete: single-leaf scope. Emptying a non-root leaf would
+-            // need parent entry removal (deleteEntry) -- next batch.
++            // Delete. A leaf that empties leaves the tree: its sibling links are
++            // repaired, the buffer is freed at commit, and the parent drops the
++            // entry that named it (`FixedKeyRecordNode.removeLeaf` ->
++            // `FixedKeyInteriorNode.deleteChild`), which may collapse a
++            // two-child root or rebalance an underfull interior.
+             let original_first = leaf_first(&leaf_img);
+             // An indirect row owns a chained buffer; release it once the leaf
+             // entry is gone, so delete and chained writes stay symmetric.
+@@ -2097,17 +2448,57 @@ fn fieldkey_write_in(
+                     let remaining = super::fieldnode::FieldLeaf::new(&leaf_img, shape, 0)
+                         .map(|l| l.key_count())
+                         .unwrap_or(0);
+-                    if remaining == 0 && !path.is_empty() {
+-                        abort_err!(illegal("field-key leaf removal pending"));
+-                    }
+-                    txn.stage(leaf_id, leaf_img.clone());
+                     if remaining == 0 {
++                        // Java `removeLeaf`: unlink this leaf from the sibling
++                        // chain, free it, then remove its parent entry. The root
++                        // leaf has no parent, so the table becomes empty.
++                        let prev_id = get_prev(mode, &leaf_img);
++                        let next_id = get_next(mode, &leaf_img);
++                        if prev_id >= 0 {
++                            let sibling = match txn.load(prev_id) {
++                                Ok(TxnImage::Borrowed(img)) => img,
++                                Err(code) => abort_err!(code),
++                            };
++                            set_next(mode, sibling, next_id);
++                            txn.stage_image(prev_id);
++                        }
++                        if next_id >= 0 {
++                            let sibling = match txn.load(next_id) {
++                                Ok(TxnImage::Borrowed(img)) => img,
++                                Err(code) => abort_err!(code),
++                            };
++                            set_prev(mode, sibling, prev_id);
++                            txn.stage_image(next_id);
++                        }
++                        txn.delete(leaf_id);
++                        cur_root = if path.is_empty() {
++                            -1
++                        } else {
++                            let separator = match original_first.clone() {
++                                Some(key) => key,
++                                None => abort_err!(internal("empty field-key leaf lost its key")),
++                            };
++                            match fieldkey_delete_child(
++                                &mut txn,
++                                &mut path,
++                                cur_root,
++                                &separator,
++                                mode,
++                                shape,
++                                engine.key_type,
++                                order,
++                            ) {
++                                Ok(root) => root,
++                                Err(code) => abort_err!(code),
++                            }
++                        };
+                         if let Err(code) = txn.commit() {
+                             return Err(code);
+                         }
+-                        engine.root = -1;
+-                        return Ok((-1, true));
++                        engine.root = cur_root;
++                        return Ok((cur_root, true));
+                     }
++                    txn.stage(leaf_id, leaf_img.clone());
+                     if let Some(new_first) = leaf_first(&leaf_img) {
+                         if original_first.as_deref() != Some(new_first.as_slice()) {
+                             // Every level's separator for this child sits at
+diff --git a/native/ghidra-native/src/db/btree/fieldnode.rs b/native/ghidra-native/src/db/btree/fieldnode.rs
+index e892b7cc..d9339e43 100644
+--- a/native/ghidra-native/src/db/btree/fieldnode.rs
++++ b/native/ghidra-native/src/db/btree/fieldnode.rs
+@@ -1224,6 +1224,13 @@ fn var_interior_free(bytes: &[u8], pk_len: usize) -> Result<usize, LeafWriteErro
+         .ok_or(LeafWriteError::Corrupt)
+ }
+ 
++/// Java `VarKeyInteriorNode.getFreeSpace` for an interior image: the data-region
++/// bytes still available. The delete-side balancing rule compares it against
++/// `HALF_KEY_CAPACITY * (maxKeyLength + ENTRY_SIZE)`.
++pub(crate) fn var_interior_free_space(bytes: &[u8]) -> Result<usize, LeafWriteError> {
++    var_interior_free(bytes, 0)
++}
++
+ /// Java `VarKeyRecordNode.getSplitIndex`: binary search over descending
+ /// key offsets for the halfway byte of the data region.
+ fn var_leaf_split_index(bytes: &[u8], count: usize) -> Result<usize, LeafWriteError> {
+diff --git a/native/ghidra-native/src/db/btree/tests.rs b/native/ghidra-native/src/db/btree/tests.rs
+index 12ea4da3..9cff8ad1 100644
+--- a/native/ghidra-native/src/db/btree/tests.rs
++++ b/native/ghidra-native/src/db/btree/tests.rs
+@@ -5720,15 +5720,27 @@ mod fieldkey_delete_separators {
+     /// strictly ascending and that the cursor agrees with it.
+     fn check_tree(fixture: &Fixture, table: u64, root: i32, shape: KeyShape) -> Vec<Vec<u8>> {
+         check_separators(fixture, root, shape, 0);
+-        let mut walked = Vec::new();
++        let mut walked: Vec<Vec<u8>> = Vec::new();
+         for id in leaf_chain(fixture, root, shape) {
+             let image = raw_node(fixture, id);
+             let leaf = FieldLeaf::new(&image, shape, 0).expect("leaf node");
+             for index in 0..leaf.key_count() {
+                 let key = leaf.key(index).expect("leaf key").to_vec();
+                 if let Some(previous) = walked.last() {
++                    // Keys are stored with a 4-byte length prefix, so raw byte
++                    // order is not the tree's order unless every key has the
++                    // same width. Compare through the table's own key order.
++                    let ordered = match shape {
++                        KeyShape::Var {
++                            pk_len: Some(pk_len),
++                        } => {
++                            super::super::fieldkey::compare_var_keys(previous, &key, pk_len, true)
++                                == std::cmp::Ordering::Less
++                        }
++                        _ => previous < &key,
++                    };
+                     assert!(
+-                        previous < &key,
++                        ordered,
+                         "leaf chain is not strictly ascending: {previous:?} then {key:?}"
+                     );
+                 }
+@@ -5806,9 +5818,9 @@ mod fieldkey_delete_separators {
+ 
+     /// 1000 variable-key (`0x34`) rows across a multi-leaf tree, deleted in
+     /// ascending key order down to one key per leaf: the set, the order and
+-    /// every separator have to survive. Emptying a non-root leaf still needs
+-    /// parent entry removal, which the kernel does not implement, so that
+-    /// delete is the rejection path: it must fail without touching the tree.
++    /// every separator have to survive. Emptying the leftmost leaf then removes
++    /// it from its parent, which is the same cascade the tree takes all the way
++    /// to an empty table.
+     ///
+     /// The batch-5 draft named the `0x32` (12-byte fixed key) family for this
+     /// test, but a type-6 leaf split is still deferred
+@@ -5898,28 +5910,328 @@ mod fieldkey_delete_separators {
+             "only one key per leaf may remain"
+         );
+ 
+-        // Rejection path: emptying a non-root leaf needs parent entry removal,
+-        // which the kernel does not implement yet. The delete must be refused
+-        // and the tree must stay exactly as it was.
+-        let error =
+-            engine::delete_fieldkey_body(table, &survivors[0]).expect_err("empty leaf refused");
++        // Emptying the leftmost leaf removes it from its parent and unlinks it
++        // from the sibling chain; every other row stays reachable and ordered.
++        let (new_root, removed) =
++            engine::delete_fieldkey_body(table, &survivors[0]).expect("remove the emptied leaf");
++        assert!(removed, "the emptied leaf's last key must report deleted");
++        let expected: Vec<Vec<u8>> = survivors[1..].to_vec();
+         assert_eq!(
+-            error,
+-            crate::GN_E_ILLEGAL_ARG,
+-            "refusal is an argument error"
++            expected,
++            check_tree(&fixture, table, new_root, VAR_SHAPE),
++            "removing the emptied leaf keeps every other row reachable"
+         );
+-        let message = unsafe { std::ffi::CStr::from_ptr(crate::gn_last_error()) };
++
++        engine::dispose_table(table).expect("dispose");
++    }
++
++    /// `0x34` key with an arbitrary-length string value:
++    /// `[i32 len][value][i64 primary key]`.
++    fn var_key_value(value: &[u8], pk: i64) -> Vec<u8> {
++        let mut key = (value.len() as i32).to_be_bytes().to_vec();
++        key.extend_from_slice(value);
++        key.extend_from_slice(&pk.to_be_bytes());
++        key
++    }
++
++    /// LS-7 M2 B6 shape: every row of a multi-leaf `0x34` tree deleted in
++    /// descending order. Each leaf empties at its right end, is unlinked from
++    /// the sibling chain and loses its parent entry; the tree must stay
++    /// consistent after every single delete, end at root `-1`, and reopen
++    /// empty.
++    #[test]
++    fn deleting_a_three_leaf_tree_to_empty_keeps_every_step_consistent() {
++        let fixture = Fixture::new();
++        let mut table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
++            .expect("open var key index table");
++        let mut root = -1;
++        let mut keys = Vec::new();
++        for index in 0..200i64 {
++            let key = var_key(VALUE_BASE + index as i32, index);
++            root = engine::put_fieldkey_body(table, &key, &[])
++                .expect("put index row")
++                .0;
++            keys.push(key);
++        }
+         assert!(
+-            message.to_string_lossy().contains("leaf removal pending"),
+-            "unexpected refusal message: {}",
+-            message.to_string_lossy()
++            leaf_chain(&fixture, root, VAR_SHAPE).len() >= 3,
++            "200 rows must span at least three 1 KiB leaves"
++        );
++        check_separators(&fixture, root, VAR_SHAPE, 0);
++
++        let mut expected = keys.clone();
++        for (step, key) in keys.iter().rev().enumerate() {
++            let (new_root, removed) =
++                engine::delete_fieldkey_body(table, key).expect("delete index row");
++            assert!(removed, "row {step} must report deleted");
++            root = new_root;
++            expected.pop();
++            if expected.is_empty() {
++                assert_eq!(root, -1, "the last row removes the root leaf");
++            } else {
++                assert_eq!(
++                    expected,
++                    check_tree(&fixture, table, root, VAR_SHAPE),
++                    "tree after delete {step}"
++                );
++            }
++            if expected.len() == 50 {
++                // Reopen the partially deleted tree: the merged root and every
++                // page it reaches must survive a close/dispose/open cycle.
++                engine::close_table(table).expect("close");
++                engine::dispose_table(table).expect("dispose");
++                table = engine::open_table_typed(fixture.handle, root, 1, &[], None, 0x34)
++                    .expect("reopen the partially deleted tree");
++                assert_eq!(
++                    expected,
++                    check_tree(&fixture, table, root, VAR_SHAPE),
++                    "reopened with 50 rows"
++                );
++            }
++        }
++        assert!(scan_all(table).is_empty(), "the table scans empty");
++
++        // Reopen the committed (now absent) root: the table is empty on disk.
++        engine::close_table(table).expect("close");
++        engine::dispose_table(table).expect("dispose");
++        let reopened = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
++            .expect("reopen empty table");
++        assert!(scan_all(reopened).is_empty(), "the reopened table is empty");
++        engine::close_table(reopened).expect("close reopened");
++        engine::dispose_table(reopened).expect("dispose reopened");
++    }
++
++    /// Emptying the left leaf of a two-child root collapses the root
++    /// (`FixedKeyInteriorNode.deleteChild` `keyCount == 2` branch): the
++    /// surviving leaf becomes the root and the old root buffer is freed.
++    #[test]
++    fn emptying_a_leaf_collapses_a_two_child_root() {
++        let fixture = Fixture::new();
++        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
++            .expect("open var key index table");
++        let mut root = -1;
++        let mut keys: Vec<Vec<u8>> = Vec::new();
++        loop {
++            let index = keys.len() as i64;
++            let key = var_key(VALUE_BASE + index as i32, index);
++            root = engine::put_fieldkey_body(table, &key, &[])
++                .expect("put index row")
++                .0;
++            keys.push(key);
++            if keys.len() % 5 == 0 {
++                match leaf_chain(&fixture, root, VAR_SHAPE).len() {
++                    2 => break,
++                    1 => {}
++                    other => panic!("the tree skipped the two-leaf shape ({other} leaves)"),
++                }
++            }
++            assert!(keys.len() < 200, "no two-leaf tree appeared");
++        }
++        let leaves = leaf_chain(&fixture, root, VAR_SHAPE);
++        assert_eq!(leaves.len(), 2, "the tree has exactly two leaves");
++        assert_eq!(raw_node(&fixture, root)[0], 3, "the root is an interior");
++        let old_root = root;
++
++        let left_image = raw_node(&fixture, leaves[0]);
++        let left_leaf = FieldLeaf::new(&left_image, VAR_SHAPE, 0).expect("left leaf");
++        let left_keys: Vec<Vec<u8>> = (0..left_leaf.key_count())
++            .map(|index| left_leaf.key(index).expect("left key").to_vec())
++            .collect();
++        assert!(!left_keys.is_empty(), "the left leaf holds rows");
++        for key in &left_keys {
++            root = engine::delete_fieldkey_body(table, key)
++                .expect("delete left leaf row")
++                .0;
++        }
++        assert_eq!(root, leaves[1], "the surviving leaf becomes the root");
++        assert_eq!(
++            raw_node(&fixture, root)[0],
++            4,
++            "the collapsed root is the surviving leaf"
+         );
++        assert!(
++            fixture.bm.lock().unwrap().get_buffer(old_root).is_err(),
++            "the old root buffer is freed"
++        );
++        let right_keys: Vec<Vec<u8>> = keys
++            .iter()
++            .filter(|key| !left_keys.contains(key))
++            .cloned()
++            .collect();
+         assert_eq!(
+-            survivors,
++            right_keys,
+             check_tree(&fixture, table, root, VAR_SHAPE),
+-            "a refused delete must leave the tree untouched"
++            "the surviving leaf keeps every remaining row"
+         );
+ 
++        for key in &right_keys {
++            root = engine::delete_fieldkey_body(table, key)
++                .expect("delete surviving row")
++                .0;
++        }
++        assert_eq!(root, -1, "the last row removes the root leaf");
++        assert!(scan_all(table).is_empty());
++        engine::dispose_table(table).expect("dispose");
++    }
++
++    /// Variable-length separators give the leaves uneven capacity, so a
++    /// shuffled delete order forces both merge and redistribution in the
++    /// interiors. Key order, separator minima, leaf links and the cursor's row
++    /// set must hold throughout, and the committed tree must reopen mid-way.
++    #[test]
++    fn merging_and_redistributing_keeps_order_and_counts() {
++        let fixture = Fixture::new();
++        let mut table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
++            .expect("open var key index table");
++        let mut state = 0x5eed_1234_9abc_def0u64;
++        let mut next = || {
++            state ^= state << 13;
++            state ^= state >> 7;
++            state ^= state << 17;
++            state
++        };
++        let mut keys = Vec::new();
++        let mut root = -1;
++        for index in 0..300i64 {
++            let len = 60 + (next() % 36) as usize;
++            let mut value = format!("v{index:04}").into_bytes();
++            while value.len() < len {
++                value.push(b'a' + (next() % 26) as u8);
++            }
++            let key = var_key_value(&value, index);
++            root = engine::put_fieldkey_body(table, &key, &[])
++                .expect("put variable-length index row")
++                .0;
++            keys.push(key);
++        }
++        assert!(
++            leaf_chain(&fixture, root, VAR_SHAPE).len() > 4,
++            "300 variable-width rows must span several leaves"
++        );
++        assert_eq!(
++            keys,
++            check_tree(&fixture, table, root, VAR_SHAPE),
++            "the freshly built variable-width tree is ordered"
++        );
++
++        let mut order: Vec<usize> = (0..keys.len()).collect();
++        for index in (1..order.len()).rev() {
++            let swap = (next() as usize) % (index + 1);
++            order.swap(index, swap);
++        }
++        let mut expected = keys.clone();
++        for (step, &which) in order.iter().enumerate() {
++            if step == 250 {
++                engine::close_table(table).expect("close");
++                engine::dispose_table(table).expect("dispose");
++                table = engine::open_table_typed(fixture.handle, root, 1, &[], None, 0x34)
++                    .expect("reopen the partially deleted tree");
++                assert_eq!(
++                    expected,
++                    check_tree(&fixture, table, root, VAR_SHAPE),
++                    "reopened after {step} deletes"
++                );
++            }
++            let key = &keys[which];
++            let (new_root, removed) =
++                engine::delete_fieldkey_body(table, key).expect("delete index row");
++            assert!(removed, "step {step} must report deleted");
++            root = new_root;
++            expected.retain(|held| held != key);
++            if step % 20 == 0 && !expected.is_empty() {
++                assert_eq!(
++                    expected,
++                    check_tree(&fixture, table, root, VAR_SHAPE),
++                    "order and count after delete {step}"
++                );
++            }
++        }
++        assert_eq!(root, -1);
++        assert!(scan_all(table).is_empty());
++        engine::dispose_table(table).expect("dispose");
++    }
++
++    /// The fixed-key family (`0x32`: 12-byte keys, type-5 interiors, type-7
++    /// leaves) takes the same delete cascade: every row of a multi-leaf tree is
++    /// removed, leaf by leaf, down to an empty root.
++    #[test]
++    fn fixed_key_tree_deletes_to_empty() {
++        let fixture = Fixture::new();
++        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], Some(0), 0x32)
++            .expect("open fixed key index table");
++        let shape = KeyShape::Fixed(12);
++        let mut root = -1;
++        let mut keys = Vec::new();
++        for index in 0..300i64 {
++            let mut key = (index as i32).to_be_bytes().to_vec();
++            key.extend_from_slice(&index.to_be_bytes());
++            root = engine::put_fieldkey_body(table, &key, &[])
++                .expect("put fixed index row")
++                .0;
++            keys.push(key);
++        }
++        assert!(
++            leaf_chain(&fixture, root, shape).len() > 1,
++            "300 fixed-key rows must span several leaves"
++        );
++        check_separators(&fixture, root, shape, 0);
++
++        let mut expected = keys.clone();
++        for (step, key) in keys.iter().enumerate() {
++            let (new_root, removed) =
++                engine::delete_fieldkey_body(table, key).expect("delete fixed index row");
++            assert!(removed, "row {step} must report deleted");
++            root = new_root;
++            expected.remove(0);
++            if expected.is_empty() {
++                assert_eq!(root, -1);
++            } else if step % 30 == 0 {
++                assert_eq!(
++                    expected,
++                    check_tree(&fixture, table, root, shape),
++                    "fixed tree after delete {step}"
++                );
++            }
++        }
++        assert!(scan_all(table).is_empty());
++        engine::dispose_table(table).expect("dispose");
++    }
++
++    /// Deleting a key that was never inserted is `Ok(false)`, not an error, and
++    /// leaves the tree byte-for-byte as it was.
++    #[test]
++    fn deleting_a_missing_key_reports_false() {
++        let fixture = Fixture::new();
++        let table = engine::open_table_typed(fixture.handle, -1, 1, &[], None, 0x34)
++            .expect("open var key index table");
++        assert_eq!(
++            engine::delete_fieldkey_body(table, &var_key(1, 1)),
++            Ok((-1, false)),
++            "an empty table has no row to delete"
++        );
++        let mut root = -1;
++        for index in 0..60i64 {
++            let key = var_key(VALUE_BASE + index as i32, index);
++            root = engine::put_fieldkey_body(table, &key, &[])
++                .expect("put index row")
++                .0;
++        }
++        let before = check_tree(&fixture, table, root, VAR_SHAPE);
++        assert_eq!(
++            engine::delete_fieldkey_body(table, &var_key(0x7777, 0x7777)),
++            Ok((root, false)),
++            "a key beyond every separator is absent, not an error"
++        );
++        assert_eq!(
++            engine::delete_fieldkey_body(table, &var_key(VALUE_BASE + 20, 999)),
++            Ok((root, false)),
++            "a key that sorts between two rows is absent, not an error"
++        );
++        assert_eq!(
++            before,
++            check_tree(&fixture, table, root, VAR_SHAPE),
++            "a missing-key delete must not touch the tree"
++        );
+         engine::dispose_table(table).expect("dispose");
+     }
+ }
