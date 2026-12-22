@@ -101,6 +101,24 @@ public class ReferenceDBManager implements ReferenceManager, ProgramDBModule, Er
 		}
 	}
 
+	/**
+	 * LS-7 M2 evidence hook (read-only). Returns the counters
+	 * {@link ReferenceNativeRowSwitch} records, in a deterministic {@code key=value}
+	 * line fragment.
+	 * <p>
+	 * This is not part of {@link ReferenceManager} and no product path calls it; it
+	 * exists so the headless M2 evidence script can report per-leg liveness the same
+	 * way {@code db.NativeIndexFieldIterator} exposes its counters. The counters cover
+	 * only what the adapted row call sites can see; {@code maintenanceWrites} and
+	 * {@code fallbackWarnings} are global db quantities, read but never attributed
+	 * here (DA230 §一.1, design §4.4.2).
+	 * @return {@code rowWrites=<n> rowDeletes=<n> rowReads=<n> nativeDecodes=<n>
+	 *         javaDecodes=<n> writeRefused=<n> deleteRefused=<n>}
+	 */
+	public static String nativeRowWiringCounts() {
+		return ReferenceNativeRowSwitch.countersText();
+	}
+
 	private void initializeAdapters(DBHandle handle, OpenMode openMode, TaskMonitor monitor)
 			throws VersionException, CancelledException, IOException {
 		VersionException versionExc = null;
