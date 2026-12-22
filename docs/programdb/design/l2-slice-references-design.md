@@ -10,9 +10,9 @@
 > **状态（2026-12-22 更新）：`M0` 已完成（docs-only，2026-12-20，基线 `84238e0d`）；`M1` **已关账**
 > （DA231，2026-12-22：两语料两腿 oracle/verify 一致、动态表实枚举、哨兵形态计数相同、非退化全量失败集
 > `new=0 gone=0`，见 §4.1.1）；`M2` **已关账**（DA235，2026-12-23：W1–W9 接线 + 写腿七条判据 + 内核字段键父项删除修复，
-> 见 §4.1.2）；`LS-7` 已立项（正式号 `DA231`）；`M3` 未开工。**
+> 见 §4.1.2）；`LS-7` 已立项（正式号 `DA231`）；`M3` 未开工（出口判据已于 2026-12-23 补于 §4.5）。**
 > **状态（2026-12-22 补口径单，docs-only）：owner 已裁 `M2` 出口判据（六格 + 反空真值门）、接线点、两腿落盘、
-> 拒绝字段、负键表入覆盖、骨架单先于接线单；落字见 §4.4。`M2` 已于 2026-12-23 关账（DA235，见 §4.1.2），`M3` 未开工。**
+> 拒绝字段、负键表入覆盖、骨架单先于接线单；落字见 §4.4。`M2` 已于 2026-12-23 关账（DA235，见 §4.1.2），`M3` 未开工（判据见 §4.5）。**
 > 六条进入判据（2026-12-22 状态）：① **已闭（DA231）**、②③ 满足、④ **已闭**（三类清单已落盘、契约 §10.8 **定稿**）、
 > ⑤ **已闭（DA231）**、⑥ 已落字。详见 §2.1。
 > 本片**不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；开关骨架已落（DA234）、`M2` 产品接线已入（DA235），
@@ -274,7 +274,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 | `M0` | 准入补齐：三族表盘点（§1）、六条判据现状（§2.1）、既有证据与缺口（§2.2）、台账缺口（§2.3）、动态表所有权选项（§2.4）、读取路径（§3）、边界与停车（§5）、契约 §10.8 草案、开关建议（§6） | ① 本文件；② 盘点 `evidence/ls7-m0/20261220-inventory/report.md`；③ 契约 §10.8 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关**建议**（不落代码） | 无（只读） | **本单完成（docs-only，2026-12-20）** |
 | `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace（**五个读入口**：R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口，某入口对某表族不可达时记 `ABSENT reason=...`，不硬凑五项） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md`、`invariants.txt`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd` | ①⑤ **由本轮两语料两腿闭证**（不设前置轮）；npp pin v8.9.8.1 + 第二语料 `node.exe`（DA226）；`dbdump`；JDK 25 | **已关账（DA231，2026-12-22）**：两语料两腿 read-trace npp 54421/54421、node 650733/650733 `MATCH`（`TRACE-FNV` `116b24c88dd89000`/`fd97d24cbdefc79c`）；动态表实枚举 npp 1 / node 8；`#0` 行数==主表、verify exit 0；`oracle: MATCH`；非退化失败集 `new=0 gone=0`，详见 §4.1.1 |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 负键表 `FromBigRefList_fffffffffffffffe` 写覆盖 ＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 + 开关骨架单（§4.4.9） | **已关账（DA235，2026-12-23）**：W1–W9 接线（PR #78 `5ebcf40c`，6 文件 +725/−56；W8/W9 经适配器漏斗只计一次）；run `51134786251` 两语料 `RESULT: PASS`：npp `table-set count=6` / node `count=18`（两腿 digest 逐字节相同）、`nativeDecodes=1704`、`rowWrites=1718 rowDeletes=5113 rowReads=1710 javaDecodes=0`、B1–B10 共 28 项 step 全 PASS、逐表 count 两路相等（删空表及 `#0` 为 `ABSENT` 非 0）、8 次 verify `RESULT: PASS`/exit 0、native `fallbackWarnings=0 unsupportedIterators=1`；内核字段键父项删除修复（PR #82 `1d414158`，3 文件 +765/−55）后 `fallbackWarnings` 4→0、digest 不变、`cargo` 678→683；详见 §4.1.2 |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工** |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物（每腿 `verify.txt`/`read-trace.txt`/`rawkey-oracle.txt`/`invariants.txt`/`report.md`；根 `main-digest-diff`/`index-digest-diff`/`read-trace-diff`/`cross-engine`/`table-count`/`full-db-mask`/`kernel-consistency`/`report`） | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工**（出口判据已补：§4.5，2026-12-23；工具 `docs/programdb/tools/ls7-m3/`） |
 
 ### 4.1.1 `M1` 结果（2026-12-22，DA231，已关账）
 
@@ -522,6 +522,75 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
    落在 `ghidra.program.database.references`，不碰 `db` 模块、不扩 ABI。
 2. **接线单（后）**：只在 §4.4.3 的 W1–W9 与 §4.4.2 的读面加调用点；不改计数接口、不改开关语义、不翻默认。
 3. 两单**不得合并**，也不得在骨架单里顺手接线（`LS-6` `M0` 形态）。翻默认另立单（DA215）。
+
+### 4.5 `M3` 出口判据（2026-12-23 补判据单，docs-only）
+
+> 本片 §4.2 是 `M1` 出口判据，`M3` 按 `LS-6` 先例单独落字（`l2-slice-function-design.md:458-485`）。以下
+> 五条覆盖 `LS-6` `M3` 五条（行等价 / 零行缺表兜底 / 跨引擎互读 / 无 JVM 读 / 非退化）并适配本片；
+> 「全库掩码」在 `LS-6` 是加项，本片按 owner 要求升为第 4 条。两语料（npp / `node.exe`）、两腿
+> （`legA-<tag>`＝Java 写、`legB-<tag>`＝内核写）全部满足才算 `M3` 关账。本节只写判据与取证口径，
+> **不写产品代码、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**。
+
+**腿形态（写死）**：两腿都保持 C7 三全局开关 `ghidra.db.nativeBufferMgr.enabled` /
+`ghidra.db.nativeManaged.enabled` / `ghidra.db.nativeTable.enabled` = `true`（关掉会在构造期抛
+`T1: compatibility mode removed`，`DA226` §一.2）；腿间唯一差异是行级两开关
+`ghidra.db.nativeReferenceRowCodec.enabled` + `ghidra.db.nativeL2IndexRow.enabled`（`legA` 关、`legB` 开）。
+构造负载沿用 `M2` 已关账的 `docs/programdb/tools/ls7-m2/ReferencesWritePayload.java`
+（stage A 建表、stage B 行写/行删、趟末由 headless 落盘）；`M3` 不另建负载、脚本内不 `save()`、不用 `saveAs`。
+
+| # | 判据（覆盖 `LS-6` `M3` 的哪条） | 判定式 | 工具落点 |
+|---:|---|---|---|
+| 1 | 行等价 + 跨引擎重开（`LS-6` #1 + #3） | 两腿主表与每张 `#0` 的 `count`/`keyfnv`/`bodyfnv` 逐字节同；同一落盘库关行级两开关重开后 digest 逐条 `MATCH`，库 sha256 不变 | `main-digest-diff-<tag>.txt`、`index-digest-diff-<tag>.txt`、`cross-engine-leg{A,B}-<tag>.txt`、`read-trace-diff-<tag>.txt` |
+| 2 | 零行/缺表兜底 + 表数对账（`LS-6` #2 + #4 表数层） | 两腿表数相等；Java oracle 每表在 `dbdump --list` 存在且 `rows=` 等于 oracle `count=`；每张动态主表及其 `#0` 同时出现且行数相等；缺表记 `ABSENT` 不折 0 | `table-count-<tag>.txt`、`table-count-summary-<tag>.txt` |
+| 3 | 无 JVM 读（`LS-6` #4） | 同一落盘库每腿 main / index 各一次 `dbdump --verify`，两次都 `exit 0`；四层 digest 不用整文件 sha | 每腿 `verify.txt`、`main-oracle.txt`、`rawkey-oracle.txt` |
+| 4 | 全库掩码比对（`LS-6` 加项，本片升为条目） | 两腿库逐表逐行按 DA186 Q4=a 的 7 组既有掩码比对，必须 `MASKED-IDENTICAL`；掩码不复制、不放宽 | `full-db-mask-<tag>.txt` |
+| 5 | 非退化（`LS-6` #5） | native 口径 `:DB:test` `643/0/0/30`、`:SoftwareModeling:test` 以动工前同 run 复跑为准；失败集 `new=0 gone=0` | `run-ls7-m3-nondegradation.sh`、`nondegradation-report.md` |
+
+1. **行等价 + 跨引擎重开**：`legA`/`legB` 各在**自己的落盘库**上出主表（`FROM REFS` / `TO REFS` /
+   每张 `BigRefList_<hex>` / `FromBigRefList_<hex>`）与每张 `<动态表>#0` 的 `count`/`keyfnv`/`bodyfnv`，
+   两腿 digest 行集合逐字节相同（表集合由 `dbdump --list` 派生，不写死张数）。然后对**同一条腿的同一
+   落盘库**关闭行级两开关（全局三开关保持 `true`）只读重开，主表与 `#0` 的 digest 与关闭前逐条 `MATCH`，
+   重开前后库 sha256 不变。两腿各做一次：`legB` 是「内核写 → Java 读回」的正例，`legA` 是重复读的自洽对照。
+   读入口 trace 同判：首行 `LEG` 与派生 `TRACE-FNV` 行**排除**，FNV 由脚本逐行重算覆盖，其余数据行逐字节相同。
+
+2. **零行/缺表兜底 + 表数对账**：表集合一律由 `dbdump --list` 实枚举（`BigRefList_` / `FromBigRefList_`
+   两个精确前缀，`#0` 兄弟不再走前缀分类）；两腿表数相等。Java oracle 里的每张表必须在 `--list` 中，
+   且 `--list rows=` 等于 oracle `count=`；每张动态主表及其 `#0` 必须同时登记、`rows(#0) == rows(主表)`。
+   负载删到空或本就不存在的表记 `ABSENT`，**不折算成 `count=0`**。`dbdump --verify` 的 oracle 解析器拒
+   `count=0` 与 `missing=1`（`native_reader.rs:840-844`、`:932-939`），故「表数」层只能由 `--list` 承担。
+
+3. **无 JVM 读**：每腿在**同一落盘库**上对 main / index 各跑一次 `dbdump --verify`，两次都 `exit 0`
+   （判定在 Rust 退出码，脚本不按文本判 PASS/FAIL）。判据是四层 digest——**表数**（判据 2 的 `--list`
+   对账）/ **行数**（oracle `count=`）/ **逐键**（`keyfnv`）/ **逐体**（`bodyfnv`）——**不用整文件 sha
+   或固定 `bytes`**（`.gbf` 无字节级确定性，DA218）。主表用 `TableDigest.java`，索引兄弟用
+   `TableRawDigest.java storedkeys`；缺表/空表不进 oracle，在 `verify.txt` 记 `ABSENT`/`EMPTY`。
+
+4. **全库掩码比对**：两腿落盘库按 DA186 Q4=a 的 7 组既有掩码（`Comment History` / `Label History` /
+   `Data Type Archive IDs` / `Composite Data Types` / `Enumeration Data Types` / `Property Table` /
+   `Metadata`）逐表逐行比对，结果必须 `MASKED-IDENTICAL`。工具直接引用
+   `docs/programdb/tools/ls8-m3/full_db_mask_compare.py`（**不复制、不放宽掩码**）；这条是本片条目，
+   不能替代判据 3 的四层 digest。
+
+5. **非退化**：native 口径 `:DB:test` **643/0/0/30**、`:SoftwareModeling:test` 以 `M3` 动工前同 run
+   复跑为准（最近实测 **1210/0/0/4**；锚点 **1205/0/0/3** 加一条允许 skip——`dbdump` 未暴露造成的
+   环境 skip，暴露后该例 PASS ⇒ 等价 `0/0/3`）；失败集 `new=0 gone=0`，新测试只增加 `takes`。
+   工具 `docs/programdb/tools/ls7-m3/run-ls7-m3-nondegradation.sh` 按本条落：支持 `RECORD=1` 先落基线、
+   `BASELINE_JSON` 门禁；不传基线时用锚点 + 内置 skip 名单（名单逐字取自真实 run 的 JUnit XML，
+   **不手编**）。Gradle 退出码只作记录，判定只看 JUnit XML。
+
+**附加不变量（非出口判据，但 `M3` 必查）**：
+
+- `fallbackWarnings=0`（全局量，只读、不按域归因、不以本域名义写 0）；
+- `Ref Data` 为 NULL 的主行必须落在「有对应动态表」一侧：`FORM` 的 `null == paired` 且 `orphanNull=0`，
+  该形态计数两腿逐字节相同；动态表的 `DYN … pairedNullRows=1 orphan=0` 同判；
+- 负键表 `FromBigRefList_fffffffffffffffe` 必须在掩码比对范围内且不被漏枚举；表名按位模式**字符串精确**
+  比较，行键判据不得出现 `key >= 0` 假设、不得用 `-1` 作无效哨兵（§4.4.8）。
+
+**落盘与判定**：目录按 §4.3（`<YYYYMMDD>-m3/` 下 `legA-<tag>/`、`legB-<tag>/`）；每腿交
+`verify.txt`（provenance 头）/`read-trace.txt`/`rawkey-oracle.txt`/`invariants.txt`/`report.md`/
+`store-manifest.json`/`source-hashes.json`/`*.log.cmd`，根交判据 1–4 的差分/对账文件与 `report-<tag>.md`。
+每条判据各用一个**独立布尔**，不共用一个变量喂多条检查行；任一不中即 `FAIL`（不降级成 warning）。
+`legA`/`legB` 的 `.gbf` 字节可以不同，跨腿只比 digest/形态计数/掩码逻辑行，不比库文件（§4.4.4 末条）。
 
 ## 5 边界、风险与停车
 
