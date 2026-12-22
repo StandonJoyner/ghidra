@@ -102,7 +102,7 @@ from 地址 = 1704；只有当源库没有 −2 主行时才 +1（`rowNew=1`）�
 ```
 BASE   key=… present=1 refs=1 … rowNew=0        ← 写前读源库
 AFTER-A table=FROM_REFS rows=… delta=1704 model=1704 match=1
-ACCT   from_delta=1704 from_model=1704 to_delta=6802 to_model=6802 negRowNew=0 anchors=1 match=1
+ACCT   from_delta=1704 from_model=1704 to_delta=6802 to_model=6802 negRowNew=0 acctMatches=1
 ```
 
 此外 1700 条 to 侧 from 地址逐个核对 `refs==1`（`MERGE … mismatches=0`），所以“某条构造悄悄并到已有行”
@@ -133,7 +133,17 @@ runner 除了比 `refs` 还比 `dir`——否则 to 侧槽用错 getter 时读�
 7. `fallbackWarnings=0`（全局量，只读，不按域归因，不写死）。
 8. 非退化分母：oracle 条目分列“M1 基线 / 构造新增”，写进 `report.md`。Gradle 套件不在本脚本内跑。
 
-阶段 A 另有 `SHAPE stage=A constructedShapeMatches=… indicesPaired=… accountingMatches=…` 三道自证，
+阶段 A 的 `SHAPE stage=A anchorMatches=… acctMatches=… shapeMatches=… indicesPaired=… mergeMatches=…`
+把三层结论**分开**：
+
+| 标志 | 只看 | 对应 CHECK |
+|---|---|---|
+| `anchorMatches` | 五个锚点的 `refs`/`dir`/`match` | `stage-a-anchors`（另有逐槽 `stage-a-anchor-<slot>`） |
+| `acctMatches` | `from_delta/from_model` 与 `to_delta/to_model` | `stage-a-acct` |
+| `shapeMatches` | 表形态（`BOUNDARY`）加 `indicesPaired` | `stage-a-shape` |
+
+三层不共用一个布尔：一个锚点错只打红 `stage-a-anchors`，不会连带 `stage-a-acct`/`stage-a-shape`，失败
+计数与失败层一一对应。`mergeMatches` 是第四条独立口径（`stage-a-merge`），不并入上面任何一条。
 任一为 false 即 fatal。
 
 ## 契约坑（沿用 LS-6 / LS-7 M1）
@@ -153,9 +163,18 @@ bash docs/programdb/tools/ls7-m2/smoke-ls7-m2-tools.sh /tmp/ls7-m2-smoke
 
 桩件只回放契约形状（非真库证据），覆盖：happy=0、env-gap=3、digest-diff=1、count-mismatch=1、
 counter-mismatch=1、verify-fail=1、fallback=1、missing-table=1、neg-baseline=1、from-delta=1、
-idx-absent=1、to-anchor-from=1。后四条专门守住已修掉的四类期望错误：负键不认源库基线、阶段 A 增量把
-既有行当新建、索引兄弟没参与形态判定、to 侧锚点用错方向。`to-anchor-from` 额外要求失败落在
-`CHECK stage-a-anchor-dyn_to_big FAIL` 这一行上（`run_case` 的第 4 个参数），不能靠别的检查兜住。
+idx-absent=1、to-anchor-from=1、acct-only=1、shape-only=1。前四条（neg-baseline / from-delta /
+idx-absent / to-anchor-from）守住已修掉的四类期望错误：负键不认源库基线、阶段 A 增量把既有行当新建、
+索引兄弟没参与形态判定、to 侧锚点用错方向。
+
+`to-anchor-from`/`acct-only`/`shape-only` 同时是**分层独立性的证明**：各自只让对应的层 CHECK 变红，
+另外两层必须 PASS。`run_case` 的第 4 个参数是 `;` 分隔的 CHECK 行清单，例如
+
+```
+CHECK stage-a-anchors FAIL;CHECK stage-a-acct PASS;CHECK stage-a-shape PASS
+```
+
+任一行没以预期判定出现，该分支就判 FAIL——避免“被别的检查兜住”也算过。
 
 ## CI 需要真跑的部分
 

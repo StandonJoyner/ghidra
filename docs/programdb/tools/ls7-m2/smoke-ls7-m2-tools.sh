@@ -130,6 +130,12 @@ def stage_a(script, target):
     row_new = 1 if claimed_present == 0 else 0
     measured_from = MODEL['stage_a_from_rows_fixed']
     from_rows = SRC_FROM + measured_from
+    # `acct-only` perturbs the accounting bookkeeping on its own: the store is
+    # correct (so criterion 4 still holds) but the reported TO delta misses the
+    # modelled 6802. Anchors and table shape stay correct, so only the accounting
+    # layer may go red.
+    acct_ok = MODE != 'acct-only'
+    reported_to_delta = MODEL['stage_a_to_rows_fixed'] - (0 if acct_ok else 1)
     to_rows = SRC_TO + MODEL['stage_a_to_rows_fixed']
     tables = model['tables']
     tables['FROM REFS'] = from_rows
@@ -186,14 +192,15 @@ def stage_a(script, target):
                 % (from_rows, measured_from,
                    MODEL['stage_a_from_rows_fixed'] + row_new,
                    1 if measured_from == MODEL['stage_a_from_rows_fixed'] + row_new else 0))
-    rows.append('AFTER-A table=TO_REFS rows=%d delta=%d model=%d match=1'
-                % (to_rows, MODEL['stage_a_to_rows_fixed'], MODEL['stage_a_to_rows_fixed']))
+    rows.append('AFTER-A table=TO_REFS rows=%d delta=%d model=%d match=%d'
+                % (to_rows, reported_to_delta, MODEL['stage_a_to_rows_fixed'],
+                   1 if reported_to_delta == MODEL['stage_a_to_rows_fixed'] else 0))
     model_from = MODEL['stage_a_from_rows_fixed'] + row_new
     rows.append('ACCT from_delta=%d from_model=%d to_delta=%d to_model=%d negRowNew=%d '
-                'anchors=%d match=%d'
-                % (measured_from, model_from, MODEL['stage_a_to_rows_fixed'],
-                   MODEL['stage_a_to_rows_fixed'], row_new, 1 if anchors_ok else 0,
-                   1 if measured_from == model_from else 0))
+                'acctMatches=%d'
+                % (measured_from, model_from, reported_to_delta,
+                   MODEL['stage_a_to_rows_fixed'], row_new,
+                   1 if acct_ok and measured_from == model_from else 0))
 
     indices_ok = True
     for slot in ('dyn_from_small', 'dyn_from_1700', 'dyn_from_1701', 'dyn_to_big', 'dyn_neg'):
@@ -208,6 +215,13 @@ def stage_a(script, target):
                         % (slot[4:], name))
             continue
         value = tables[name]
+        if slot == 'dyn_to_big' and MODE == 'shape-only':
+            # Index sibling exists but is one entry short: the table form is wrong
+            # while every reference anchor and both main-row deltas stay correct.
+            rows.append('IDX slot=idx_%s state=PRESENT table=%s#0 columns=0 entries=%d rows=%d '
+                        'paired=0 expectPresent=1' % (slot[4:], name, value - 1, value))
+            indices_ok = False
+            continue
         rows.append('IDX slot=idx_%s state=PRESENT table=%s#0 columns=0 entries=%d rows=%d '
                     'paired=1 expectPresent=1' % (slot[4:], name, value, value))
 
@@ -228,10 +242,14 @@ def stage_a(script, target):
                 'nativeDecodes=0 javaDecodes=0 writeRefused=0 deleteRefused=0')
     rows.append('WIRING stage=A globals fallbackWarnings=0 unsupportedIterators=1')
     rows.append('ZERO stage=A sevenCountersAllZero=true')
-    rows.append('SHAPE stage=A constructedShapeMatches=%s indicesPaired=%s '
-                'accountingMatches=%s'
-                % ('true' if anchors_ok else 'false', 'true' if indices_ok else 'false',
-                   'true' if anchors_ok else 'false'))
+    # One flag per layer, exactly as the payload prints them. A single shared
+    # boolean would make one injected defect trip two of the three CHECK lines.
+    rows.append('SHAPE stage=A anchorMatches=%s acctMatches=%s shapeMatches=%s '
+                'indicesPaired=%s mergeMatches=true'
+                % ('true' if anchors_ok else 'false',
+                   'true' if acct_ok and measured_from == model_from else 'false',
+                   'true' if indices_ok else 'false',
+                   'true' if indices_ok else 'false'))
     for row in rows:
         emit(script, row)
     out(os.path.join(target, program + '.stage-a-manifest.txt'),
@@ -469,11 +487,11 @@ json.dump({'tables': {'FROM REFS': 32870, 'TO REFS': 18111,
 PY
 }
 
-run_case() { # $1=mode $2=expected-exit $3=expected-grep $4=required check-line grep
+run_case() { # $1=mode $2=expected-exit $3=expected-grep $4=';'-separated required CHECK lines
 	local mode=$1
 	local want=$2
 	local pattern=${3:-}
-	local check=${4:-}
+	local checks=${4:-}
 	local root="$ROOT/$mode"
 	make_fixture "$root"
 	local log="$root/runner.log"
@@ -491,11 +509,17 @@ run_case() { # $1=mode $2=expected-exit $3=expected-grep $4=required check-line 
 	if [ -n "$pattern" ] && ! grep -qE "$pattern" "$log"; then
 		verdict=FAIL
 	fi
-	# The failure has to land on the intended CHECK line, not merely somewhere:
-	# a scenario that passes for the wrong reason is a broken scenario.
-	if [ -n "$check" ] && ! grep -rqE "$check" "$root/evidence"; then
-		verdict=FAIL
-		echo "  missing check line: $check" >&2
+	# Each required CHECK line must appear with the expected verdict: a scenario
+	# that passes because some other check caught the defect is a broken scenario.
+	if [ -n "$checks" ]; then
+		local one
+		while IFS= read -r one; do
+			[ -n "$one" ] || continue
+			grep -rqE "$one" "$root/evidence" || {
+				verdict=FAIL
+				echo "  missing check line: $one" >&2
+			}
+		done <<<"$(printf '%s' "$checks" | tr ';' '\n')"
 	fi
 	printf '%-18s exit=%d expected=%d %s\n' "$mode" "$rc" "$want" "$verdict"
 	[ "$verdict" = PASS ] || {
@@ -516,8 +540,13 @@ run_case missing-table 1 'declared expectations not met' || STATUS=1
 run_case neg-baseline 1 'declared expectations not met' || STATUS=1
 run_case from-delta 1 'declared expectations not met' || STATUS=1
 run_case idx-absent 1 'declared expectations not met' || STATUS=1
+# Layer isolation: each of the three inputs may turn only its own gate red.
 run_case to-anchor-from 1 'declared expectations not met' \
-	'CHECK stage-a-anchor-dyn_to_big FAIL .*refs=0 expected=1700 dir=from want=to' || STATUS=1
+	'CHECK stage-a-anchor-dyn_to_big FAIL .*refs=0 expected=1700 dir=from want=to;CHECK stage-a-anchors FAIL;CHECK stage-a-acct PASS;CHECK stage-a-shape PASS' || STATUS=1
+run_case acct-only 1 'declared expectations not met' \
+	'CHECK stage-a-acct FAIL;CHECK stage-a-anchors PASS;CHECK stage-a-shape PASS' || STATUS=1
+run_case shape-only 1 'declared expectations not met' \
+	'CHECK stage-a-shape FAIL;CHECK stage-a-anchors PASS;CHECK stage-a-acct PASS' || STATUS=1
 
 # env-gap: an unusable dbdump must short-circuit to 3 before any leg runs.
 root="$ROOT/env-gap"
