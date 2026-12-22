@@ -48,6 +48,7 @@ import os
 import sys
 
 SPEC = json.load(open(os.environ['SMOKE_SPEC'], encoding='utf-8'))
+MODEL = SPEC['model']
 MODE = os.environ.get('SMOKE_MODE', 'happy')
 PROJECT = os.environ.get('SMOKE_PROJECT', 'ls7-m1')
 SRC_FROM = int(os.environ.get('SMOKE_SRC_FROM', '32870'))
@@ -119,43 +120,104 @@ def out(path, rows):
 
 
 def stage_a(script, target):
+    # Fixture truth, npp-shaped: the source store already carries one reference
+    # from Address.EXT_FROM_ADDRESS in a blob, so the -2 row pre-exists.
+    real_refs = 1
+    real_present = 1
+    claimed_refs = 0 if MODE == 'neg-baseline' else real_refs
+    claimed_present = 0 if MODE == 'from-delta' else real_present
+    neg_total = real_refs + MODEL['neg_key_appended_refs']
+    row_new = 1 if claimed_present == 0 else 0
+    measured_from = MODEL['stage_a_from_rows_fixed']
+    from_rows = SRC_FROM + measured_from
+    to_rows = SRC_TO + MODEL['stage_a_to_rows_fixed']
     tables = model['tables']
-    tables['FROM REFS'] = SRC_FROM + SPEC['stage_a_delta']['FROM REFS']
-    tables['TO REFS'] = SRC_TO + SPEC['stage_a_delta']['TO REFS']
+    tables['FROM REFS'] = from_rows
+    tables['TO REFS'] = to_rows
     for slot, rows in (('dyn_from_1700', 1700), ('dyn_from_1701', 1701),
-                       ('dyn_to_big', 1700), ('dyn_neg', 1700)):
+                       ('dyn_to_big', 1700)):
         tables[NAMES[slot]] = rows
         tables[NAMES[slot] + '#0'] = rows
-    tables.pop(NAMES['dyn_from_small'], None)
+    tables[NAMES['dyn_neg']] = neg_total
+    tables[NAMES['dyn_neg'] + '#0'] = neg_total
     save()
+
     rows = ['STAGE name=A block=%s base=%s size=%s threshold=%d switch=false'
             % (SPEC['scratch']['block'], SPEC['scratch']['base'], SPEC['scratch']['size'],
                SPEC['scratch']['threshold']),
-            'BASE table=FROM_REFS rows=%d' % tables['FROM REFS'],
-            'BASE table=TO_REFS rows=%d' % tables['TO REFS']]
-    boundary = {'dyn_from_small': (1699, 0), 'dyn_from_1700': (1700, 1),
-                'dyn_from_1701': (1701, 1), 'dyn_to_big': (1700, 1), 'dyn_neg': (1700, 1)}
-    for slot, (refs, converted) in boundary.items():
+            'BASE table=FROM_REFS rows=%d' % SRC_FROM,
+            'BASE table=TO_REFS rows=%d' % SRC_TO,
+            'BASE key=fffffffffffffffe present=%d refs=%d blob=1 dynRows=ABSENT rowNew=%d'
+            % (claimed_present, claimed_refs, 1 if claimed_present == 0 else 0)]
+
+    boundary = [('dyn_from_small', 1699, 0), ('dyn_from_1700', 1700, 1),
+                ('dyn_from_1701', 1701, 1), ('dyn_to_big', 1700, 1),
+                ('dyn_neg', neg_total, 1)]
+    for slot, refs, converted in boundary:
         name = NAMES[slot]
         if converted:
-            rows.append('BOUNDARY slot=%s refs=%d threshold=1700 converted=1 table=PRESENT '
+            rows.append('BOUNDARY slot=%s refs=%d threshold=%d converted=1 table=PRESENT '
                         'rows=%d mainRow=PRESENT mainRowNull=1 mainRowRefs=%d name=%s'
-                        % (slot, refs, refs, refs, name))
+                        % (slot, refs, SPEC['scratch']['threshold'], refs, refs, name))
         else:
             rows.append('BOUNDARY slot=%s refs=%d threshold=1700 converted=0 table=ABSENT '
                         'mainRow=PRESENT mainRowNull=0 mainRowRefs=%d name=%s'
                         % (slot, refs, refs, name))
-    for slot in ('dyn_from_1700', 'dyn_from_1701', 'dyn_to_big', 'dyn_neg'):
+
+    rows.append('AFTER-A table=FROM_REFS rows=%d delta=%d model=%d match=%d'
+                % (from_rows, measured_from,
+                   MODEL['stage_a_from_rows_fixed'] + row_new,
+                   1 if measured_from == MODEL['stage_a_from_rows_fixed'] + row_new else 0))
+    rows.append('AFTER-A table=TO_REFS rows=%d delta=%d model=%d match=1'
+                % (to_rows, MODEL['stage_a_to_rows_fixed'], MODEL['stage_a_to_rows_fixed']))
+    model_from = MODEL['stage_a_from_rows_fixed'] + row_new
+    rows.append('ACCT from_delta=%d from_model=%d to_delta=%d to_model=%d negRowNew=%d '
+                'anchors=1 match=%d'
+                % (measured_from, model_from, MODEL['stage_a_to_rows_fixed'],
+                   MODEL['stage_a_to_rows_fixed'], row_new,
+                   1 if measured_from == model_from else 0))
+    for slot, refs in (('dyn_from_small', 1699), ('dyn_from_1700', 1700),
+                       ('dyn_from_1701', 1701), ('dyn_to_big', 1700), ('move', 1)):
+        rows.append('ANCHOR slot=%s addr=7100%04x refs=%d expected=%d match=1'
+                    % (slot, refs, refs, refs))
+    rows.append('MERGE slot=to_side_froms n=%d eachRefs=1 mismatches=0 firstBad=-1'
+                % MODEL['to_side_froms'])
+
+    indices_ok = True
+    for slot in ('dyn_from_small', 'dyn_from_1700', 'dyn_from_1701', 'dyn_to_big', 'dyn_neg'):
+        name = NAMES[slot]
+        present = 0 if slot == 'dyn_from_small' else 1
+        if slot == 'dyn_neg' and MODE == 'idx-absent':
+            rows.append('IDX slot=idx_neg table=%s#? state=ABSENT expectPresent=1' % name)
+            indices_ok = False
+            continue
+        if not present:
+            rows.append('IDX slot=idx_%s table=%s#? state=ABSENT expectPresent=0'
+                        % (slot[4:], name))
+            continue
+        value = tables[name]
+        rows.append('IDX slot=idx_%s state=PRESENT table=%s#0 columns=0 entries=%d rows=%d '
+                    'paired=1 expectPresent=1' % (slot[4:], name, value, value))
+
+    for slot in ('dyn_from_1700', 'dyn_from_1701', 'dyn_to_big'):
         rows.append('CONSTRUCTED slot=%s name=%s' % (slot, NAMES[slot]))
         rows.append('CONSTRUCTED slot=%s name=%s#0' % (slot, NAMES[slot]))
-    rows.append('DYNKEY slot=dyn_neg state=PRESENT rows=1700 first=0000000000000000 '
-                'last=00000000000006a3')
+    if real_present:
+        rows.append('PREEXISTING slot=dyn_neg name=%s rowsBefore=%d'
+                    % (NAMES['dyn_neg'], neg_total))
+    else:
+        rows.append('CONSTRUCTED slot=dyn_neg name=%s' % NAMES['dyn_neg'])
+        rows.append('CONSTRUCTED slot=dyn_neg name=%s#0' % NAMES['dyn_neg'])
+    rows.append('DYNKEY slot=dyn_neg state=PRESENT rows=%d first=0000000000000000 '
+                'last=%016x' % (neg_total, neg_total))
     rows.append('DYNKEY slot=dyn_from_1701 state=PRESENT rows=1701 first=0000000000000000 '
                 'last=00000000000006a4')
     rows.append('WIRING stage=A switch=false counters rowWrites=0 rowDeletes=0 rowReads=0 '
                 'nativeDecodes=0 javaDecodes=0 writeRefused=0 deleteRefused=0')
     rows.append('WIRING stage=A globals fallbackWarnings=0 unsupportedIterators=1')
     rows.append('ZERO stage=A sevenCountersAllZero=true')
+    rows.append('SHAPE stage=A constructedShapeMatches=true indicesPaired=%s '
+                'accountingMatches=true' % ('true' if indices_ok else 'false'))
     for row in rows:
         emit(script, row)
     out(os.path.join(target, program + '.stage-a-manifest.txt'),
@@ -164,8 +226,8 @@ def stage_a(script, target):
 
 def stage_b(script, target):
     tables = model['tables']
-    tables['FROM REFS'] = SRC_FROM + SPEC['final_delta']['FROM REFS']
-    tables['TO REFS'] = SRC_TO + SPEC['final_delta']['TO REFS']
+    tables['FROM REFS'] = tables['FROM REFS'] + MODEL['stage_b_from_rows_delta']
+    tables['TO REFS'] = tables['TO REFS'] + MODEL['stage_b_to_rows_delta']
     for slot in ('dyn_from_1700', 'dyn_from_1701'):
         tables.pop(NAMES[slot], None)
         tables.pop(NAMES[slot] + '#0', None)
@@ -227,10 +289,10 @@ def stage_c(script, target):
         state = 'PRESENT' if present else 'ABSENT'
         extra = ''
         if present:
-            count = tables[name]
+            value = tables[name]
             if MODE == 'count-mismatch' and native and slot == 'dyn_to_big':
-                count -= 1
-            extra = ' rows=%d' % count
+                value -= 1
+            extra = ' rows=%d' % value
         if MODE == 'missing-table' and native and slot == 'dyn_neg':
             state = 'ABSENT'
             extra = ''
@@ -239,16 +301,23 @@ def stage_c(script, target):
     for slot in ('dyn_from_small', 'dyn_from_1700', 'dyn_from_1701', 'dyn_to_big',
                  'dyn_neg'):
         name = NAMES[slot] + '#0'
+        main_name = NAMES[slot]
         present = name in tables
         state = 'PRESENT' if present else 'ABSENT'
-        extra = ' rows=%d' % tables[name] if present else ''
+        extra = ''
+        if present:
+            extra = ' rows=%d mainRows=%d columns=0' % (tables[name], tables[main_name])
         if MODE == 'missing-table' and native and slot == 'dyn_neg':
             state = 'ABSENT'
             extra = ''
+        if MODE == 'idx-absent' and slot == 'dyn_neg':
+            state = 'ABSENT'
+            extra = ''
         rows.append('COUNT slot=idx_%s kind=index state=%s%s name=%s'
-                    % (slot[4:] if slot.startswith('dyn_') else slot, state, extra, name))
-    rows.append('DYNKEY slot=dyn_neg state=PRESENT rows=1700 first=0000000000000000 '
-                'last=00000000000006a3')
+                    % (slot[4:], state, extra, name))
+    rows.append('DYNKEY slot=dyn_neg state=PRESENT rows=%d first=0000000000000000 '
+                'last=%016x' % (tables.get(NAMES['dyn_neg'], 0),
+                                tables.get(NAMES['dyn_neg'], 0)))
     rows.append('DYNKEY slot=dyn_to_big state=PRESENT rows=1700 first=0000000000000000 '
                 'last=00000000000006a3')
     rows.append('REFDATA main_from=null=1,blob=1703 main_to=null=2,blob=3401')
@@ -272,7 +341,6 @@ def digest(script, names):
 
 
 def raw_digest(script, names):
-    errors = 0
     for name in names:
         rows = model['tables'].get(name + '#0')
         if rows is None:
@@ -280,8 +348,7 @@ def raw_digest(script, names):
             continue
         emit(script, 'DIGEST %s#0 count=%d keyfnv=%016x bodyfnv=0000000000000000'
              % (name, rows, 0xabc0000000000000 + rows))
-    emit(script, 'RESULT: %s errors=%d absent=%d'
-         % ('PASS' if errors == 0 else 'FAIL', errors, 0))
+    emit(script, 'RESULT: PASS errors=0 absent=0')
 
 
 def probe(script, names):
@@ -290,10 +357,9 @@ def probe(script, names):
                 'source=NativeIndexFieldIterator(global,not-domain-attributed)')
     for table, family in (('FROM REFS', 'FromBigRefList_'), ('TO REFS', 'BigRefList_')):
         rows = model['tables'].get(table, 0)
-        emit(script, 'FORM table=%s present=1 rows=%d null=%d zero=0 nonnull=%d paired=%d '
+        emit(script, 'FORM table=%s present=1 rows=%d null=1 zero=0 nonnull=%d paired=1 '
                      'orphanNull=0 leaked=0 family=%s'
-             % (table.replace(' ', '_'), rows, 1 if table == 'TO REFS' else 1,
-                rows - 1, 1 if table == 'TO REFS' else 1, family))
+             % (table.replace(' ', '_'), rows, rows - 1, family))
         emit(script, 'K1 table=%s rows=%d mapped=%d unmapped=0 roundtripMismatch=0'
              % (table.replace(' ', '_'), rows, rows))
     for slot in ('dyn_from_1700', 'dyn_from_1701', 'dyn_to_big', 'dyn_neg'):
@@ -426,6 +492,9 @@ run_case counter-mismatch 1 'declared expectations not met' || STATUS=1
 run_case verify-fail 1 'verify failed exit=1' || STATUS=1
 run_case fallback 1 'fallbackWarnings is not 0' || STATUS=1
 run_case missing-table 1 'declared expectations not met' || STATUS=1
+run_case neg-baseline 1 'declared expectations not met' || STATUS=1
+run_case from-delta 1 'declared expectations not met' || STATUS=1
+run_case idx-absent 1 'declared expectations not met' || STATUS=1
 
 # env-gap: an unusable dbdump must short-circuit to 3 before any leg runs.
 root="$ROOT/env-gap"
