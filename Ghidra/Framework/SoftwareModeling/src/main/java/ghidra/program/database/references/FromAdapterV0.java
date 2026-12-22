@@ -26,12 +26,14 @@ import ghidra.util.exception.VersionException;
 
 class FromAdapterV0 extends FromAdapter {
 
+	private DBHandle handle;
 	private Table table;
 	private AddressMap addrMap;
 	private ErrorHandler errHandler;
 
 	FromAdapterV0(DBHandle handle, boolean create, AddressMap addrMap, ErrorHandler errHandler)
 			throws IOException, VersionException {
+		this.handle = handle;
 		this.addrMap = addrMap;
 		this.errHandler = errHandler;
 		if (create) {
@@ -77,7 +79,7 @@ class FromAdapterV0 extends FromAdapter {
 		DBRecord rec = FROM_REFS_SCHEMA.createRecord(key);
 		rec.setIntValue(REF_COUNT_COL, numRefs);
 		rec.setBinaryData(REF_DATA_COL, refData);
-		table.putRecord(rec);
+		putRowRecord(rec);
 		return rec;
 	}
 
@@ -88,12 +90,90 @@ class FromAdapterV0 extends FromAdapter {
 
 	@Override
 	public void putRecord(DBRecord record) throws IOException {
-		table.putRecord(record);
+		putRowRecord(record);
 	}
 
 	@Override
 	public void removeRecord(long key) throws IOException {
-		table.deleteRecord(key);
+		deleteRowRecord(key);
+	}
+
+	/**
+	 * LS-7 M2 (W1): route one FROM REFS row write through the switch gate. While the
+	 * switch is off this is exactly the previous {@code table.putRecord} call; while
+	 * it is on the write is counted only after the storage call returned, and a
+	 * refused write is counted with {@code storage-io} and rethrown unchanged
+	 * (design §4.4.5).
+	 * @param record row to write
+	 * @throws IOException if the storage layer refuses the row or the NULL sentinel
+	 *             has no paired dynamic table
+	 */
+	private void putRowRecord(DBRecord record) throws IOException {
+		if (!ReferenceNativeRowSwitch.isEnabled()) {
+			table.putRecord(record);
+			return;
+		}
+		requireDynamicTableForNullData(record);
+		try {
+			table.putRecord(record);
+		}
+		catch (IOException e) {
+			ReferenceNativeRowSwitch.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
+			throw e;
+		}
+		ReferenceNativeRowSwitch.recordRowWrite();
+	}
+
+	/**
+	 * LS-7 M2 (design §4.4.6): a main row whose {@code Ref Data} is NULL is the
+	 * sentinel for a dynamic table, so it may only be written while that table
+	 * exists. The check never rewrites the row: NULL is passed through untouched,
+	 * never normalised to an empty blob.
+	 * <p>
+	 * The table name is the exact string built by {@link BigRefListV0#tableName}
+	 * (no hardcoding, no prefix guessing), so a negative key keeps its 16-character
+	 * {@code f} bit pattern (design §4.4.7/§4.4.8).
+	 * @param record row about to be written
+	 * @throws IOException if the paired dynamic table is missing
+	 */
+	private void requireDynamicTableForNullData(DBRecord record) throws IOException {
+		if (record.getBinaryData(REF_DATA_COL) != null) {
+			return;
+		}
+		String dynamicTable = BigRefListV0.tableName(record.getKey(), true);
+		if (handle.getTable(dynamicTable) != null) {
+			return;
+		}
+		ReferenceNativeRowSwitch
+				.recordWriteRefused(ReferenceNativeRowSwitch.REFUSE_NULL_SENTINEL_NO_DYNTABLE);
+		throw new IOException(
+			"Ref Data is NULL but the paired table " + dynamicTable + " does not exist");
+	}
+
+	/**
+	 * LS-7 M2 (W2): delete one FROM REFS row through the switch gate. A refused
+	 * delete is counted and rethrown; a successful one that removed a row is
+	 * counted after the storage call returned (design §4.4.5).
+	 * @param key row key
+	 * @throws IOException if the storage layer refuses the delete
+	 */
+	private void deleteRowRecord(long key) throws IOException {
+		if (!ReferenceNativeRowSwitch.isEnabled()) {
+			table.deleteRecord(key);
+			return;
+		}
+		boolean deleted;
+		try {
+			deleted = table.deleteRecord(key);
+		}
+		catch (IOException e) {
+			ReferenceNativeRowSwitch
+					.recordDeleteRefused(ReferenceNativeRowSwitch.REFUSE_STORAGE_IO);
+			throw e;
+		}
+		if (deleted) {
+			ReferenceNativeRowSwitch.recordRowDelete();
+		}
 	}
 
 	@Override
