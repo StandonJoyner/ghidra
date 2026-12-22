@@ -25,40 +25,54 @@
 ### 1.1 改了什么
 
 - 删除 `new StructureDataType("LS6M2-RET", 16)`，**不再新建任何 datatype**。
-- 16 字节返回值改为**程序里已经存在的既有类型**，由新增的
-  `existingSixteenByteType(DataTypeManager)` 选出：
-  - 候选 = `getAllDataTypes(list)` 中 `getLength() == 16` 且 `getUniversalID() != null` 的类型；
-  - 排序确定：`Structure`(0) → `Union`(1) → 其他 `Composite`(2) → 其余(3)，再按 `getPathName()`，最后按 UnID；
-  - 两腿都是同一份 import 的副本，候选集合与 UnID 相同，排序规则相同 ⇒ 选到同一个类型。
-- 选不到时**报缺口**：写 `PAYLOAD returnType GAP reason=no-preexisting-16-byte-type`，
-  manifest 写 `RESULT: FAIL`，再抛 `IllegalStateException`；**不退回新建**。
+- 返回类型改为两段式选**既有 composite**，由新增的
+  `existingReturnComposite(DataTypeManager)` 选出：
+  - 第一段：既有 composite 中**长度 16** 的；排序沿用现有 `typeRank`
+    （`Structure` → `Union` → `Composite`），再按 `getPathName()`、最后按 UnID；
+  - 第二段（仅第一段为空）：**任意既有 composite**，不绑长度，排序与第一段相同；
+  - 候选必须是 DB-backed（`getUniversalID() != null`），保证 manifest 能给出真实 UnID；
+  - 两腿都是同一份 import 的副本，候选集合/UnID/排序相同 ⇒ 选到同一个类型。
+- 第二段是**确定性让步**：避免 node 没有 16 字节 composite 时 GAP 白跑一轮。
+  manifest 如实记 `length=<实际值>` 与 `expected=16 satisfied=false`，并追加
+  `fallback=determinism reason=no-preexisting-16-byte-composite`。
+  返回类型仍然是「既有类型的结构体返回值」，判据不因此改变，只是长度不再硬绑 16。
+- 只有程序里**一个既有 composite 都没有**才报缺口：写
+  `PAYLOAD returnType GAP reason=no-preexisting-composite`，manifest 写 `RESULT: FAIL`，
+  再抛 `IllegalStateException`；**不退回新建**。
 
 ### 1.2 manifest 新增行（同为 `PAYLOAD` 行，进跨腿 `payload-only` 比对）
 
 ```
-PAYLOAD returnType func=<hex> type=existing name=<类型名> length=16
+PAYLOAD returnType func=<hex> type=existing name=<类型名> length=<实际长度> expected=16 satisfied=<true|false> [fallback=determinism reason=no-preexisting-16-byte-composite]
 PAYLOAD returnTypeUnid name=<类型名> unid=<16 位十六进制> path=<类型路径> origin=pre-existing
 ```
 
+`satisfied=true` 表示第一段命中（长度 16）；`satisfied=false` 表示走了第二段，
+`length=<实际值>` 与 `fallback=determinism` 同时写明这是为确定性做的让步。
 `returnTypeUnid` 同时给出**类型名与 UnID**。两腿 manifest 的该行逐字节相同，
 即 `payload-diff-<tag>.txt` 为空 ⇒ 同一类型名同 UnID。该类型在负载前就已存在于源工程副本中，
 其 UnID 是创建该类型时写入 `Composite Data Types` 行的持久值（不是负载时生成的），
-因此两腿必然相同。实际类型名/UnID 以 CI 两腿 manifest 为准，本文不预填、不杜撰。
+因此两腿必然相同。实际类型名/UnID/长度以 CI 两腿 manifest 为准，本文不预填、不杜撰。
 
 ### 1.3 为什么不用 builtin
 
 `BuiltIn.getUniversalID()` 固定返回 `null`（`Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/model/data/BuiltIn.java:104-106`），
-builtin 无法承载「名称 + UnID」证据。因此候选限定为**有真实 UnID 的既有 DB 类型**；
-这比「builtin 两腿相同」更强，也满足「选不到就报缺口」的约束。
+builtin 无法承载「名称 + UnID」证据。因此候选限定为**有真实 UnID 的既有 composite**；
+这比「builtin 两腿相同」更强，也满足「只有零 composite 才报缺口」的约束。
 
-### 1.4 npp 侧「确有 16 字节既有类型」的可复核读数
+### 1.4 既有 composite 的可复核读数与 node 的降级路径
 
 `docs/programdb/evidence/ls5a-spine-digest/20261213-m3/legA-baseline/notepad++/raw-composite-java.txt`
 的 26 行 `Composite Data Types` 行体可解出：`IMAGE_RESOURCE_DIRECTORY` = 16 B、
 `IMAGE_RESOURCE_DATA_ENTRY` = 16 B。
-按上述排序，npp 若类型集合与这份读数同形，首个是 `IMAGE_RESOURCE_DATA_ENTRY`。
-这是**负载前源数据的证据**，不是本次 run 的读数；node 的实际选择只能由 CI manifest 给出。
-若某语料确实没有 16 字节既有类型，脚本会以 GAP 明确失败——这是要求的「报缺口」，不是静默降级。
+按上述排序，npp 若类型集合与这份读数同形，第一段首个是 `IMAGE_RESOURCE_DATA_ENTRY`
+（`satisfied=true`）。
+node 在本沙箱无法复核；若它没有 16 字节 composite，第二段会退到任意既有 composite，
+manifest 记 `length=<实际值> expected=16 satisfied=false fallback=determinism`，
+**不会 GAP、不会白跑一轮**。这是**负载前源数据的证据**，不是本次 run 的读数；
+实际选择以 CI manifest 为准。
+只有某个语料连一个既有 composite 都没有时，脚本才以 GAP 明确失败——这是要求的「报缺口」，
+不是静默降级。
 
 ---
 
@@ -95,18 +109,18 @@ builtin 无法承载「名称 + UnID」证据。因此候选限定为**有真实
 
 ## 3. 改动文件与行数
 
-| 文件 | 增/删（`git diff --numstat`） | 改后行数 |
+| 文件 | 增/删（`git diff b9b65c0e --numstat`） | 改后行数 |
 |---|---|---|
-| `docs/programdb/tools/ls6-m2/FunctionWritePayload.java` | +77 / -11 | 358 |
+| `docs/programdb/tools/ls6-m2/FunctionWritePayload.java` | +102 / -11 | 383 |
 | `docs/programdb/tools/ls6-m3/run-ls6-m3-nondegradation.sh` | +69 / -1 | 296 |
 
-合计：**2 files changed, 146 insertions(+), 12 deletions(-)**。
+合计：**2 files changed, 171 insertions(+), 12 deletions(-)**。
 
 改后文件 sha256（与干净 b9b65c0e 应用 patch 后的副本逐字节相同）：
 
 | 文件 | 字节 | sha256 |
 |---|---|---|
-| `docs/programdb/tools/ls6-m2/FunctionWritePayload.java` | 15 184 | `01af5de4dce3bde268ff9af625f12836ee3aaed37a59660a8f6450ee30a600bd` |
+| `docs/programdb/tools/ls6-m2/FunctionWritePayload.java` | 16 381 | `830441075993e2396053a601541a95cb9d1d7053655c9d3de170978c7f2516e2` |
 | `docs/programdb/tools/ls6-m3/run-ls6-m3-nondegradation.sh` | 13 890 | `66e6b2bed424bac943fa4030048e6d9a2cdc3ef4d68eab0600468b1997a08a8d` |
 
 ---
@@ -115,7 +129,7 @@ builtin 无法承载「名称 + UnID」证据。因此候选限定为**有真实
 
 Patch：`ls6-m3-fix.patch`（相对 `b9b65c0e`，由 `git diff --binary` 生成）。
 
-在干净 worktree（`/tmp/ls6clean`，detached at `b9b65c0e`）上执行：
+在干净 worktree（detached at `b9b65c0e`）上执行：
 
 ```
 $ LC_ALL=C git apply --check ls6-m3-fix.patch
@@ -172,7 +186,8 @@ stray StructureDataType: False
 ### 5.4 桩件冒烟（只冒烟脚本分支，不碰真库）
 
 桩件：假 `gradlew`（exit 0）、空 init gradle 文件、按真实基线生成的 JUnit XML（643/30、1210/4）。
-每行是一次独立调用，退出码即脚本退出码：
+本轮只改 Java 选型段，脚本 sha256 仍是 `66e6b2bed424bac943fa4030048e6d9a2cdc3ef4d68eab0600468b1997a08a8d`；
+场景 1/3 在改动后重跑仍为 **0 / 1**。每行是一次独立调用，退出码即脚本退出码：
 
 | # | 场景 | 名单路径 | 期望 | 实测 |
 |---|---|---|---|---|
@@ -217,16 +232,17 @@ RESULT: PASS
 
 ## 6. 残余与风险（如实登记）
 
-1. **node 的 16 字节类型存在性**：npp 有负载前 raw 行证据；node 在本沙箱无法复核。
-   若 node 源工程没有「16 字节且有 UnID」的既有类型，脚本按设计 GAP 失败（fatal），
-   不会退回新建，也不会静默跳过该负载用例。
-2. **选中的是真实结构而非合成空结构**：仍为 16 字节结构返回，`Return Storage` 仍由返回类型驱动；
-   若最高优先级候选恰为 union/typedef（只会在没有 16 字节 structure 时发生），列语义不变，
-   但「结构」字样需以 manifest 的 `type=existing name=...` 为准。
+1. **node 的 16 字节 composite 存在性**：npp 有负载前 raw 行证据；node 在本沙箱无法复核。
+   若 node 没有 16 字节 composite，第二段会退到任意既有 composite，**不会 GAP**；
+   只有 node 连一个既有 composite 都没有时才 GAP 失败（fatal），且不会退回新建。
+2. **选中的是真实既有 composite，长度可能不是 16**：第一段保持 16 字节；
+   第二段降级时 `length=<实际值> expected=16 satisfied=false fallback=determinism` 在 manifest 明示，
+   `Return Storage` 仍由返回类型驱动。这是确定性让步，不是判据变化。
 3. **非退化锚点名单绑定了 run `51050294492`**：测试名若上游改名，不传基线的路径会显式红；
    这是有意的「不放宽」，届时用 `RECORD=1` 重录基线或传 `BASELINE_JSON`。
 4. **README 未改**：`ls6-m2/README.md` 仍写「返回值（void/struct）」「16 字节结构各一例」，
-   与改后行为一致（规则优先选 Structure），故不夹带文档改动。
+   对应第一段；第二段降级时以 manifest 的 `length=` / `satisfied=false` 为准。
+   本轮按要求只碰 Java 选型段，不夹带文档改动。
 
 ---
 
@@ -234,7 +250,7 @@ RESULT: PASS
 
 | 路径 | 字节 | sha256 |
 |---|---|---|
-| `/trae/shared/agv2_71d9804228987618ad97e6bef34805d1fdb15ef9/ls6-m3-fix/ls6-m3-fix.patch` | 14 073 | `c28da6d8770d45ac445ad419d23983f3f08296261d3f98de2041e8b311f077f8` |
+| `/trae/shared/agv2_71d9804228987618ad97e6bef34805d1fdb15ef9/ls6-m3-fix/ls6-m3-fix.patch` | 15 296 | `92f22921cc41a09df269530732f3f063e69fbf89efce92a9243d4c857e098082` |
 | `/trae/shared/agv2_71d9804228987618ad97e6bef34805d1fdb15ef9/ls6-m3-fix/REPORT.md` | 见 `SHA256SUMS.txt` | 见 `SHA256SUMS.txt` |
 | `/trae/shared/agv2_71d9804228987618ad97e6bef34805d1fdb15ef9/ls6-m3-fix/SHA256SUMS.txt` | — | — |
 

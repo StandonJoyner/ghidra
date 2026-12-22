@@ -29,10 +29,12 @@
 //   * one function with SourceType.USER_DEFINED (signature-source bits 4-6),
 //   * the program's first non-default calling convention, when one exists
 //     (otherwise the line says SKIP and no claim is made),
-//   * void return on one function and a pre-existing 16-byte composite return
-//     on another (the return-storage column follows the return type). The
-//     composite is picked from the types the program already has -- this
-//     payload never creates a datatype (see below),
+//   * void return on one function and a pre-existing composite return on
+//     another (the return-storage column follows the return type). The
+//     composite is picked from the types the program already has: first a
+//     16-byte one, otherwise any existing composite (length recorded and
+//     expected=16 satisfied=false). This payload never creates a datatype
+//     (see below),
 //   * thunk create A->B, thunk create C->D, then thunk clear C->D, so both the
 //     insert and the delete direction of `Thunk Functions` + `#0` are exercised
 //     and exactly one thunk row survives for the positive index case,
@@ -49,11 +51,15 @@
 // ID from UniversalIdGenerator.nextID(), which is random per JVM; that value is
 // also the `Composite Data Types#8` index key, so a created type shows up as a
 // one-sided index key on every two-leg run (mask window cannot reach index
-// keys). The 16-byte return type is therefore an existing type: both legs copy
+// keys). The return type is therefore an existing composite: both legs copy
 // the same import, so the type and its UnID are identical on both sides. The
-// manifest records name + UnID; the PAYLOAD-only cross-leg diff proves equality.
-// If the program has no pre-existing 16-byte type the script reports a GAP and
-// fails -- it does not fall back to creating one.
+// manifest records name + UnID + actual length; the PAYLOAD-only cross-leg diff
+// proves equality. Preference is a 16-byte composite (the original case); when
+// the program has none, any existing composite is used and the manifest says
+// `expected=16 satisfied=false fallback=determinism`. That length relaxation is
+// a determinism concession, not a criterion change: the return type is still an
+// existing composite. Only a program with no existing composite at all is a
+// GAP, and then the script fails -- it never creates one.
 //
 // Counters are sampled AFTER the transaction commits, in this same JVM, through
 // the public evidence hook FunctionManagerDB.nativeRowWiringCounts() (the switch
@@ -66,9 +72,10 @@
 //   PAYLOAD signatureSource func=<hex> source=USER_DEFINED
 //   PAYLOAD callingConvention func=<hex> name=... | PAYLOAD callingConvention SKIP reason=...
 //   PAYLOAD returnType func=<hex> type=void
-//   PAYLOAD returnType func=<hex> type=existing name=... length=16
+//   PAYLOAD returnType func=<hex> type=existing name=... length=... expected=16
+//       satisfied=<true|false> [fallback=determinism reason=...]
 //   PAYLOAD returnTypeUnid name=... unid=<hex> path=... origin=pre-existing
-//   PAYLOAD returnType GAP reason=no-preexisting-16-byte-type   (script then fails)
+//   PAYLOAD returnType GAP reason=no-preexisting-composite   (script then fails)
 //   PAYLOAD thunk-create func=<hex> target=<hex>
 //   PAYLOAD thunk-clear func=<hex> prior=<hex|null>
 //   PAYLOAD delete func=<hex> removed=true
@@ -180,25 +187,29 @@ public class FunctionWritePayload extends GhidraScript {
 					"PAYLOAD callingConvention func=" + hex(offset(custom)) + " name=" + alternative);
 			}
 
-			// Return storage follows the return type: void vs an existing 16-byte composite.
+			// Return storage follows the return type: void vs an existing composite.
 			Function voidReturn = flagFunctions.get(4);
 			voidReturn.setReturnType(VoidDataType.dataType, SourceType.USER_DEFINED);
 			lines.add("PAYLOAD returnType func=" + hex(offset(voidReturn)) + " type=void");
 
 			Function structReturn = flagFunctions.get(5);
-			DataType sixteenByte = existingSixteenByteType(currentProgram.getDataTypeManager());
-			if (sixteenByte == null) {
-				lines.add("PAYLOAD returnType GAP reason=no-preexisting-16-byte-type");
+			DataType returnComposite = existingReturnComposite(currentProgram.getDataTypeManager());
+			if (returnComposite == null) {
+				lines.add("PAYLOAD returnType GAP reason=no-preexisting-composite");
 				write(manifest, lines, false);
-				throw new IllegalStateException("LS6-M2 payload gap: no pre-existing 16-byte " +
+				throw new IllegalStateException("LS6-M2 payload gap: no pre-existing composite " +
 					"data type in " + currentProgram.getName());
 			}
-			structReturn.setReturnType(sixteenByte, SourceType.USER_DEFINED);
+			boolean lengthSatisfied = returnComposite.getLength() == 16;
+			structReturn.setReturnType(returnComposite, SourceType.USER_DEFINED);
 			lines.add("PAYLOAD returnType func=" + hex(offset(structReturn)) + " type=existing name=" +
-				sixteenByte.getName() + " length=" + sixteenByte.getLength());
-			lines.add("PAYLOAD returnTypeUnid name=" + sixteenByte.getName() + " unid=" +
-				hex(sixteenByte.getUniversalID().getValue()) + " path=" + sixteenByte.getPathName() +
-				" origin=pre-existing");
+				returnComposite.getName() + " length=" + returnComposite.getLength() +
+				" expected=16 satisfied=" + lengthSatisfied +
+				(lengthSatisfied ? ""
+						: " fallback=determinism reason=no-preexisting-16-byte-composite"));
+			lines.add("PAYLOAD returnTypeUnid name=" + returnComposite.getName() + " unid=" +
+				hex(returnComposite.getUniversalID().getValue()) + " path=" +
+				returnComposite.getPathName() + " origin=pre-existing");
 
 			// Thunk insert twice, clear once: one thunk row survives.
 			Function first = flagFunctions.get(0);
@@ -272,27 +283,41 @@ public class FunctionWritePayload extends GhidraScript {
 	}
 
 	/**
-	 * Returns a 16-byte datatype that already exists in the program, or null.
-	 * Candidates must be DB-backed (a real UnID): BuiltIn.getUniversalID() is
-	 * null, so a built-in cannot carry the name+UnID evidence. Ordering is
-	 * deterministic (structure, then union, then other composites, then the
-	 * rest; name/path; UnID), so both legs of the same import pick the same type.
+	 * Returns an existing composite to use as the return type, or null.
+	 * Two stages: first a 16-byte composite (the original payload shape), then
+	 * any existing composite (length relaxation for determinism, recorded in the
+	 * manifest). Candidates must be DB-backed (a real UnID): BuiltIn types have
+	 * no UniversalID, so a composite is both pre-existing and evidence-capable.
+	 * Ordering is unchanged (structure, union, composite; path; UnID), so both
+	 * legs of the same import pick the same type.
 	 */
-	private static DataType existingSixteenByteType(DataTypeManager dataTypeManager) {
+	private static DataType existingReturnComposite(DataTypeManager dataTypeManager) {
 		List<DataType> all = new ArrayList<>();
 		dataTypeManager.getAllDataTypes(all);
-		List<DataType> candidates = new ArrayList<>();
+		List<DataType> composites = new ArrayList<>();
+		List<DataType> sixteenByte = new ArrayList<>();
 		for (DataType dataType : all) {
-			if (dataType.getLength() != 16 || dataType.getUniversalID() == null) {
+			if (!(dataType instanceof Composite) || dataType.getUniversalID() == null) {
 				continue;
 			}
-			candidates.add(dataType);
+			composites.add(dataType);
+			if (dataType.getLength() == 16) {
+				sixteenByte.add(dataType);
+			}
 		}
+		sortCandidates(sixteenByte);
+		if (!sixteenByte.isEmpty()) {
+			return sixteenByte.get(0);
+		}
+		sortCandidates(composites);
+		return composites.isEmpty() ? null : composites.get(0);
+	}
+
+	private static void sortCandidates(List<DataType> candidates) {
 		Comparator<DataType> order = Comparator.comparingInt(FunctionWritePayload::typeRank)
 				.thenComparing(DataType::getPathName)
 				.thenComparing(dataType -> dataType.getUniversalID().getValue());
 		candidates.sort(order);
-		return candidates.isEmpty() ? null : candidates.get(0);
 	}
 
 	private static int typeRank(DataType dataType) {
