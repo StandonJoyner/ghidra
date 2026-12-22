@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# LS-6 M3 criterion 5: non-degradation rerun of the two native-caliber suites.
+#
+# Ruling D (2026-12-22): the anchor is the latest measured native caliber --
+#   :DB:test            643 / 0 / 0 / 30
+#   :SoftwareModeling:test 1205 / 0 / 0 / 3
+# (takes / failures / errors / skipped). The 4th SoftwareModeling skip is the
+# environment skip caused by `dbdump` not being exposed to the test JVM; once it
+# is exposed that case PASSes, so 0/0/3 is the equivalent reading. `638/6/0/30`
+# (d125fc99, DA219) is historical and is not used.
+#
+# Caliber (DA229 §四): native init scripts, one DLL, offline:
+#   ./gradlew --offline --console=plain \
+#       -I docs/programdb/tools/native-mem.init.gradle \
+#       -I docs/programdb/tools/native-table-module.init.gradle \
+#       :DB:test :SoftwareModeling:test
+#
+# Judgement (fatal on any miss, never a warning):
+#   * failures == 0 and errors == 0 in both modules,
+#   * takes >= the anchor (new tests may only increase the count),
+#   * failures set new=0 gone=0 against the anchor (empty by default),
+#   * skipped <= anchor + the documented dbdump environment skip.
+# Gradle's exit code is recorded for the report, never used as the verdict: the
+# JUnit XML is the evidence (a green build with a silently skipped case is not).
+#
+# "以动工前同 run 复跑为准": run once with RECORD=1 (writes
+# `nondegradation-baseline.json` next to the evidence), then gate with
+# BASELINE_JSON pointing at that file. Without a baseline file the pinned
+# anchors above are used.
+#
+# Usage:
+#   EVIDENCE=<.../<YYYYMMDD>-m3> [GRADLEW=./gradlew] [BASELINE_JSON=...] \
+#   [DB_ANCHOR=643/0/0/30] [SM_ANCHOR=1205/0/0/3] [RECORD=1] \
+#   ./run-ls6-m3-nondegradation.sh
+# Exit: 0 = PASS; 1 = FAIL; 3 = ENV-GAP.
+
+set -u
+
+EVIDENCE=${EVIDENCE:-}
+GRADLEW=${GRADLEW:-$PWD/gradlew}
+INIT_MEM=${INIT_MEM:-docs/programdb/tools/native-mem.init.gradle}
+INIT_TABLE=${INIT_TABLE:-docs/programdb/tools/native-table-module.init.gradle}
+DB_ANCHOR=${DB_ANCHOR:-643/0/0/30}
+SM_ANCHOR=${SM_ANCHOR:-1205/0/0/3}
+BASELINE_JSON=${BASELINE_JSON:-}
+RECORD=${RECORD:-0}
+DB_RESULTS=${DB_RESULTS:-Ghidra/Framework/DB/build/test-results/test}
+SM_RESULTS=${SM_RESULTS:-Ghidra/Framework/SoftwareModeling/build/test-results/test}
+# Environment skip that may appear on top of the anchor (dbdump not built).
+ALLOWED_EXTRA_SKIP=${ALLOWED_EXTRA_SKIP:-SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree}
+LOG="$EVIDENCE/nondegradation-gradle.log"
+OBS="$EVIDENCE/nondegradation-observed.json"
+REPORT="$EVIDENCE/nondegradation-report.md"
+ANCHOR_FILE="$EVIDENCE/nondegradation-baseline.json"
+
+fatal() { echo "LS6-M3-NONDEG: FAIL $*" >&2; exit 1; }
+
+missing=()
+[ -n "$EVIDENCE" ] || missing+=("EVIDENCE（未设置）")
+[ -x "$GRADLEW" ] || missing+=("$GRADLEW（不可执行）")
+[ -f "$INIT_MEM" ] || missing+=("$INIT_MEM")
+[ -f "$INIT_TABLE" ] || missing+=("$INIT_TABLE")
+if [ -n "$BASELINE_JSON" ] && [ ! -f "$BASELINE_JSON" ]; then
+	missing+=("$BASELINE_JSON（基线文件不存在）")
+fi
+if [ "${#missing[@]}" -ne 0 ]; then
+	echo "LS6-M3-NONDEG: BLOCKED env-gap" >&2
+	for item in "${missing[@]}"; do echo "  missing: $item" >&2; done
+	exit 3
+fi
+mkdir -p "$EVIDENCE"
+
+echo "LS6-M3-NONDEG: running :DB:test :SoftwareModeling:test（native caliber, offline）"
+"$GRADLEW" --offline --console=plain -I "$INIT_MEM" -I "$INIT_TABLE" \
+	:DB:test :SoftwareModeling:test >"$LOG" 2>&1
+GRADLE_RC=$?
+echo "LS6-M3-NONDEG: gradle exit=$GRADLE_RC（只作记录，判定看 JUnit XML）"
+
+python3 - "$DB_RESULTS" "$SM_RESULTS" "$OBS" <<'PY'
+import glob, json, os, sys
+import xml.etree.ElementTree as ET
+
+db_dir, sm_dir, out = sys.argv[1:4]
+
+
+def scan(directory):
+    totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+    failed, skipped, files = [], [], 0
+    for path in sorted(glob.glob(os.path.join(directory, "TEST-*.xml"))):
+        files += 1
+        try:
+            root = ET.parse(path).getroot()
+        except ET.ParseError as exc:
+            raise SystemExit(f"ERROR: cannot parse {path}: {exc}")
+        suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+        for suite in suites:
+            for key in totals:
+                totals[key] += int(suite.get(key, "0") or 0)
+            for case in suite.findall("testcase"):
+                name = f"{case.get('classname', '?')}#{case.get('name', '?')}"
+                if case.find("failure") is not None or case.find("error") is not None:
+                    failed.append(name)
+                elif case.find("skipped") is not None:
+                    skipped.append(name)
+    return {
+        "dir": directory,
+        "files": files,
+        "tests": totals["tests"],
+        "failures": totals["failures"],
+        "errors": totals["errors"],
+        "skipped": totals["skipped"],
+        "failureSet": sorted(set(failed)),
+        "skippedSet": sorted(set(skipped)),
+    }
+
+
+observed = {"db": scan(db_dir), "sm": scan(sm_dir)}
+for key in ("db", "sm"):
+    if observed[key]["files"] == 0:
+        raise SystemExit(f"ERROR: no TEST-*.xml under {observed[key]['dir']}（测试没跑或结果目录不对）")
+with open(out, "w", encoding="utf-8", newline="\n") as handle:
+    json.dump(observed, handle, indent=2, sort_keys=True)
+    handle.write("\n")
+for key in ("db", "sm"):
+    part = observed[key]
+    print(f"observed {key}: tests={part['tests']} failures={part['failures']} "
+          f"errors={part['errors']} skipped={part['skipped']} files={part['files']}")
+PY
+[ $? -eq 0 ] || fatal "cannot read the JUnit XML（见 $OBS）"
+
+if [ "$RECORD" = "1" ]; then
+	cp "$OBS" "$ANCHOR_FILE"
+	echo "LS6-M3-NONDEG: baseline recorded -> $ANCHOR_FILE"
+	echo "LS6-M3-NONDEG: RESULT PASS (record mode; no gate applied)"
+	exit 0
+fi
+
+BASELINE_ARG=${BASELINE_JSON:-none}
+python3 - "$OBS" "$BASELINE_ARG" "$DB_ANCHOR" "$SM_ANCHOR" "$ALLOWED_EXTRA_SKIP" "$REPORT" <<'PY'
+import json, sys
+
+obs_path, baseline_path, db_anchor, sm_anchor, allowed_extra, report_path = sys.argv[1:7]
+
+
+def parse_anchor(text):
+    parts = text.split("/")
+    if len(parts) != 4 or not all(p.isdigit() for p in parts):
+        raise SystemExit(f"ERROR: anchor must be takes/failures/errors/skipped: {text}")
+    takes, failures, errors, skipped = (int(p) for p in parts)
+    return {
+        "tests": takes, "failures": failures, "errors": errors, "skipped": skipped,
+        "failureSet": [], "skippedSet": [],
+    }
+
+
+anchors = {"db": parse_anchor(db_anchor), "sm": parse_anchor(sm_anchor)}
+if baseline_path != "none":
+    with open(baseline_path, encoding="utf-8") as handle:
+        loaded = json.load(handle)
+    for key in ("db", "sm"):
+        anchors[key] = loaded[key]
+
+with open(obs_path, encoding="utf-8") as handle:
+    observed = json.load(handle)
+
+allowed = {allowed_extra} if allowed_extra else set()
+
+
+def is_allowed(name):
+    """The JUnit XML carries the fully-qualified class name; the allow list may be short."""
+    return any(name == pattern or name.endswith("." + pattern) for pattern in allowed)
+lines = ["# LS-6 M3 非退化复跑（判据 5）", ""]
+lines.append("| 套件 | 实测 tests/failures/errors/skipped | 锚点 | 失败集 new/gone |")
+lines.append("|---|---|---|---|")
+ok = True
+for key, label in (("db", ":DB:test"), ("sm", ":SoftwareModeling:test")):
+    got, anchor = observed[key], anchors[key]
+    new = sorted(set(got["failureSet"]) - set(anchor["failureSet"]))
+    gone = sorted(set(anchor["failureSet"]) - set(got["failureSet"]))
+    extra_skips = sorted(set(got["skippedSet"]) - set(anchor["skippedSet"]))
+    unruly_skips = [name for name in extra_skips if not is_allowed(name)]
+    allowed_skips = len(extra_skips) - len(unruly_skips)
+    verdict = []
+    if got["failures"] != 0:
+        verdict.append(f"failures={got['failures']}")
+    if got["errors"] != 0:
+        verdict.append(f"errors={got['errors']}")
+    if got["tests"] < anchor["tests"]:
+        verdict.append(f"tests={got['tests']} < anchor {anchor['tests']}")
+    if got["skipped"] > anchor["skipped"] + allowed_skips:
+        verdict.append(f"skipped={got['skipped']} > anchor {anchor['skipped']} + allowed {allowed_skips}")
+    if unruly_skips:
+        verdict.append("unexpected skips: " + ", ".join(unruly_skips[:5]))
+    if new or gone:
+        verdict.append(f"failure-set new={len(new)} gone={len(gone)}")
+    if verdict:
+        ok = False
+    lines.append(
+        f"| {label} | {got['tests']} / {got['failures']} / {got['errors']} / {got['skipped']} "
+        f"| {anchor['tests']}/{anchor['failures']}/{anchor['errors']}/{anchor['skipped']} "
+        f"| {len(new)} / {len(gone)} |"
+    )
+    if verdict:
+        lines.append(f"| {label} 判定 | FAIL: {'; '.join(verdict)} | | |")
+    else:
+        lines.append(f"| {label} 判定 | PASS | | |")
+    if extra_skips:
+        lines.append(f"| {label} 额外 skip | {', '.join(extra_skips)} | | |")
+lines += [
+    "",
+    "- 口径：`native-mem.init.gradle` + `native-table-module.init.gradle`，`:DB:test` 与 `:SoftwareModeling:test`。",
+    "- 判定只看 JUnit XML（Gradle exit 只作记录）；`dbdump` 未暴露造成的环境 skip 记 1 条，暴露后该例 PASS，等价 `0/0/3`。",
+    "- 历史值 `638/6/0/30`（`d125fc99`，DA219）不用于本判据。",
+    "",
+    f"RESULT: {'PASS' if ok else 'FAIL'}",
+]
+with open(report_path, "w", encoding="utf-8", newline="\n") as handle:
+    handle.write("\n".join(lines) + "\n")
+print("\n".join(lines))
+sys.exit(0 if ok else 1)
+PY
+VERDICT_RC=$?
+{
+	echo "gradle-exit: $GRADLE_RC"
+	echo "gates: DB_ANCHOR=$DB_ANCHOR SM_ANCHOR=$SM_ANCHOR baseline=${BASELINE_JSON:-pinned} allowed-extra-skip=$ALLOWED_EXTRA_SKIP"
+} >>"$REPORT"
+[ "$VERDICT_RC" -eq 0 ] || fatal "non-degradation gate failed（见 $REPORT）"
+echo "LS6-M3-NONDEG: PASS（见 $REPORT）"

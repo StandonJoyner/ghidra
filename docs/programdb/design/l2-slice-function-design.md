@@ -3,7 +3,8 @@
 > 依据：DA64（L2 = 业务域纵向迁移）、DA67（LS 编号与片内 `M1`/`M2`/`M3`）、DA148（`LS-6` 登记为候选，
 > 且须在 `LS-7` 之前）、DA85（L2 单片入口只看「可开关回退 + 不改 `.gbf`」）、DA213 §7.1.3（`0x30`/`0x80`
 > Byte 分量键序债务登记为「`LS-5c` 范围外」）、DA214/DA215（native 基线口径）、DA219（`M0` 准入补齐；
-> 锚点以 `M1` 动工前复跑为准——本次 rebase 在 `d125fc99` 实测 DB `638/6/0/30`、SM `1196/0/0/4`，本轮不翻任何默认）、
+> 锚点以动工前同 run 复跑为准——现行锚点 DB `643/0/0/30`、SM `1205/0/0/3`；`d125fc99` 的 `638/6/0/30`、
+> `1196/0/0/4` 是历史值，保留不覆盖、不再引用；本轮不翻任何默认）、
 > DA216/DA217/DA218（`LS-8` 的 M0 形态、npp 语料 pin、整文件指纹退出判据）、
 > 入口裁定 `LS5C-M1-ENTRY-ADJUDICATION.md`（sha256 `91b4c63d…b296b`）§5/§6，以及 owner 2026-12-20 的五条裁决。
 > 模板口径：`docs/programdb/design/l2-slice-relocation-design.md`（`LS-8`）§1/§2/§3/§4/§5。
@@ -157,7 +158,7 @@ Function 域四表（`Function Data` / `Thunk Functions` / `Function Tags` / `Fu
 |---|---|---|---|---|
 | ① | 存储侧先就位 + 差分/一致性证据 | 主表两语料 `reader=ok`、行数 8,351/64,891；**已按本片立目复跑**（2026-12-22，DA230：npp/node 两语料两腿 trace 33,414/33,414、259,574/259,574，比较行 33,412/33,412、259,572/259,572 全 `MATCH`，`oracle MATCH digests=1`，4 份 `dbdump --verify` exit 0） | **已闭（2026-12-22，DA230）** | §2.2；§4.1.1；盘点 §3/§4 |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
-| ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点以 `M1` 动工前复跑为准（本次 `d125fc99` 实测 DB `638/6/0/30`、SM `1196/0/0/4`；现行锚点见 DA220） | **满足** | DA65、DA214、DA215、DA219、DA220 |
+| ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点以动工前同 run 复跑为准（现行锚点 DB `643/0/0/30`、SM `1205/0/0/3`；`d125fc99` 的 `638/6/0/30`/`1196/0/0/4` 为历史值，不再引用） | **满足** | DA65、DA214、DA215、DA219、DA220、DA232 |
 | ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.7 已于 2026-12-21 **定稿**（去「草案」、补索引表逐键证据要求） | **满足（2026-12-21 定稿）** | 本文件；契约 §10.7 |
 | ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | `Function Data` 两语料均有行（8,351 / 64,891）；`Thunk Functions` 两语料 0 行按 **EMPTY**（不作行等价）；`Function Tags`/`Function Tag Map` 两语料 **absent** ⇒ 已由**构造负载**背（2026-12-22，DA230：负载后 `Function Tags` 2、`Function Tag Map` 3、`Function Tag Map#0` 3、`Thunk Functions#0` 1，四项两腿全 `MATCH`） | **已闭（2026-12-22，DA230）** | §2.2、§4.1.1、§4.2 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.2/§5.3 数值化 | **满足（本单落字）** | 本文件 |
@@ -374,7 +375,10 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 - **不新增导出、不改任何既有签名**：读用 `gn_table_open/get/iter_*`、`gn_table_raw_iter_*`；
   写用 `gn_table_put`、`gn_table_alloc_key`、表删除入口；索引维护用既有空体索引项路径。
 - `GN_ABI_VERSION` **保持 `0x0001_0006`**（DA208/DA209/DA212 现状；`0x0001_0007` 是 T2 冻结点，不是现值）。
-- 不改 `.gbf` 字节布局（契约 §10 共同不变量 1）；关开关后产物必须能被纯 Java 引擎直接打开。
+- 不改 `.gbf` 字节布局（契约 §10 共同不变量 1）；回退面是**行级开关**（`nativeFunctionRowCodec` / `nativeL2IndexRow`）——
+  C7 已删 Java 内存 runtime，`ghidra.db.nativeMem.enabled=false` 在构造期直接抛 `T1: compatibility mode removed`
+  （`MemoryMapDBBase.java:258-263`；`DA226` §一.2），所以「关全部 native 开关后由纯 Java 引擎直接打开」不再是可执行口径
+  （2026-12-22 订正）。回退后行仍由同一内核存储 + Java 解码，`M3` 判据 3 要求读回逐字节同。
 - 若 `M1`/`M2` 实测需要新导出或新键形状语义 → 触发 §5.2 停车条件 1/2，**不得**顺手扩面。
 
 ### 3.8 开关命名、默认值与骨架落点
@@ -453,23 +457,38 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 ### 4.2 验收判据（`M3` 出口，五条）
 
 1. **行等价**：`Function Data` 两语料主表 digest（`count`/`keyfnv`/`bodyfnv`）在 Java 腿与内核腿逐字节同；
-   `Thunk Functions` shell32 169 行同判；构造负载腿同（含 `Function Tags` / `Function Tag Map` 的增删与映射）。
-2. **零行/缺表兜底**：npp `Thunk Functions` 0 行只验空表形状（`ver`/`root=-1`/`rows=0`）；
-   两语料 `Function Tags` / `Function Tag Map` **absent** 只验「不存在」，**不得声称行等价**；
-   行编解码由 §4.1 `M2` 的构造负载背。
-3. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump --verify` 同值。
+   `Thunk Functions` **按语料实际行数判**——负载前 0 行记 **EMPTY**（只验空表形状，不作行等价），负载后 1 行作 **正例**，
+   按同一 digest 口径比对；构造负载腿同。
+   **（2026-12-22 订正：原句「`Thunk Functions` shell32 169 行同判」退役——第二语料已由 DA226 定为 `node.exe`、
+   shell32 记 STOP，本片不再要求 shell32 腿；`Function Tags` / `Function Tag Map` 的增删与映射移出本判据，见第 2 条。）**
+2. **零行/缺表兜底**：两语料 `Thunk Functions` 负载前 0 行只验空表形状（`ver`/`root=-1`/`rows=0`）；
+   两语料 `Function Tags` / `Function Tag Map` **absent** 只验「不存在」，**不得声称行等价**。
+   **（2026-12-22 订正：标签两表不在本片 `M3` 出口内——`M2` 按 `D1` 未接标签适配器、其构造负载也没有标签行，
+   原句「行编解码由 §4.1 `M2` 的构造负载背」不成立；改随 `D1` 另单，登记为遗留，不写通过。）**
+3. **跨引擎互读**：内核写 → **关行级两开关**（`nativeFunctionRowCodec` / `nativeL2IndexRow`）重开同一 `.gbf`，
+   Java 读回与内核腿 digest 逐字节同；Java 写 → `dbdump --verify` 同值。
+   **（2026-12-22 订正：原句「关全部 native 开关」不可执行——C7 已删 Java 内存 runtime，
+   `ghidra.db.nativeMem.enabled=false` 构造期直接抛 `T1: compatibility mode removed`（`DA226` §一.2），
+   `M1`/`M2` 既有脚本同样保持 C7 三全局开关为 true；依据：`DA226` §一.2 + `ls6-m1`/`ls6-m2` 脚本口径。）**
 4. **无 JVM 读**：`dbdump --verify` 对**同一落盘库**出摘要并与 Java oracle 一致；判据是「表数 / 行数 / 逐键 `keyfnv` /
    逐体 `bodyfnv`」四层 digest，**不用整文件 sha/固定 `bytes` 作门禁**（DA218：`.gbf` 无字节级确定性）。
    主表用 `TableDigest.java`；索引兄弟用 `TableRawDigest.java -StoredKeys`。
-5. **非退化**：native 口径 `:DB:test` **638/6/0/30**、`:SoftwareModeling:test` **1196/0/0/4**（本次 `d125fc99` 实测；
-   **以 `M1` 动工前复跑为准**），失败集 `new=0 gone=0`，新测试只增加 `takes`。
+   **「表数」层的落地（2026-12-22）**：`--verify` 的 oracle 只装 `DIGEST` 行，解析器拒 `missing=1`、比较器拒 `count=0`，
+   故「表数」改由 `dbdump --list` 与 Java oracle 对账（两腿表数相等，且 oracle 每表的 `count` 等于 `--list` 的 `rows`）。
+   **加项（非本五条）**：全库逐字节按 DA186 Q4=a 的 7 组掩码比对（工具沿用 `tools/ls8-m3/full_db_mask_compare.py`，
+   掩码集合不复制、不放宽），作为本片加项单列，不能替代本条的四层 digest。
+5. **非退化**：native 口径 `:DB:test` **643/0/0/30**、`:SoftwareModeling:test` **1205/0/0/3**（第 4 个 skip 是
+   `dbdump` 未暴露造成的环境 skip，暴露后该例 PASS ⇒ 等价 `0/0/3`）；**以动工前同 run 复跑为准**，
+   失败集 `new=0 gone=0`，新测试只增加 `takes`。
+   **（2026-12-22 订正：`638/6/0/30`、`1196/0/0/4` 是 `d125fc99`/DA219 的历史读数，已被 DA220 的 native 残项归零取代，
+   仅作历史保留、不再作现行判据；工具 `tools/ls6-m3/run-ls6-m3-nondegradation.sh` 按本条落。）**
 
 附加不变量（非出口判据，但 `M1`/`M2` 必查）：`fallbackWarnings=0`；`Thunk Functions#0` 与 `Function Tag Map#0`
 的索引行数 == 主表行数；`Function Data` / `Thunk Functions` 的键**不出现**由内核新分配的记录号（K1，§1.2）。
 
 ### 4.3 证据落盘口径
 
-- 目录：`docs/programdb/evidence/ls6-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|node|shell32`，`<leg>`=`java|native`；
+- 目录：`docs/programdb/evidence/ls6-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|node`（shell32 已随 DA226 记 STOP，不再作语料）、`<leg>`=`java|native`；
   `M3` 用 `<YYYYMMDD>-m3/`，按 `legA-<tag>/`、`legB-<tag>/` 分腿（沿用 `evidence/ls5b-leaf-digest/20261214-m3/`）。
 - 每腿必交：`verify.txt`（带 provenance 头：tag / source-project / database / db-sha256 / db-bytes / corpus /
   tables / dbdump / command / oracle kept+dropped / exit）、`report.md`（PASS/FAIL + 差异）、`store-manifest.json`、
@@ -554,9 +573,10 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 3. **挂原生口径**：JVM 侧挂 `native-mem.init.gradle` 与 `native-table-module.init.gradle`
    （`docs/programdb/tools/`），不混用裸口径。
 4. **跑两套件**：`:DB:test` 与 `:SoftwareModeling:test`，记录 `takes/failures/errors/skipped` 与**失败集名单**。
-5. **比对锚点**：以 `M1` 动工前复跑为准；本次 `d125fc99` 实测 `:DB:test` **638/6/0/30**、`:SoftwareModeling:test` **1196/0/0/4**
-   （takes/failures/errors/skipped，DA219 记录）。失败集 **`new=0 gone=0`**，新测试只增加 `takes`。若复跑数字变化 ⇒
-   **先重钉基线**，再跑 `LS-6` 的 digest，禁止把批次的测试变化误记成 `LS-6` 的退化。
+5. **比对锚点**：以动工前同 run 复跑为准；现行锚点 `:DB:test` **643/0/0/30**、`:SoftwareModeling:test` **1205/0/0/3**
+   （takes/failures/errors/skipped；第 4 个 skip 是 `dbdump` 未暴露的环境 skip，暴露后 PASS ⇒ 等价 `0/0/3`）。
+   `d125fc99` 的 `638/6/0/30`、`1196/0/0/4`（DA219）是历史值，保留不覆盖、不再引用。失败集 **`new=0 gone=0`**，
+   新测试只增加 `takes`。若复跑数字变化 ⇒ **先重钉基线**，再跑 `LS-6` 的 digest，禁止把批次的测试变化误记成 `LS-6` 的退化。
 6. **pin 语料**：npp 沿用 `LS-8` 已 pin 的 **v8.9.8.1**（exe 8,546,288 B / `c52c9ed2…b3cf`，DA218）；
    第二语料用 **`node.exe`**（Node.js **v22.24.0 win-x64**：zip 35,732,120 B / `4263b6f7…e3366`，
    exe 87,428,936 B / `f691be79…ca825`，均与官方 `SHASUMS256.txt` 一致，DA226）；shell32 线已 STOP，不再作第二语料。
@@ -572,8 +592,10 @@ thunk 反查与标签映射反查，两者都是 `0x33` 有界前向（`atStart=
 
 **2026-12-20 DB46 收口后重钉（`d125fc99` → `d0665be6`）**：DB 46 条 native 残项已由批次 1–6（PR #14–#20）归零（DA220），
 native 口径实测 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/0/0/3**（run `50551039309`，head `861bbfcc`）。
-下表「基线锚点」行已改；§0、§2.1 ③、§4.2 第 5 条、§6.2 第 5 步的 `638/6/0/30`、`1196/0/0/4` 是 DA219 时点（`d125fc99`）的历史记录，
-按「不覆盖已有条目正文」保留，**引用锚点一律以下表与 DA220 为准**。
+下表「基线锚点」行已改；`638/6/0/30`、`1196/0/0/4` 是 DA219 时点（`d125fc99`）的历史记录。
+**2026-12-22 订正（裁定 D）**：`M3` 动工前的最新实测钉为 DB **`643/0/0/30`**、SM **`1205/0/0/3`**
+（第 4 个 skip 为 `dbdump` 未暴露的环境 skip，等价 `0/0/3`）；§0、§2.1 ③、§4.2 第 5 条、§5.4-5 与本表已同步改为
+现行锚点，历史值只在本段留档、**不再引用**。
 
 **2026-12-20 `LS-6` ① npp 腿复检（DA222，基线 `0326d493`）**：按 §6.2 第 6/7 步在 npp v8.9.8.1 上跑
 `LS-6` 立目差分对，逐表读数见 §2.2 末回填段（`Function Data` 8,351 行两腿同、`compared=8351`/`diffs=0`；
@@ -591,7 +613,7 @@ native 口径实测 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/
 | `docs/programdb/decision-log.md` | 全局索引表末行；同上 | 低 |
 | `docs/programdb/design/l2-slice-function-design.md` | 新增文件；若批次 2 意外引入同名文件则停止并报冲突 | 低 |
 | `docs/programdb/evidence/ls6-m0/20261220-inventory/report.md` | 新增文件 | 低 |
-| 基线锚点 | **以 `M1` 动工前复跑为准**；本次 `d0665be6` 实测 DB `641/0/0/30`、SM `1196/0/0/3`（DA220）。历史：`d125fc99` 时点 DB `638/6/0/30`、SM `1196/0/0/4`（DA219，保留不覆盖）。复跑数字若变化，**必须重钉**后再引用 | **高（数字会变）** |
+| 基线锚点 | **以动工前同 run 复跑为准**；现行锚点 DB `643/0/0/30`、SM `1205/0/0/3`（2026-12-22 裁定 D 钉；第 4 个 SM skip 为 `dbdump` 环境 skip，等价 `0/0/3`）。历史：`d0665be6` 时点 DB `641/0/0/30`、SM `1196/0/0/3`（DA220）；`d125fc99` 时点 DB `638/6/0/30`、SM `1196/0/0/4`（DA219）。复跑数字若变化，**必须重钉**后再引用 | **高（数字会变）** |
 
 ### 6.4 待裁定
 
