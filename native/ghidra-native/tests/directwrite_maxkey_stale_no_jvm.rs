@@ -341,7 +341,11 @@ fn build(flush_blocks: i64, flush_subs: i64) -> Tables {
     // persists the raised mark into column 7.
     let blocks_root = put_row(blocks, 8, &encode_block(&first_split_block()));
     let subs_root = put_row(subs, 8, &encode_sub(&sub_row(8, 0x10, 0)));
-    assert_eq!(key_state(blocks), (8, 9), "the kernel raised the block mark");
+    assert_eq!(
+        key_state(blocks),
+        (8, 9),
+        "the kernel raised the block mark"
+    );
     assert_eq!(key_state(subs), (8, 9), "the kernel raised the sub mark");
 
     // The save-time flush: the shell's TableRecord is dirty (its root moved) and
@@ -461,7 +465,12 @@ fn stale_marks_make_the_next_structure_write_replace_rows() {
     let displaced_sub = read_body(tables.subs, 8).expect("the first split wrote sub 8");
 
     let (rc, new_block, _roots) = split_block_one(&tables, stale_block_key, stale_sub_key);
-    assert_eq!(rc, GN_OK, "the commit does not refuse an occupied key: {}", last_error());
+    assert_eq!(
+        rc,
+        GN_OK,
+        "the commit does not refuse an occupied key: {}",
+        last_error()
+    );
     assert_eq!(new_block, 8);
 
     // The second split's fresh half landed on the first split's key: the row
@@ -513,7 +522,11 @@ fn intact_marks_make_the_next_structure_write_append() {
     assert_eq!(rc, GN_OK, "commit: {}", last_error());
     assert_eq!(new_block, 9);
 
-    assert_eq!(record_count(tables.blocks), 10, "0..9, both halves are present");
+    assert_eq!(
+        record_count(tables.blocks),
+        10,
+        "0..9, both halves are present"
+    );
     assert_eq!(record_count(tables.subs), 10);
     assert_eq!(
         read_body(tables.blocks, 8),
@@ -636,7 +649,12 @@ fn file_bytes_create_after_a_stale_mark_refuses_but_raw_put_replaces() {
     // A13 on: the atomic peek-and-put refuses the collision.
     let (rc, refused_key, refused_inserted, _) =
         append_file_bytes(file_bytes, b"b.bin", 16, 16, &[5], &[6]);
-    assert_eq!(rc, GN_E_DUPLICATE_KEY, "the create must refuse: {}", last_error());
+    assert_eq!(
+        rc,
+        GN_E_DUPLICATE_KEY,
+        "the create must refuse: {}",
+        last_error()
+    );
     assert_eq!((refused_key, refused_inserted), (0, 0));
     assert_eq!(record_count(file_bytes), 1, "the refusal wrote nothing");
     assert_eq!(

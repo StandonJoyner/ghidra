@@ -241,7 +241,7 @@ public class DirectWriteMaxKeyTest extends AbstractGenericTest {
 
 	/** The master-record mirror of {@code table} (column 7), the flush's source. */
 	private long masterMaxKey(Table table) {
-		int tableNum = table.getTableNum();
+		long tableNum = table.getTableNum();
 		for (TableRecord tableRecord : dbh.getMasterTable().getTableRecords()) {
 			if (tableRecord.getTableNum() == tableNum) {
 				return tableRecord.getMaxKey();
