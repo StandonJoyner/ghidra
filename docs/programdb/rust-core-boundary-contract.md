@@ -879,11 +879,12 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 
 ### 10.9 `LS-5d`：DataType Settings 四表（`program.database.data`，自 `LS-5` 单列）
 
-> **草案（2026-12-21，`LS-5d` `M0` 准入补齐；`M1` 开工前定稿）**。依据：DA221（Settings 四表单列 `LS-5d`，
+> **定稿（2026-12-23，`LS-5d` 准入补口径单；兑现 `M0` 时「`M1` 开工前定稿」的承诺）**。依据：DA221（Settings 四表单列 `LS-5d`，
 > 归属 `LS-5` 本片、不另立业务域）、DA85、DA148（`LS-5` 登记）、DA158（`nativeL2IndexRow` 默认 `true`）、
 > DA213 §7.1.3、DA214/DA215（native 基线口径、本轮不翻默认）、DA216–DA218（`LS-8` 的 `M0`/语料 pin 形态）、
-> DA220（native 基线钉正）、DA222（npp 语料 pin 复核）。
-> 片设计：`design/l2-slice-datatype-settings-design.md`。状态：**登记、未立项；`M0` 只落文档，`M1` 未开工**。
+> DA220（native 基线钉正）、DA222（npp 语料 pin 复核）、DA226（第二语料 `node.exe`、shell32 线 STOP）。
+> 片设计：`design/l2-slice-datatype-settings-design.md`。
+> 状态：**已立项（`DA-待发号`，2026-12-23）；`M0` 完成、本条定稿；`M1` 未开工（进入判据 ①⑤ 未闭）**。
 > §10.5 曾明写「Settings 四表归属未定、不在本节义务内」，本条承接该归属。
 > 本条只写义务与不变量，不写实现方案。
 
@@ -937,14 +938,20 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 **证据口径**
 
 1. **空形状等价 + 构造负载行等价，两套都必须给**：四表两语料 `-noanalysis` 的 `ver` / `root=-1` / `rows=0`
-   逐表一致只证「空表形状相同」；行等价由 `DBHandle.saveAs` 真实落盘 `.gbf` 的构造负载双腿逐字节同证明
-   （负载形状见片设计 §4.3：名索引 1→2、同 association 多 name、跨 association 同 name、
+   逐表一致只证「空表形状相同」；行等价由构造负载**每腿独立工程副本 + 可写趟由 headless 趟末落盘**、
+   两腿落盘库逐表 digest 逐字节同证明（**不用 `DBHandle.saveAs`**：`-process` 级读腿打不开独立 `.gbf`，
+   脚本内 `save()` 又与 headless 事务锁冲突——`DA230` §六 偏差 1、§七 ③）。
+   负载形状见片设计 §4.3（名索引 1→2、同 association 多 name、跨 association 同 name、
    `Long` 覆盖 `0/-1/Long.MIN`、`String` 覆盖 `null`/空串/非空、两份主表均非空、区间删一次）。
 2. **逐表 digest 差分对**（两语料，`-noanalysis`）：四表用 `TableDigest.java` vs `dbdump --digest`；
    判据是表数 / 行数 / 逐键 `keyfnv` / 逐体 `bodyfnv`，**不用整文件 sha 或固定 `bytes`**（DA218）。
    0 行时该对只输出 `count=0`，结论只能写「空形状 + `count=0`」。
-3. **索引兄弟**：两张 `#0` 用 `TableRawDigest.java -StoredKeys` vs `dbdump --verify`；
-   键多重集 == 主表 `AssociationID` 列编码值多重集；索引行数 == 主表行数（含 0 行时两侧同给）。
+3. **索引兄弟**：两张 `#0` 用 `TableRawDigest.java` 的 **`storedkeys`** 位置式 token（仓内无 `-StoredKeys`
+   开关，`TableRawDigest.java:179`；传参是主表名，`#0` 由 `getIndexedColumns()` 派生，`:214-221`、`:239-240`）
+   vs `dbdump --verify`；索引行数 == 主表行数；**键多重集比较是可执行判定**——比较字段取
+   `AssociationID` 的 64 位原值（主表列 0 编码值，8 字节大端），两侧分别由 `Table.iterator()` 与
+   `Table.indexIterator(0, Long.MIN_VALUE, Long.MAX_VALUE, true)` 取得，**排序键＝无符号 64 位升序**（`Long.compareUnsigned`），排序后逐元素相等
+   （长度不等即不等，等值元素次序任意）；`ABSENT` 不折 0（0 行时两侧同给 `count=0`，只证空形状）。
 4. **跨引擎互读**：内核写 → 关全部 native 开关重开同一 `.gbf`，Java B+ 树读回逐字节同；Java 写 → `dbdump` 同值。
 5. **非退化**：native 口径 `:DB:test` **641/0/0/30**、`:SoftwareModeling:test` **1196/0/0/3**
    （DA220 口径；**以 `M1` 动工前复跑为准**），失败集 `new=0 gone=0`；新测试只增加 `takes`。
@@ -957,7 +964,8 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 4. 需要内核解释 `AssociationID`（`datatype_id` 高位解码、地址键编解码）或校验其存在性/唯一性 ⇒ 停。
 5. 需要把删除级联或 `moveAddressRange` 改键迁进内核 ⇒ 停（不变量 3）。
 6. 两语料四表 0 行却要求「双语料行等价通过」而不接受构造负载兜底，或用全分析读数外推 ⇒ 停并报数。
-7. shell32 语料在 `A12` 完成前无法 pin/取证，却要求双语料通过 ⇒ 停并报数。
+7. 第二语料 `node.exe` 对四表覆盖不足（表不存在或 `rows=0`）却要求双语料行等价通过，或以 npp 单语料 /
+   构造负载两腿冒充两语料 ⇒ 停并报数。
 8. 需要把 `Properties` / `DataTypeManager` 版本表 / Program properties 拉进本条范围 ⇒ 停，另立单元。
 9. 遇到 `0x30`/`0x80` 的 Byte 索引分量时，不得把带界定位当作已等价（DA213 §7.1.3）。
    （本片 `#0` 是 `0x33`（Long,Long），不触发；保留为适用条件。）
