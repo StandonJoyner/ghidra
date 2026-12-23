@@ -10,9 +10,10 @@
 > **状态（2026-12-22 更新）：`M0` 已完成（docs-only，2026-12-20，基线 `84238e0d`）；`M1` **已关账**
 > （DA231，2026-12-22：两语料两腿 oracle/verify 一致、动态表实枚举、哨兵形态计数相同、非退化全量失败集
 > `new=0 gone=0`，见 §4.1.1）；`M2` **已关账**（DA235，2026-12-23：W1–W9 接线 + 写腿七条判据 + 内核字段键父项删除修复，
-> 见 §4.1.2）；`LS-7` 已立项（正式号 `DA231`）；`M3` 未开工（出口判据已于 2026-12-23 补于 §4.5）。**
+> 见 §4.1.2）；`LS-7` 已立项（正式号 `DA231`）；`M3` **已关账**（DA236，2026-12-23：干净同源 + 五条判据 + 跨引擎重开，
+> 见 §4.5.1）⇒ **全片 `M0`–`M3` 结束**。**
 > **状态（2026-12-22 补口径单，docs-only）：owner 已裁 `M2` 出口判据（六格 + 反空真值门）、接线点、两腿落盘、
-> 拒绝字段、负键表入覆盖、骨架单先于接线单；落字见 §4.4。`M2` 已于 2026-12-23 关账（DA235，见 §4.1.2），`M3` 未开工（判据见 §4.5）。**
+> 拒绝字段、负键表入覆盖、骨架单先于接线单；落字见 §4.4。`M2` 已于 2026-12-23 关账（DA235，见 §4.1.2），`M3` 已于 2026-12-23 关账（DA236，见 §4.5.1）。**
 > 六条进入判据（2026-12-22 状态）：① **已闭（DA231）**、②③ 满足、④ **已闭**（三类清单已落盘、契约 §10.8 **定稿**）、
 > ⑤ **已闭（DA231）**、⑥ 已落字。详见 §2.1。
 > 本片**不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；开关骨架已落（DA234）、`M2` 产品接线已入（DA235），
@@ -274,7 +275,7 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 | `M0` | 准入补齐：三族表盘点（§1）、六条判据现状（§2.1）、既有证据与缺口（§2.2）、台账缺口（§2.3）、动态表所有权选项（§2.4）、读取路径（§3）、边界与停车（§5）、契约 §10.8 草案、开关建议（§6） | ① 本文件；② 盘点 `evidence/ls7-m0/20261220-inventory/report.md`；③ 契约 §10.8 草案；④ `STAGE-INDEX` 与 DA 回填；⑤ 开关**建议**（不落代码） | 无（只读） | **本单完成（docs-only，2026-12-20）** |
 | `M1` | 只读路径取证：两语料（先 npp）逐表 digest 差分对 + `BigRefList_*#0` 键摘要 + 五个读入口返回序列 trace（**五个读入口**：R2 `Table.getRecord(long)`、R3 `AddressKeyIterator`、R4 `Table.findRecords`→`NativeIndexFieldIterator`、R5 `Table.iterator()`、R6 `DBHandle.getTable(name)`；R1 `DbCache` 是实现细节、R7 `dbdump` 是 oracle 工具，均不算入口，某入口对某表族不可达时记 `ABSENT reason=...`，不硬凑五项） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`、`report.md`、`invariants.txt`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd` | ①⑤ **由本轮两语料两腿闭证**（不设前置轮）；npp pin v8.9.8.1 + 第二语料 `node.exe`（DA226）；`dbdump`；JDK 25 | **已关账（DA231，2026-12-22）**：两语料两腿 read-trace npp 54421/54421、node 650733/650733 `MATCH`（`TRACE-FNV` `116b24c88dd89000`/`fd97d24cbdefc79c`）；动态表实枚举 npp 1 / node 8；`#0` 行数==主表、verify exit 0；`oracle: MATCH`；非退化失败集 `new=0 gone=0`，详见 §4.1.1 |
 | `M2` | 写路径取证（**行级**）：构造负载双腿（小列表 blob、`Ref Data` NULL 哨兵、≥1700 触发的大列表、删除到空）＋ 行写 + 索引维护写（大列表 `Address` 列）＋ 负键表 `FromBigRefList_fffffffffffffffe` 写覆盖 ＋ 跨引擎互读 ＋ undo/redo strict | `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M1` 关账 + §2.4 所有权裁定 + 开关骨架单（§4.4.9） | **已关账（DA235，2026-12-23）**：W1–W9 接线（PR #78 `5ebcf40c`，6 文件 +725/−56；W8/W9 经适配器漏斗只计一次）；run `51134786251` 两语料 `RESULT: PASS`：npp `table-set count=6` / node `count=18`（两腿 digest 逐字节相同）、`nativeDecodes=1704`、`rowWrites=1718 rowDeletes=5113 rowReads=1710 javaDecodes=0`、B1–B10 共 28 项 step 全 PASS、逐表 count 两路相等（删空表及 `#0` 为 `ABSENT` 非 0）、8 次 verify `RESULT: PASS`/exit 0、native `fallbackWarnings=0 unsupportedIterators=1`；内核字段键父项删除修复（PR #82 `1d414158`，3 文件 +765/−55）后 `fallbackWarnings` 4→0、digest 不变、`cargo` 678→683；详见 §4.1.2 |
-| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物（每腿 `verify.txt`/`read-trace.txt`/`rawkey-oracle.txt`/`invariants.txt`/`report.md`；根 `main-digest-diff`/`index-digest-diff`/`read-trace-diff`/`cross-engine`/`table-count`/`full-db-mask`/`kernel-consistency`/`report`） | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **未开工**（出口判据已补：§4.5，2026-12-23；工具 `docs/programdb/tools/ls7-m3/`） |
+| `M3` | 出口取证：两语料 + 构造负载 digest 差分对、无 JVM 读回、非退化基线复跑 | `evidence/ls7-m0/<YYYYMMDD>-m3/` 全量判据产物（每腿 `verify.txt`/`read-trace.txt`/`rawkey-oracle.txt`/`invariants.txt`/`report.md`；根 `main-digest-diff`/`index-digest-diff`/`read-trace-diff`/`cross-engine`/`table-count`/`full-db-mask`/`kernel-consistency`/`report`） | `M2` 关账 + 第二语料（`node.exe`）基线库（`A12`，DA226） | **已关账（DA236，2026-12-23）**：PR #84 `e19a0538`（4 文件 +1471/−3，§4.5 判据 + `tools/ls7-m3/`）；run `51204098689` 两语料 `RESULT: PASS`：干净同源（`.so`/`DB.jar`/`SM.jar` 与 `ghidra.native.kernel.sha256` 三处一致，`verdict: MATCH`）、`main`/`index`/`invariants`/`read-trace` 全 MATCH（trace 66,343 / 662,646 行）、跨引擎重开四腿 `db-sha` 前后相同、`table-count 104/104` 与 `116/116`、`MASKED-IDENTICAL 104/75` 与 `116/87`（diff 全 0）、8 次 verify exit 0、nondegrade `DB 643/0/0/30`/`SM 1225/0/0/4`（`+15` = PR #78 `ReferenceNativeRowWiringTest` 15 个 `@Test`）、`new=0 gone=0`；详见 §4.5.1 |
 
 ### 4.1.1 `M1` 结果（2026-12-22，DA231，已关账）
 
@@ -591,6 +592,25 @@ DA148 明写 `LS-7` 的「动态 BigRefList 所有权须先裁定」，本单只
 `store-manifest.json`/`source-hashes.json`/`*.log.cmd`，根交判据 1–4 的差分/对账文件与 `report-<tag>.md`。
 每条判据各用一个**独立布尔**，不共用一个变量喂多条检查行；任一不中即 `FAIL`（不降级成 warning）。
 `legA`/`legB` 的 `.gbf` 字节可以不同，跨腿只比 digest/形态计数/掩码逻辑行，不比库文件（§4.4.4 末条）。
+
+### 4.5.1 `M3` 结果（2026-12-23，DA236，已关账）
+
+`M3` 入库 PR #84（`e19a0538`，4 文件 +1471/−3：§4.5 判据 +72/−3、`tools/ls7-m3/` pair 978 行 / nondeg 306 行 / README 115 行）。run `51204098689` 两语料 `RESULT: PASS`，四份腿报告也全 PASS。
+
+| 项 | npp | node |
+|---|---|---|
+| 干净同源 | `.so` `a0e35f15…0ba8` / `DB.jar` `16b57b72…7a23` / `SM.jar` `9977a2c7…daca`；`ghidra.native.kernel.sha256` 三处一致，`verdict: MATCH` | 同 |
+| main / index / invariants / read-trace | 全 MATCH；invariants 12 行；trace 66,343 行，`TRACE-FNV data-only` `7cff9e5dcd4865fe` | 全 MATCH；invariants 24 行；trace 662,646 行，`1ab84bd6e0295dc3` |
+| 跨引擎重开（判据 1d） | legA `00caa2a9…5351` / legB `eb521709…fd49`，`db-sha` 前后相同，digest MATCH | legA `71263248…9c28` / legB `74d55a6e…61e3`，同 |
+| table-count（判据 2） | 104/104；动态表 3 主 + 3 索引；`FromBigRefList_…fffe` PRESENT 1701 | 116/116；9 主 + 9 索引；PRESENT 9329 |
+| 全库掩码（判据 4） | `MASKED-IDENTICAL tables=104 compared=75`，`diffRows=maskedRows=unmaskedRows=lenDiff=0` | `tables=116 compared=87`，全 0 |
+| verify（判据 3） | 8 次 `exit 0`、`RESULT: PASS`，四层 digest，未用整文件 sha | — |
+| 非退化（判据 5） | DB `643/0/0/30`、SM `1225/0/0/4`，两套 `new=0 gone=0` | — |
+| 附加 | `fallbackWarnings=0`、`orphanNull=leaked=k1Unmapped=0`、NULL `FROM 1/1`/`TO 2/2`、负键表 `both-legs`/`in-mask-scope: yes`/`diffRows=0` | `FROM 1/1`/`TO 8/8`，其余同 |
+
+- `SM` 例数 `1225` 相对锚点 `1210` 的 **`+15`** 正是 PR #78 新增的 `ReferenceNativeRowWiringTest` **15 个 `@Test`**，不是漂移。
+- `B6`/`B7` 仍内核路径：`nativeDecodes=1701`、`javaDecodes=0`、`TOTAL rowWrites=1718 rowDeletes=5113`。
+- 门禁：`cargo` 683、`unexempted=858`、`baseline=555`、`declarations/exports=321/321`。
 
 ## 5 边界、风险与停车
 

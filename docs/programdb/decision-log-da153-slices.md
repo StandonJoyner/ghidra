@@ -3082,3 +3082,59 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 2. `design/l2-slice-references-design.md`：文首状态、§4.1 `M2` 行改「已关账」；新增 §4.1.2「`M2` 结果」表。
 3. `STAGE-INDEX.md`：`LS-7` 三处行（§2 编号、§4 第 6 行、§4.1 详情）改「`M0`/`M1`/`M2` 已关账、`M3` 未开工」。
 4. `decision-log.md`：索引加 `DA235` 行；收号自检改「最大正式号 `DA235`、首个可用 `DA236`」。
+
+---
+
+## DA236 `LS-7` `M3` 关账（References 域出口取证：干净同源、五条判据、跨引擎重开；`LS-7` 全片 `M0`–`M3` 结束）（2026-12-23）
+
+**日期**：2026-12-23　**基线**：`e19a0538d5999665fed0ee21268a385f548e04df`（`master`；`M3` 入库 PR #84）
+**状态**：`LS-7` `M3` **已关账** ⇒ **全片 `M0`–`M3` 结束**。本单 **docs-only**，不改代码/ABI/`.gbf` 布局/开关默认，**不碰 `LS-6`/`LS-8` 已关账正文**，不改历史 DA 正文。
+**编号**：`DA236`。收号自检（2026-12-23，`e19a0538`）：`decision-log*.md` 内最大正式号为 `DA235`（2026-12-23 `LS-7` `M2` 关账单），`DA236` 未被占用（仅 `decision-log.md`「首个可用号」的前向引用里出现 `DA236`，无正文条目）；与 `decision-log.md` 索引「首个可用号」一致。
+
+### 一、裁定
+
+1. **`M3` 关账判据**＝§4.5 判据 1–5 全过 + 附加项全过；两语料 `RESULT: PASS`、四份腿报告也全 PASS。任一不中即 `FAIL`，未降级成 warning。
+2. **干净同源先行**：`.so` / `DB.jar` / `SoftwareModeling.jar` 与 `ghidra.native.kernel.sha256` 三处一致，`kernel-consistency-{npp,node}.txt` 均 `verdict: MATCH`；不满足则整轮作废。
+3. **判据 4 只套既有 7 组掩码**，未扩；`diffRows/maskedRows/unmaskedRows/lenDiff` 必须全 0。
+4. **`SM` 例数差 `+15` 已归因**（§五），不留成无解释的漂移。
+5. 本单不改代码、ABI、`.gbf` 布局、开关默认；历史 DA（含 `LS-6`/`LS-8` 关账正文）一律不改。
+
+### 二、入库与门禁
+
+- PR #84（`e19a0538`）：4 文件 +1471/−3——设计新增 `§4.5 M3 出口判据`（+72/−3）、`docs/programdb/tools/ls7-m3/` pair **978 行**、nondeg **306 行**、README **115 行**。
+- 门禁：`cargo` **683**、`unexempted=858`、`baseline=555`、`declarations/exports=321/321`。
+
+### 三、干净同源（run `51204098689`）
+
+| 项 | 值 |
+|---|---|
+| `.so` | `a0e35f15…0ba8` |
+| `DB.jar` | `16b57b72…7a23` |
+| `SoftwareModeling.jar` | `9977a2c7…daca` |
+| `ghidra.native.kernel.sha256` | 三处一致 |
+| `kernel-consistency-{npp,node}.txt` | 均 `verdict: MATCH` |
+
+### 四、出口判据（两语料 `RESULT: PASS`，四份腿报告也全 PASS）
+
+1. `main-digest MATCH`、`index-digest MATCH`、`invariants MATCH`（npp **12 行** / node **24 行**）、`read-trace MATCH`（npp **66,343 行**、node **662,646 行**，`TRACE-FNV data-only` 分别 **`7cff9e5dcd4865fe` / `1ab84bd6e0295dc3`**）。
+1d. **跨引擎重开**（关两行级开关、C7 三全局 true）：四腿 `db-sha before/after` 完全相同（npp legA `00caa2a9…5351`、legB `eb521709…fd49`；node legA `71263248…9c28`、legB `74d55a6e…61e3`），重开前后 digest 均 MATCH。
+2. `table-count`：npp **104/104**、node **116/116**，`table-count`/`rows-vs-oracle`/`dynamic-index-parity` 全 MATCH；动态表实枚举 npp **3 主 + 3 索引**、node **9 主 + 9 索引**；`FromBigRefList_fffffffffffffffe` 两语料均 **PRESENT**（**1701 / 9329**）。
+3. **8 次 `dbdump --verify` 全 `exit 0`、`RESULT: PASS`**，四层 digest，**未用整文件 sha**。
+4. `MASKED-IDENTICAL`：npp **`tables=104 compared=75`**、node **`tables=116 compared=87`**，`diffRows=0 maskedRows=0 unmaskedRows=0 lenDiff=0`，只套 **7 组既有掩码**。
+5. 先 `RECORD=1` 再 gate：DB **643/0/0/30**、SM **1225/0/0/4**，两套 **`new=0 gone=0`**。
+- **附加**：四腿 `fallbackWarnings=0`；`orphanNull=0 leaked=0 k1Unmapped=0`；NULL 配对 npp `FROM 1/1`、`TO 2/2`，node `FROM 1/1`、`TO 8/8`；负键表 `in-list: both-legs`、`in-mask-scope: yes`、掩码行 `diffRows=0`。
+
+### 五、`SM` 例数归因（`+15`）
+
+本轮 `1225`，上一锚点 `1210`，差 **`+15`**——正是 **PR #78 新增的 `ReferenceNativeRowWiringTest` 15 个 `@Test`**。不是漂移、不是过滤漏跑。
+
+### 六、B6/B7 仍内核路径
+
+`nativeDecodes=1701`、`javaDecodes=0`、`TOTAL rowWrites=1718 rowDeletes=5113`——写/删经内核行路径，未退回 Java 腿。
+
+### 七、落点
+
+1. 本条（`DA236`）。
+2. `design/l2-slice-references-design.md`：文首状态改全片关账、§4.1 `M3` 行改「已关账」；新增 `§4.5.1`「`M3` 结果」表。
+3. `STAGE-INDEX.md`：`LS-7` 三处行（§2 编号、§4 第 6 行、§4.1 详情）改 `M0`–`M3` 全关账。
+4. `decision-log.md`：索引加 `DA236` 行；收号自检改「最大正式号 `DA236`、首个可用 `DA237`」。
