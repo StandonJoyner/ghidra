@@ -11,14 +11,14 @@
 >
 > **状态：`M0` 准入补齐（docs-only，2026-12-21，基线 `a5998154edffdf3e1d6e6dd5b857da6ac0c8acd1`）
 > ＋准入补口径（docs-only，2026-12-23，基线 `2dca27087c9ec5c10509ed37a06e5459465e8609`）。
-> `LS-5d` **已立项**（`DA-待发号`，2026-12-23；发号权归后续台账单），`M1` **未开工**（①⑤ 仍未闭）。**
+> `LS-5d` **已立项**（`DA-待发号`，2026-12-23；发号权归后续台账单），`M1` **未开工**（①⑤ 均已闭，待开工）。**
 > 六条进入判据中 ②③ 满足、⑥ 已落字（`M0`）、④ **已闭**（三类清单已落盘、契约 §10.9 于 2026-12-23 定稿）、
-> ①⑤ **未闭**（无 `LS-5d` 立目的逐表 digest 差分对；两张索引兄弟只有 LS-4 `M1` **之前**的
-> `reader=unsupported` 快照；四表在两语料 `-noanalysis` 口径**全为 0 行**，行等价只能由构造负载背；
+> ① **已闭**（2026-12-24：四表两语料逐表 `keyfnv`/`bodyfnv` 差分对 + 两张 `#0` 在 LS-4 `M1` 之后复跑，
+> 见 §4.2.1）；⑤ 已闭（前述 `node.exe` 覆盖）；四表在两语料 `-noanalysis` 口径**全为 0 行**，行等价仍只能由构造负载背；
 > 第二语料改指 `node.exe`（DA226 pin），其对四表的覆盖**已于 2026-12-24 实测通过**（`DA-待发号`：`Default Settings` 2 / `Default Settings Names` 1 / `Instance Settings` 122,626 / `Instance Settings Names` 1 / `Data` 707,041，两张 `#0` PRESENT 且行数与主表一致）。详见 §2.1、§2.5。
 > 补口径单把 §4.2 由草案转正式判据（逐条给判定式与分母口径）、§3.6 按本片读路径现盘读入口（4 个、缺口 1）、
 > 落盘形态改为「每腿独立工程副本 + headless 趟末落盘」（不用 `DBHandle.saveAs`）、契约 §10.9 定稿；
-> **⑤ 已闭（2026-12-24，`DA-待发号`）；① 仍为未闭，本片不宣布开工**。
+> **⑤ 已闭（2026-12-24，`DA-待发号`）；① 已闭（2026-12-24，见 §4.2.1）；本片仍未开工（`M1` 未启动）**。
 > 本单**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；
 > 开关只给建议（§6），不落骨架。
 >
@@ -153,15 +153,15 @@
 
 | # | 判据 | 现状 | 判定 | 依据 |
 |---|---|---|---|---|
-| ① | 存储侧先就位 + 差分/一致性证据 | 四表两语料 `reader=ok`；全分析口径四表已 `engine=native`（`headless.log:278-279,290-291`）；但**没有 `LS-5d` 立目的逐表 digest 差分对**，两张 `#0` 只有 LS-4 `M1` **之前**的 `unsupported` 快照 | **未闭** | §2.2、§3.3 |
+| ① | 存储侧先就位 + 差分/一致性证据 | **已闭（2026-12-24，`DA-待发号`）**：四表两语料 `reader=ok`；四表两语料逐表 `keyfnv`/`bodyfnv` 差分对已入（§4.2.1）；两张 `#0` 在 LS-4 `M1` **之后**复跑，`PRESENT`/`reader=ok`、无 `ABSENT`；四次 `dbdump --verify` exit 0 `RESULT: PASS`。全分析口径四表已 `engine=native`（`headless.log:278-279,290-291`） | **已闭** | §2.2、§3.3、§4.2.1 |
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
 | ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点**以 `M1` 动工前复跑为准**（DA220 口径 DB `641/0/0/30`、SM `1196/0/0/3`） | **满足** | DA65、DA220 |
 | ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.9 **定稿（2026-12-23）** | **已闭** | 本文件；契约 §10.9 |
 | ⑤ | 大语料判据可用（两语料、**同库两腿 + 跨进程归一化**、n≥8 容忍） | **已闭（2026-12-24，`DA-待发号`）**：`node.exe`（DA226 pin）覆盖通过——`Default Settings` 2 / `Default Settings Names` 1 / `Instance Settings` 122,626 / `Instance Settings Names` 1 / `Data` 707,041，两张 `#0` PRESENT 且行数与主表一致；同库两腿 digest 全 MATCH（主表 4 + 索引 2），两次 `dbdump --verify` exit 0 `RESULT: PASS`；npp 两次导入按 `AssociationID` 排序后 22,254 行逐元组相同（结构字段与另三表原始行亦相同）。**跨进程导入不逐字节可复现**，比较改按 `AssociationID` 排序的归一化元组（§2.2 末、§4.2） | **已闭** | §1.1、§2.2、§2.5、§4.2 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.3/§5.4 数值化 | **满足（本单落字）** | 本文件 |
 
-⇒ **`M1` 不开工**：①⑤ 未闭（「逐表 digest 对」与「第二语料四表覆盖」两项，见 §2.5、§5.5 第 1–3 项）。
-本单宣布**立项**（`DA-待发号`），**不宣布开工**；开工前仍差 §2.5 的 1–4 步。
+⇒ **`M1` 具备开工条件**：①⑤ 均已闭（「逐表 digest 对 + 索引兄弟复跑」与「第二语料四表覆盖」，见 §2.5、§4.2.1）。
+本单宣布**立项**（`DA-待发号`），**不宣布开工**；`M1` 实际尚未启动。
 
 ### 2.2 既有证据（**不是** `LS-5d` 立目，口径也不同）
 
@@ -200,7 +200,7 @@
 
 | # | 差什么 | 归属 | 本单后状态 |
 |---:|---|---|---|
-| 1 | ① 闭：本片立目的四表两语料逐表 digest 对 + 两张 `#0` 在 LS-4 `M1` **之后**的 `dbdump` 复跑（或 owner 书面「预演许可」） | 本片 + owner | **未闭**（无预演许可记录） |
+| 1 | ① 闭：本片立目的四表两语料逐表 digest 对 + 两张 `#0` 在 LS-4 `M1` **之后**的 `dbdump` 复跑（或 owner 书面「预演许可」） | 本片 + owner | **已闭（2026-12-24，`DA-待发号`）**：run `51395194203` / artifact `ls5d-m0-digest-pair-evidence`，四腿 `report.md` 在 `docs/programdb/evidence/ls5d-m0/20261224-{npp,node}/{java,native}/`；两张 `#0` 复跑 PRESENT/`reader=ok`、无 `ABSENT`，四次 verify exit 0；读数见 §4.2.1 |
 | 2 | 第二语料 `node.exe` 对四表的存在性与 `rows` 实测（§5.5 第 1 项） | `M1` 首步 | **已测（2026-12-24，`DA-待发号`）**：`Default Settings` 2 / `Default Settings Names` 1 / `Instance Settings` 122,626 / `Instance Settings Names` 1 / `Data` 707,041，两张 `#0` PRESENT 且行数与主表一致；同库两腿 digest 全 MATCH、两次 verify exit 0 |
 | 3 | 开关骨架落代码（`ghidra.db.nativeSettingsRowCodec.enabled`，默认 `false`、零产品调用点、单测） | 实施单（另立） | **未落**（§6 只有建议） |
 | 4 | 非退化锚点按动工前复跑重钉（不得写死 `641/1196`） | `M1` 动工前 | **未跑**（HEAD 记录 DB `643/0/0/30`、SM `1225/0/0/4`） |
@@ -208,7 +208,7 @@
 - 判据转正（§4.2）与契约 §10.9 定稿已由本单完成，**不在这四步内**。
 - 第 2 步是硬前置：`node.exe` 四表覆盖不足时，`M1` 必须把缺口写进证据（`ABSENT` 不折 0），
   不得用 npp 单语料外推；「npp + 构造负载两腿」只承担行等价与空形状，**不承担语料覆盖**（§4.2 `C1`/`C3`）。
-- **2026-12-24 补（`DA-待发号`）**：第 2 步已闭（`node.exe` 覆盖通过）；第 1 步（①）仍**未闭**。另定口径：
+- **2026-12-24 补（`DA-待发号`）**：第 1、2 步均已闭（① 见 §4.2.1；`node.exe` 覆盖见上）。另定口径：
   跨进程导入**不是逐字节可复现**（差异仅在 `Instance Settings` col0 `AssociationID` 与行键 `SettingsID` 的配对顺序，
   取值集合相同，22,254 个），比较一律改「**同库两腿逐字节 + 跨进程按 `AssociationID` 排序归一化**」；`4193` 只作**单次读数、非基线**引用。
 
@@ -261,10 +261,10 @@
 
 | # | 入口名 | 返回序列字段 | 对应代码行号 |
 |---:|---|---|---|
-| `R1` | `Table.findRecords(Field, int)`（索引点查；主表列 0） | 主键数组 `Field[]`，长度=命中行数；顺序不作判据（trace 侧先排序） | `SettingsDBAdapterV1.java:109-112`（`getSettingsKeys`）；`Table.java:2329-2337` |
-| `R2` | `Table.getRecord(long)`（主键点读） | 单条 `DBRecord`：`AssociationID` long / `Settings Name Index` short / `Long Value` long / `String Value` string | `SettingsDBAdapterV1.java:242-244`；`Table.java:1256-1280` |
-| `R3` | `Table.iterator()`（主键升序全表） | `RecordIterator`，逐行 `DBRecord`（字段同 `R2`）；名表为 `Settings Name` string | 主表 `:297-300`；名表 `:171-185`；`Table.java:2742-2761` |
-| `R4` | `Table.indexIterator(int, Field, Field, boolean)`（索引区间） | `RecordIterator`，索引序（列 0 升序）；区间 `[min,max]`、`atStart=true` | `SettingsDBAdapterV1.java:302-307`；`Table.java:2476-2486` |
+| `R1` | `Table.findRecords(Field, int)`（索引点查；主表列 0） | 主键数组 `Field[]`，长度=命中行数；顺序不作判据（trace 侧先排序） | `SettingsDBAdapterV1.java:109-112`（`getSettingsKeys`）；`Table.java:2356-2364` |
+| `R2` | `Table.getRecord(long)`（主键点读） | 单条 `DBRecord`：`AssociationID` long / `Settings Name Index` short / `Long Value` long / `String Value` string | `SettingsDBAdapterV1.java:242-244`；`Table.java:1283-1300` |
+| `R3` | `Table.iterator()`（主键升序全表） | `RecordIterator`，逐行 `DBRecord`（字段同 `R2`）；名表为 `Settings Name` string | 主表 `:297-300`；名表 `:171-185`；`Table.java:2769-2781` |
+| `R4` | `Table.indexIterator(int, Field, Field, boolean)`（索引区间） | `RecordIterator`，索引序（列 0 升序）；区间 `[min,max]`、`atStart=true` | `SettingsDBAdapterV1.java:302-307`；`Table.java:2503-2513` |
 
 - **不计入口**：`Table.indexKeyIterator`（`:311-312`）只服务区间删（写删路径，`M2`）；`getNameIndex`/`getSettingName`
   （`:232-239`、`:213-218`）读内存 map、不触表；§3.5 的 `dbdump` 是 oracle 工具。
@@ -328,6 +328,35 @@
 
 附加不变量（非出口判据，但 `M1`/`M2` 必查）：`fallbackWarnings=0`；`#0` 的 `unsupportedIterators` 不因本片增加；
 `addAllValues` 的全表扫描次数不因本片增加（它不是索引路径）。
+
+### 4.2.1 `LS-5d` ① 读数（run `51395194203`，四腿 digest 对）
+
+证据：run `51395194203` / artifact `ls5d-m0-digest-pair-evidence`，基线 `84d73f80`；证据分支 `docs/ls5d-m0-evidence`（PR #90），四腿 `report.md` 在 `docs/programdb/evidence/ls5d-m0/20261224-{npp,node}/{java,native}/`。每格为 **`keyfnv` / `bodyfnv`**（两腿同值）。
+
+| 表 | npp `rows` | npp `keyfnv`/`bodyfnv` | node `rows` | node `keyfnv`/`bodyfnv` |
+|---|---:|---|---:|---|
+| `Default Settings` | 2 | `88201eb960ff62b2` / `1da274efee8465ea` | 2 | 同 npp |
+| `Default Settings Names` | 1 | `a8c7f732281a3812` / `ade6ff3bbd0a55ba` | 1 | 同 npp |
+| `Instance Settings` | 22,254 | `17b33660257c078a` / `281928da411eb090` | 122,626 | `578563073e233272` / `1bc5ee42e64b5951` |
+| `Instance Settings Names` | 1 | `a8c7f732281a3812` / `72338b330af13583` | 1 | 同 npp |
+| `Default Settings#0` | 2 | `5757a8d7e22bdcd1` / `cbf29ce484222325` | 2 | 同 npp |
+| `Instance Settings#0` | 22,254 | `4a320a62cfd62b03` / `cbf29ce484222325` | 122,626 | `8d5f4cefe6db7d72` / `cbf29ce484222325` |
+
+按 §4.2 口径登记（C3/C4/C6 不在 ① 范围，不写通过）：
+
+| 判据 | 读数 | 登记结论 |
+|---|---|---|
+| `C1` 空形状 | 本轮非 `-noanalysis` 口径（四表有行），`ver`/`root` 未在本轮采样 | N/A；`C1` 仍由 `-noanalysis` 轮承担 |
+| `C2(a)` 索引兄弟 count | `Default Settings#0` == 主表 2；`Instance Settings#0` == 主表 22,254 / 122,626 | 通过 |
+| `C2(b)` 多重集 | npp `Default Settings` 2/2 FNV `0c8d932fb3e41d1e`、`Instance Settings` 22,254/22,254 FNV `f4dff31bf8ec9e50`；node 前者 2/2 同 FNV、后者 122,626/122,626 FNV `faec84924757c46d`；两语料 `MULTISET-RESULT PASS` | 通过 |
+| `C2(c)` 两腿 digest | 见上表（两腿同值） | 通过 |
+| `C3` 构造负载 | 不在 ① 范围（`M1` 项） | N/A |
+| `C4` 名索引语义 | 不在 ① 范围（`M1`/`M2` 项） | N/A |
+| `C5` 无 JVM 读 | 四次 `dbdump --verify` exit 0 `RESULT: PASS`；`#0` 复跑 npp 2 / 22,254、node 2 / 122,626，均 PRESENT / `reader=ok`，无 `ABSENT` | 通过 |
+| `C6` 非退化 | 本轮未跑（`M2` 出口） | N/A |
+
+- **① 全闭而非 `PROVISIONAL` 的依据**：`LS-4` `M1` 只读路径已验收（`STAGE-INDEX.md:49`；`design/l2-slice-code.md:31`），本轮 `#0` 复跑在其之后且 `reader=ok`，无需 owner 预演许可。
+- **旁证（支撑已记机制事实）**：同一 `node` 语料、同一构建下，本轮 `Instance Settings` `bodyfnv` **`1bc5ee42e64b5951`**、`Instance Settings#0` `keyfnv` **`8d5f4cefe6db7d72`**，与 ⑤ 的 **`051fe48fb19dfed9`** / **`0b8dd0b0ac7d40ce`** 不同，而主表 `keyfnv` 两次同为 **`578563073e233272`**——主表键集合稳定，变化的是行体（`AssociationID` 与行键的配对顺序），与「跨进程不逐字节可复现」一致。
 
 ### 4.3 证据落盘口径
 
