@@ -228,3 +228,9 @@ eturn null，只留 WARN，退出码仍是 0）。
   `DelayImportDataDirectory.markupImportByName` 按 `HashMap<ThunkData,…>` 的身份哈希序标注，
   `ThunkData` 未覆写 `hashCode()`，故创建顺序逐次运行即变；已改为按 thunk 地址排序，
   修复后 `shell32.dll`/`notepad++.exe` 两腿六表逐字节相同。
+
+## 8. 收口状态（2026-12-23）
+
+- **`DA206` 条件已解除**（`DA-待发号`，2026-12-23）：`NativeCodeRowCodecTest#rollbackUndoRedoStayReadableThroughBothPaths` 在逐例 JUnit XML 中 `tests=15 / failures=0 / skipped=0` 且该例 PASS（run `50551039309` artifact `17335865932`）；当前基线 run `51204098689` 的 DB 读数为 `643/0/0/30`、失败集为空，且 30 条 skip 名单不含该例。该失败根因是测试前提（投影开关 `CODE_SWITCH` 默认 false 使 `NativeCodeView.get()` 为 null），修复在测试 `@Before`（`NativeCodeRowCodecTest.java:81-97`），**不是存储层缺陷**。
+- **`LS-2` 仍不关片**：`DA225` 的 12 条地址空间/overlay 重归属 + 3 条 mapped 待接 + 2 条 Code 域重归属，与 B3 `K04` 的 10 条写侧影子，仍在本片账上；收口路径见 `decision-log-da153-slices.md` 的「`DA-待发号`（`LS-2` 收口单）」§六（四张另立单，未排期）。
+- **判据不变**：G6 护栏 + 两语料 `-noanalysis` 判据 + 非退化（当前锚点 DB `643/0/0/30`、SM `1225/0/0/4`）。
