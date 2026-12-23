@@ -3414,3 +3414,59 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 | `docs/programdb/STAGE-INDEX.md` | §2 `LS-5` 行、§4.1 `LS-5d` 行、§4.1 更新块 |
 | `docs/programdb/decision-log-da153-slices.md` | 本条 |
 | `docs/programdb/decision-log.md` | 索引行；未发号条目段 9 → 10 条 |
+
+---
+
+## DA-待发号 `LS-5d` ⑤ 闭（`node.exe` 四表覆盖 + 跨进程归一化口径 + `4193` 订正）（2026-12-24）
+
+**日期**：2026-12-24　**基线**：`8c853b725b4b4b7ac96f083a2b4d89dd9a2cc76f`（`master`，S0 已合）
+**状态**：`LS-5d` 判据 ⑤ **已闭**；① **仍未闭**、`M1` 未开工。本单 **docs-only**，不改产品代码/ABI/`.gbf` 布局/开关默认。
+**编号**：全文写 `DA-待发号`（发号权留给后续台账单）。收号自检（2026-12-24，`8c853b72`）：最大正式号 `DA236`；**建议号 `DA240`**——`DA237`/`DA238`/`DA239` 已被三张未发号单占用；与 `decision-log.md:241` 一致。
+
+### 一、⑤ 闭的判据与读数
+
+判据改为「**两语料覆盖 + 同库两腿 digest + 跨进程归一化**」，不再要求两次独立导入逐字节相同。证据 run `51366546326`、artifact `ls5d-coverage-normalized-evidence`；`.so` `a0e35f15…0ba8`、`DB.jar` `6b68b205…608b`。
+
+- `node.exe` 四表 + `Data` 覆盖通过：`Default Settings` **2** / `Default Settings Names` **1** / `Instance Settings` **122,626** / `Instance Settings Names` **1** / `Data` **707,041**；两张 `#0` 均 **PRESENT** 且行数与主表一致。
+- 同库两腿 digest 全部 MATCH（主表 4 张、索引 2 张）；两次 `dbdump --verify` **exit 0 `RESULT: PASS`**。
+- 口径落点：片设计 `docs/programdb/design/l2-slice-datatype-settings-design.md:160`（⑤ 行）、`:204`（§2.5 第 2 步）、`:211`（§2.5 2026-12-24 补）、`:292`（§4.2 跨进程口径）、`:21`（文首状态）。
+
+### 二、归一化自洽（npp）
+
+两次导入按 `AssociationID` 排序后 **22,254 行逐元组相同**；结构字段与另三表原始行亦相同。
+
+### 三、两条机制事实（单列）
+
+1. **跨进程导入不是逐字节可复现的**，根因不是随机 `UnID`：差异只在 `Instance Settings` 的 col0 `AssociationID`（`LongField` 8 字节），三次导入的**取值集合完全相同**（22,254 个，min/max 一致），变化的是 `SettingsID`（行键）与 `AssociationID` 的**配对顺序**，即分析期创建记录的先后不确定；`key=0` 三次恒定，col1–col3 与其余三表 **0 行差异**。
+2. **因此「两次独立导入必须逐字节相同」不能作为判据**，须改为按 `AssociationID` 排序后的归一化元组比较。`LS-6` 那次是真随机 `UnID`（`LS6M2-RET`），与本次的插入顺序**不同型**，两者别混为一谈。
+
+### 四、node 成本
+
+- 落盘 **688,013,312 B**，sha `54b5eaa8…1b74`；导入 **4,327s**（npp 对照 214s / 218s）。
+- 内存峰值超默认 16GB 运行器，靠**加 swap + 停 Gradle daemon** 完成（provenance 已记 runner 配置）；这是成本读数，不是判据。
+
+### 五、订正与落点
+
+1. **`4193` 订正为「单次读数、非基线」**（本片设计 7 处）：`docs/programdb/design/l2-slice-datatype-settings-design.md:26`（文首）、`:52`（§1.1 表）、`:170`（§2.2 表）、`:175`（§2.2 结论）、`:365`（§5.3 风险 2）、`:409`（§5.5 待验证 6），另 `:213`/`:295` 为引用行。
+2. **判据措辞改「同库两腿 + 跨进程归一化」**：`:160`、`:211`、`:292`。
+3. `STAGE-INDEX.md`：`:50`（§2 编号行）、`:207`（§4.1 详情行）、`:240`（2026-12-24 更新注）。
+4. `decision-log.md`：`:231` 索引行；`:241` 未发号条目 10 → 11 条、收号自检改「最大 `DA236`、建议 `DA240`、`DA237`–`DA239` 已占、本单写 `DA-待发号`」。
+
+**待订正位置（本单不改，逐处列明）**
+
+| 位置 | 原文要点 | 处置 |
+|---|---|---|
+| `docs/programdb/decision-log-da153-slices.md:2111` | ⑤ 未闭，全分析 `2/1/4193/1` | 历史 `DA-待定-ls5d` 正文，保留；新口径见本条 |
+| `docs/programdb/decision-log-da153-slices.md:2131` | `2 / 1 / 4193 / 1` | 同上 |
+| `docs/programdb/decision-log-da153-slices.md:2145` | 待验证项 5（全分析 4193 行） | 同上 |
+| `docs/programdb/rust-core-boundary-contract.md:935` | 全分析 `2/1/4193/1` 不可判 | 与「单次读数、非基线」不冲突，保留；建议后续加注 |
+| `docs/programdb/STAGE-INDEX.md:238` | 2026-12-21 注引用 `4193` | 历史注记保留；`:240` 已给新口径 |
+
+> 计数口径：`docs/programdb` 内 `4193` 共 **12 处**——本片设计 7 处已订正、上述 5 处列出；另 `Ghidra/Configurations/Public_Release/src/global/docs/ChangeHistory.md:1827` 一处为无关同数字，不计。
+
+### 六、残余
+
+- ① 仍**未闭**（无 `LS-5d` 立目的逐表 digest 差分对；两张 `#0` 旧快照早于 LS-4 `M1`），`M1` 未开工。
+- `node.exe` 成本（4,327s / swap / 停 daemon）只作 provenance，不作判据。
+- 上述 5 处历史/旁支 `4193` 未改，已列「待订正位置」。
+- 证据仅在 artifact `ls5d-coverage-normalized-evidence`，未入仓。

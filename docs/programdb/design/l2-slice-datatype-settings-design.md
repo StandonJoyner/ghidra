@@ -15,15 +15,15 @@
 > 六条进入判据中 ②③ 满足、⑥ 已落字（`M0`）、④ **已闭**（三类清单已落盘、契约 §10.9 于 2026-12-23 定稿）、
 > ①⑤ **未闭**（无 `LS-5d` 立目的逐表 digest 差分对；两张索引兄弟只有 LS-4 `M1` **之前**的
 > `reader=unsupported` 快照；四表在两语料 `-noanalysis` 口径**全为 0 行**，行等价只能由构造负载背；
-> 第二语料改指 `node.exe`（DA226 pin），其对四表的存在性与 `rows` **待 `M1` 首步实测**）。详见 §2.1、§2.5。
+> 第二语料改指 `node.exe`（DA226 pin），其对四表的覆盖**已于 2026-12-24 实测通过**（`DA-待发号`：`Default Settings` 2 / `Default Settings Names` 1 / `Instance Settings` 122,626 / `Instance Settings Names` 1 / `Data` 707,041，两张 `#0` PRESENT 且行数与主表一致）。详见 §2.1、§2.5。
 > 补口径单把 §4.2 由草案转正式判据（逐条给判定式与分母口径）、§3.6 按本片读路径现盘读入口（4 个、缺口 1）、
 > 落盘形态改为「每腿独立工程副本 + headless 趟末落盘」（不用 `DBHandle.saveAs`）、契约 §10.9 定稿；
-> **①⑤ 仍为未闭，本单不宣布开工**。
+> **⑤ 已闭（2026-12-24，`DA-待发号`）；① 仍为未闭，本片不宣布开工**。
 > 本单**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；
 > 开关只给建议（§6），不落骨架。
 >
 > **本片性质（先读）**：这与 a/b/c 三片不同——四表**没有一行真实语料行**可用来判行等价
-> （`-noanalysis` 两语料 0 行），而**全分析**口径下它们却非空（npp `2 / 1 / 4193 / 1`，§2.2）。
+> （`-noanalysis` 两语料 0 行），而**全分析**口径下它们却非空（npp **单次读数、非基线** `2 / 1 / 4193 / 1`，§2.2）。
 > 所以本片是「**结构片 + 兜底片**」：结构上四表早已在既有缝里（长键 + 一张索引兄弟），
 > 取证上必须同时给出「空形状等价」与「构造负载行等价」两套口径，缺一不得宣称通过。
 >
@@ -49,7 +49,7 @@
 |---|---:|---|---|---:|---:|---|---|
 | `Default Settings` | 1 | `0x03` `LongField`（键名 `SettingsID`） | `3,1,3,4`（Long, Short, Long, String） | **0 / 0**（`root=-1`） | **2** | `ok` | `npp-n9/tables.txt:59`、`shell32-n1/tables.txt:60`；`headless.log:278` |
 | `Default Settings Names` | 1 | `0x03` `LongField`（键名 `NameIndex`） | `4`（String） | **0 / 0**（`root=-1`） | **1** | `ok` | 同上 `:61` / `:62`；`headless.log:279` |
-| `Instance Settings` | 1 | `0x03` `LongField`（键名 `SettingsID`） | `3,1,3,4`（同 `Default Settings`） | **0 / 0**（`root=-1`） | **4193** | `ok` | 同上 `:73` / `:74`；`headless.log:290` |
+| `Instance Settings` | 1 | `0x03` `LongField`（键名 `SettingsID`） | `3,1,3,4`（同 `Default Settings`） | **0 / 0**（`root=-1`） | **4193**（单次读数、非基线） | `ok` | 同上 `:73` / `:74`；`headless.log:290` |
 | `Instance Settings Names` | 1 | `0x03` `LongField`（键名 `NameIndex`） | `4`（String） | **0 / 0**（`root=-1`） | **1** | `ok` | 同上 `:75` / `:76`；`headless.log:291` |
 | `Default Settings#0` | 0 | `0x33` `IndexField(Long,Long)` | 无列（索引 backing table） | 索引行不读（`rows=-`） | 不在 `TableReport` 口径内 | `unsupported`（**该快照早于 LS-4 `M1`**） | 同上 `:60` / `:61` |
 | `Instance Settings#0` | 0 | `0x33` `IndexField(Long,Long)` | 无列（索引 backing table） | 同上 | 同上 | 同上 | 同上 `:74` / `:75` |
@@ -157,7 +157,7 @@
 | ② | `L1′` 删除前提（可开关回退、不改 `.gbf`） | 可开关回退；全局三开关已具备；本片不改 `.gbf` | **满足** | DA85；`NativeTableStorage.java:516-519` |
 | ③ | 门禁有结论（G6 回归护栏） | G6 沿用 DA65 PASS；锚点**以 `M1` 动工前复跑为准**（DA220 口径 DB `641/0/0/30`、SM `1196/0/0/3`） | **满足** | DA65、DA220 |
 | ④ | 片内三类清单齐备 | ① 本文件 §1.3、② §1.4、③ §1.5 **已落盘**；契约 §10.9 **定稿（2026-12-23）** | **已闭** | 本文件；契约 §10.9 |
-| ⑤ | 大语料判据可用（两语料、确定性/顺序敏感可分、n≥8 容忍） | **四表在两语料 `-noanalysis` 全 0 行**（§1.1）⇒ 行等价无真实语料行可判；全分析口径非空（2/1/4193/1）但**全分析口径不可判**（DA27 §4、DA90）；第二语料＝`node.exe`（DA226 pin），其对四表的覆盖**未实测**（`M1` 首步）；无 digest 对 | **未闭** | §1.1、§2.2、§2.5、§5.5 |
+| ⑤ | 大语料判据可用（两语料、**同库两腿 + 跨进程归一化**、n≥8 容忍） | **已闭（2026-12-24，`DA-待发号`）**：`node.exe`（DA226 pin）覆盖通过——`Default Settings` 2 / `Default Settings Names` 1 / `Instance Settings` 122,626 / `Instance Settings Names` 1 / `Data` 707,041，两张 `#0` PRESENT 且行数与主表一致；同库两腿 digest 全 MATCH（主表 4 + 索引 2），两次 `dbdump --verify` exit 0 `RESULT: PASS`；npp 两次导入按 `AssociationID` 排序后 22,254 行逐元组相同（结构字段与另三表原始行亦相同）。**跨进程导入不逐字节可复现**，比较改按 `AssociationID` 排序的归一化元组（§2.2 末、§4.2） | **已闭** | §1.1、§2.2、§2.5、§4.2 |
 | ⑥ | 回滚与停车条件写明 | 本文件 §5.3/§5.4 数值化 | **满足（本单落字）** | 本文件 |
 
 ⇒ **`M1` 不开工**：①⑤ 未闭（「逐表 digest 对」与「第二语料四表覆盖」两项，见 §2.5、§5.5 第 1–3 项）。
@@ -167,12 +167,12 @@
 
 | 来源 | 语料/口径 | 内容 | 判定 |
 |---|---|---|---|
-| `evidence/l1-tables/20261208-0148-table-report-analysis/` | npp **全分析**、原生三开关（与 `design/l2-slice-references-design.md` §2.2 对同一证据的登记同口径）、`TableReport` | 62 表 / 57 张 `engine=native`；四表 `engine=native`，`rows=2 / 1 / 4193 / 1`（`headless.log:278-279`、`:290-291`；`tables.json` 同值） | **存在性证据**：说明「缝已覆盖本域」；**不是** `-noanalysis` 口径、无 digest、非本片立目 |
+| `evidence/l1-tables/20261208-0148-table-report-analysis/` | npp **全分析**、原生三开关（与 `design/l2-slice-references-design.md` §2.2 对同一证据的登记同口径）、`TableReport` | 62 表 / 57 张 `engine=native`；四表 `engine=native`，`rows=2 / 1 / 4193 / 1`（**单次读数、非基线**；`headless.log:278-279`、`:290-291`；`tables.json` 同值） | **存在性证据**：说明「缝已覆盖本域」；**不是** `-noanalysis` 口径、无 digest、非本片立目 |
 | `evidence/l2-mem/20261209-n8/{npp-n9,shell32-n1}/tables.txt` | 两语料 `-noanalysis` | 四表 `ver=1`、`key=3`、`rows=0`、`root=-1`；两张主表各带一条 `key=51` 兄弟条目，两张名表**无** | **已验证（清单）**；无 digest |
 | `evidence/l2-mem/20261209-n8/*/summary.txt` | 两语料 `-noanalysis` ON/OFF 对拍 | 只含 `ADDRESS MAP` / `File Bytes`（`tables=2`） | **不含 Settings** |
 
 ⇒ 结论：**「四表已在内核服务」有存在性证据，「行等价」没有任何本片证据**；这正是 ① 的缺口。
-另一条必须写死的口径事实：**全分析 4193 行 `Instance Settings` 不能拿来当行等价判据**
+另一条必须写死的口径事实：**全分析单次读数（4193 行）`Instance Settings` 不能拿来当行等价判据**
 （全分析不可判，DA27 §4、DA90；且该轮语料版本未 pin）。
 
 ### 2.3 与相邻片的边界
@@ -201,13 +201,16 @@
 | # | 差什么 | 归属 | 本单后状态 |
 |---:|---|---|---|
 | 1 | ① 闭：本片立目的四表两语料逐表 digest 对 + 两张 `#0` 在 LS-4 `M1` **之后**的 `dbdump` 复跑（或 owner 书面「预演许可」） | 本片 + owner | **未闭**（无预演许可记录） |
-| 2 | 第二语料 `node.exe` 对四表的存在性与 `rows` 实测（§5.5 第 1 项） | `M1` 首步 | **未测**；不足则如实记缺口（§5.3 第 7 条） |
+| 2 | 第二语料 `node.exe` 对四表的存在性与 `rows` 实测（§5.5 第 1 项） | `M1` 首步 | **已测（2026-12-24，`DA-待发号`）**：`Default Settings` 2 / `Default Settings Names` 1 / `Instance Settings` 122,626 / `Instance Settings Names` 1 / `Data` 707,041，两张 `#0` PRESENT 且行数与主表一致；同库两腿 digest 全 MATCH、两次 verify exit 0 |
 | 3 | 开关骨架落代码（`ghidra.db.nativeSettingsRowCodec.enabled`，默认 `false`、零产品调用点、单测） | 实施单（另立） | **未落**（§6 只有建议） |
 | 4 | 非退化锚点按动工前复跑重钉（不得写死 `641/1196`） | `M1` 动工前 | **未跑**（HEAD 记录 DB `643/0/0/30`、SM `1225/0/0/4`） |
 
 - 判据转正（§4.2）与契约 §10.9 定稿已由本单完成，**不在这四步内**。
 - 第 2 步是硬前置：`node.exe` 四表覆盖不足时，`M1` 必须把缺口写进证据（`ABSENT` 不折 0），
   不得用 npp 单语料外推；「npp + 构造负载两腿」只承担行等价与空形状，**不承担语料覆盖**（§4.2 `C1`/`C3`）。
+- **2026-12-24 补（`DA-待发号`）**：第 2 步已闭（`node.exe` 覆盖通过）；第 1 步（①）仍**未闭**。另定口径：
+  跨进程导入**不是逐字节可复现**（差异仅在 `Instance Settings` col0 `AssociationID` 与行键 `SettingsID` 的配对顺序，
+  取值集合相同，22,254 个），比较一律改「**同库两腿逐字节 + 跨进程按 `AssociationID` 排序归一化**」；`4193` 只作**单次读数、非基线**引用。
 
 ## 3 读取路径
 
@@ -285,6 +288,11 @@
 > **不改六条意图**。判据各自**独立布尔** `C1`…`C6`：互不继承、不合并、不用一条的真值掩盖另一条；
 > 六条全 `true` 才允许 `M1` 关账，任一 `false` 或 `N/A-ABSENT` 记 FAIL 并停。
 > `ABSENT`＝该语料/该腿**没有这张表**，一律**不折成 `count=0`**；`EMPTY`＝表存在且 0 行，只证空形状。
+>
+> **跨进程口径（2026-12-24，`DA-待发号`）**：两次独立导入**不保证逐字节相同**（`Instance Settings` 的
+> `AssociationID` 与行键 `SettingsID` 配对顺序随分析期创建顺序变化，取值集合不变）；`C1` 的结构字段比较、
+> `C2`/`C3` 的 digest 比较均为**同库两腿**，跨进程只按 `AssociationID` 排序后的**归一化元组**比较。
+> `4193` 只作**单次读数、非基线**。
 
 1. **`C1` 空形状等价**。判定式：∀ 语料 ∈ {`npp`,`node`}、∀ 表 ∈ 四表，
    `ver=1` ∧ `root=-1` ∧ `rows=0`（`dbdump --list` 原文行），且两语料逐表三项相等。
@@ -354,7 +362,7 @@
 
 1. **把「0 行」当「表不存在」或当「等价已过」**：四表是 `CREATE` 时即建（`DataTypeManagerDB.java:310-422`），
    `root=-1 rows=0` 是空 BTree 形状，不是缺表。规避：§1.1 明写、§4.2 判据 1 只认「空形状等价」。
-2. **拿全分析 4193 行当判据**：全分析不可判（DA27 §4、DA90），且该轮语料未 pin。规避：§2.2 结论、§5.3 停车条件 6。
+2. **拿全分析单次读数（4193 行）当判据**：全分析不可判（DA27 §4、DA90），且该轮语料未 pin。规避：§2.2 结论、§5.3 停车条件 6。
 3. **名索引被当普通 `maxKey+1`**：K2 有 `max(1,…)`、`(short)` 截断与 32766 上限。规避：§1.2、停车条件 2。
 4. **给名表「顺手加删除」**：现状是只增不删（`:122-124`），一旦补删除就改了 `.gbf` 语义。规避：§1.6 第 3 项、停车条件 3。
 5. **内核解释 `AssociationID`**：该列三源混合（`datatype_id` / 组件行键 / 地址键），且 `datatype_id` 高位种类
@@ -398,7 +406,7 @@
 4. **名索引上限 32766**：代码有护栏（`:196-199`），实际未达；构造负载只覆盖 1–2，未测上限行为。
 5. **组件 settings 删除后的残留行**：`DataTypeComponentDB.clearAllSettings` 只有显式 API，
    组件删除是否连带清理未取证（`[未知]`；本片不改，仅登记）。
-6. **全分析 4193 行 `Instance Settings` 的 association 分布**：是否全为地址键、是否有 `0`/负键未统计。
+6. **全分析单次读数（4193 行）`Instance Settings` 的 association 分布**：是否全为地址键、是否有 `0`/负键未统计。
 7. **V0 旧库升级路径**（`SettingsDBAdapter.upgrade`）在本片开关下的可读性：出片，未测。
 8. **事件 1 类在 native 行写下是否逐条同序**：`M2` 才做（本片不改事件）。
 9. **开关骨架与单测**：本单未落（§6，只给建议）。
