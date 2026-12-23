@@ -3514,6 +3514,24 @@ public final class NativeMemoryView {
 	}
 
 	/**
+	 * Adopt the high-water mark the kernel persisted for {@code table} (master
+	 * column 7) instead of a key the caller holds.
+	 * <p>
+	 * Bridged here for the memory-map adapter, whose structure commit is a direct
+	 * write: the kernel raises the mark on every row it writes, so a save that
+	 * rewrites the (already dirty) master record with the shell's stale mirror
+	 * would persist a mark below the rows and the next open would reuse a key an
+	 * existing row owns.
+	 * @param table the table the write belongs to, may be null
+	 * @throws java.io.IOException if the native storage can not report its key state
+	 */
+	public static void syncMaxKeyFromNative(Table table) throws java.io.IOException {
+		if (table != null) {
+			table.syncMaxKeyFromNative();
+		}
+	}
+
+	/**
 	 * One structure operation (header {@code GnMemStructOp}).
 	 * @param kind {@code GN_MEM_STRUCT_*}
 	 * @param blockId main block id
