@@ -1,0 +1,1749 @@
+{
+  "all_ok": true,
+  "anchor_constants": {
+    "db": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 30,
+      "tests": 643
+    },
+    "sm": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 4,
+      "tests": 1225
+    }
+  },
+  "anchor_source": "docs/programdb/design/l2-slice-datatype-settings-design.md \u00a72.5 row 4 / \u00a74.2 C6 (HEAD record: DB 643/0/0/30, SM 1225/0/0/4; DA220 historical 641/0/0/30 and 1196/0/0/3 are history only)",
+  "checks": [
+    {
+      "detail": "so=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8 db_props=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8",
+      "name": "native_dll_hash_matches_db_resources",
+      "ok": true
+    },
+    {
+      "detail": "so=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8 sm_props=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8",
+      "name": "native_dll_hash_matches_sm_resources",
+      "ok": true
+    },
+    {
+      "detail": "lines=2 hashes=['a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8']",
+      "name": "gradle_native_memory_gate_logged",
+      "ok": true
+    },
+    {
+      "detail": "lines=2 paths=['/home/runner/work/ghidra/ghidra/Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll']",
+      "name": "gradle_native_table_gate_logged",
+      "ok": true
+    },
+    {
+      "detail": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 7
+      },
+      "name": "native_sentinel_executed:db.NativeTableRecordCountTest",
+      "ok": true
+    },
+    {
+      "detail": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 10
+      },
+      "name": "native_sentinel_executed:db.NativeDataTypeLeafRowCodecTest",
+      "ok": true
+    },
+    {
+      "detail": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 23
+      },
+      "name": "native_sentinel_executed:db.NativeTableStorageTest",
+      "ok": true
+    },
+    {
+      "detail": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 4
+      },
+      "name": "native_sentinel_executed:db.NativeFieldKeyRowWiringTest",
+      "ok": true
+    },
+    {
+      "detail": [],
+      "name": "c6_db",
+      "ok": true
+    },
+    {
+      "detail": [],
+      "name": "c6_sm",
+      "ok": true
+    },
+    {
+      "detail": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 10
+      },
+      "name": "settings_switch_skeleton_test_present_10",
+      "ok": true
+    }
+  ],
+  "native_caliber": {
+    "gradle_command": "./gradlew --console=plain --continue -I docs/programdb/tools/native-mem.init.gradle -I docs/programdb/tools/native-table-module.init.gradle :DB:test :SoftwareModeling:test",
+    "gradle_exit": 0,
+    "init_scripts": [
+      "docs/programdb/tools/native-mem.init.gradle",
+      "docs/programdb/tools/native-table-module.init.gradle"
+    ],
+    "mem_gate_lines": [
+      [
+        "/home/runner/work/ghidra/ghidra/Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll",
+        "a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8"
+      ],
+      [
+        "/home/runner/work/ghidra/ghidra/Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll",
+        "a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8"
+      ]
+    ],
+    "resource_properties": {
+      "db": {
+        "path": "Ghidra/Framework/DB/build/resources/main/ghidra_native_build.properties",
+        "sha256": "a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8",
+        "text": "ghidra.native.kernel.sha256=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8"
+      },
+      "sm": {
+        "path": "Ghidra/Framework/SoftwareModeling/build/resources/main/ghidra_native_build.properties",
+        "sha256": "a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8",
+        "text": "ghidra.native.kernel.sha256=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8"
+      }
+    },
+    "so_sha256": "a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8",
+    "table_gate_lines": [
+      "/home/runner/work/ghidra/ghidra/Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll"
+    ]
+  },
+  "native_named_classes": {
+    "db.ChainedBufferNativeDifferentialTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 3
+    },
+    "db.ChainedBufferNativeTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 28
+    },
+    "db.NativeAddressMapTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 11,
+      "tests": 11
+    },
+    "db.NativeAllocCountersTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 2
+    },
+    "db.NativeCodeRowCodecTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 15
+    },
+    "db.NativeCodeViewIsolationTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 1,
+      "tests": 1
+    },
+    "db.NativeCodeViewTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 10,
+      "tests": 12
+    },
+    "db.NativeDataTypeLeafRowCodecTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 10
+    },
+    "db.NativeDataTypeRowCodecTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 11
+    },
+    "db.NativeFieldKeyRowWiringTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 4
+    },
+    "db.NativeIndexRowRoutingTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 5
+    },
+    "db.NativeIndexRowStreamTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 39
+    },
+    "db.NativeMemoryViewBindingTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 2
+    },
+    "db.NativeMemoryViewEventDetailTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 4
+    },
+    "db.NativeMemoryViewTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 14
+    },
+    "db.NativeTableKeyAccountingTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 4
+    },
+    "db.NativeTableKeyWiringTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 2
+    },
+    "db.NativeTablePersistenceTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 5,
+      "tests": 5
+    },
+    "db.NativeTableRecordCountTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 7
+    },
+    "db.NativeTableStorageTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 23
+    },
+    "db.NativeWriteCountersTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 2
+    },
+    "db.buffers.BufferMgrNativeViewLifecycleTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 12
+    },
+    "db.buffers.ChangeMapFileNativeTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 20
+    },
+    "db.buffers.RecoveryFileNativeTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 17
+    },
+    "db.buffers.VersionFileNativeTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 10
+    }
+  },
+  "normalization": "none: C6 compares integer counts/failure sets; no PAD-ONLY or digest normalization applies; skipped is recorded by name, not folded into failures",
+  "observed": {
+    "db": {
+      "byClass": {
+        "db.BTreePhysicalDumpTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "db.ChainedBufferNativeDifferentialTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "db.ChainedBufferNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 28
+        },
+        "db.ChainedBufferTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 20
+        },
+        "db.DBBufferTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.DBFixedKeyIndexedTableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 23
+        },
+        "db.DBFixedKeySparseIndexedTableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "db.DBFixedKeyTableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 48
+        },
+        "db.DBIndexedTableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 24
+        },
+        "db.DBLongKeyChainedBufferUseTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 6
+        },
+        "db.DBLongKeyTableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 50
+        },
+        "db.DBRecordCodecTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 15
+        },
+        "db.DBTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 22
+        },
+        "db.DBVarKeyTableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 44
+        },
+        "db.DirectWriteMaxKeyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.NativeAddressMapTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 11,
+          "tests": 11
+        },
+        "db.NativeAllocCountersTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.NativeCodeRowCodecTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 15
+        },
+        "db.NativeCodeViewIsolationTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 1,
+          "tests": 1
+        },
+        "db.NativeCodeViewTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 10,
+          "tests": 12
+        },
+        "db.NativeDataTypeLeafRowCodecTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 10
+        },
+        "db.NativeDataTypeRowCodecTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 11
+        },
+        "db.NativeFieldKeyRowWiringTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "db.NativeIndexRowRoutingTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "db.NativeIndexRowStreamTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 39
+        },
+        "db.NativeMemoryViewBindingTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.NativeMemoryViewEventDetailTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "db.NativeMemoryViewTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 14
+        },
+        "db.NativeTableKeyAccountingTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "db.NativeTableKeyWiringTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.NativeTablePersistenceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 5,
+          "tests": 5
+        },
+        "db.NativeTableRecordCountTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 7
+        },
+        "db.NativeTableStorageTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 23
+        },
+        "db.NativeWriteCountersTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.ObfuscatedChaninedBufferTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 20
+        },
+        "db.ObfuscatedSourcedChaninedBufferTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 20
+        },
+        "db.RebuildExplicitFailureTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 6
+        },
+        "db.RebuildOracleVisibilityTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.TableConcurrencyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 11
+        },
+        "db.TableKeyPolicyDifferentialTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "db.TableProjectionHandleTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.TableStorageRoutingTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 3,
+          "tests": 22
+        },
+        "db.TableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "db.TraceSinkTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "db.buffers.BufferMgrNativeViewLifecycleTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 12
+        },
+        "db.buffers.BufferMgrPlaneReuseTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.buffers.BufferMgrTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 9
+        },
+        "db.buffers.ChangeMapFileNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 20
+        },
+        "db.buffers.DataBufferTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "db.buffers.LocalBufferFileTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "db.buffers.RecoveryFileNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 17
+        },
+        "db.buffers.VersionFileNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 10
+        },
+        "db.buffers.VersionFileTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "db.buffers.VersionedLocalBufferFileTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 9
+        }
+      },
+      "classes": 54,
+      "dir": "Ghidra/Framework/DB/build/test-results/test",
+      "errors": 0,
+      "failureDetails": [],
+      "failureSet": [],
+      "failures": 0,
+      "files": 54,
+      "skipped": 30,
+      "skippedDetails": [
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#rangeCrossingSegmentBoundarySplits"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#memoryRelocatableAndAbsolute"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#singleSegmentKeyRange"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#registerAndStackGoldens"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#secondSegmentUsesItsBaseIndex"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#noAddressAndExtFrom"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#variableExternalAndHashGoldens"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#imageBaseShiftIsAppliedOnDecode"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#closedHandleIsRejected"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#missingBaseMatchesJavaInvalidKey"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeAddressMap.enabled is off",
+          "name": "db.NativeAddressMapTest#nonMemoryKeyRangeUsesTypeEncoding"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewIsolationTest#aSecondBindingDoesNotTakeOverTheFirstView"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#failedDowncallDoesNotCountAsCompleted"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#oldHandlesFailLoudlyAfterResetNativeStorage"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#missingKeyReportsFoundFalse"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#cursorsWalkMultiRangesWithoutDuplicates"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#pointReadCrossesTheBoundaryExactlyOnce"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#variableCursorsBatchAndRetrySmallBuffers"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#staleSnapshotIsReportedByBothFacades"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#variableBlobsAndNulls"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#pointAndBoundaryReads"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: ghidra.db.nativeCode.enabled is off",
+          "name": "db.NativeCodeViewTest#bindRejectsAJavaTable"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: real-mode runner supplies driver/classpath",
+          "name": "db.NativeTablePersistenceTest#nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: real-mode runner supplies driver/classpath",
+          "name": "db.NativeTablePersistenceTest#productionFfmCursorContractUsesPersistentTree"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: real-mode runner supplies driver/classpath",
+          "name": "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedFixedTables"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: real-mode runner supplies driver/classpath",
+          "name": "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedVariableSparseTables"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: real-mode runner supplies driver/classpath",
+          "name": "db.NativeTablePersistenceTest#nativeReloadReopensStorageWithoutPins"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture",
+          "name": "db.TableStorageRoutingTest#testResetNativeStoragesOnlyWhenHandleChanges"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture",
+          "name": "db.TableStorageRoutingTest#testUnsupportedSchemaFallsBack"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: requires a Java BufferMgr fixture",
+          "name": "db.TableStorageRoutingTest#testSaveAsKeepsStorageWhenNativeHandleIsUnchanged"
+        }
+      ],
+      "skippedSet": [
+        "db.NativeAddressMapTest#closedHandleIsRejected",
+        "db.NativeAddressMapTest#imageBaseShiftIsAppliedOnDecode",
+        "db.NativeAddressMapTest#memoryRelocatableAndAbsolute",
+        "db.NativeAddressMapTest#missingBaseMatchesJavaInvalidKey",
+        "db.NativeAddressMapTest#noAddressAndExtFrom",
+        "db.NativeAddressMapTest#nonMemoryKeyRangeUsesTypeEncoding",
+        "db.NativeAddressMapTest#rangeCrossingSegmentBoundarySplits",
+        "db.NativeAddressMapTest#registerAndStackGoldens",
+        "db.NativeAddressMapTest#secondSegmentUsesItsBaseIndex",
+        "db.NativeAddressMapTest#singleSegmentKeyRange",
+        "db.NativeAddressMapTest#variableExternalAndHashGoldens",
+        "db.NativeCodeViewIsolationTest#aSecondBindingDoesNotTakeOverTheFirstView",
+        "db.NativeCodeViewTest#bindRejectsAJavaTable",
+        "db.NativeCodeViewTest#cursorsWalkMultiRangesWithoutDuplicates",
+        "db.NativeCodeViewTest#failedDowncallDoesNotCountAsCompleted",
+        "db.NativeCodeViewTest#missingKeyReportsFoundFalse",
+        "db.NativeCodeViewTest#oldHandlesFailLoudlyAfterResetNativeStorage",
+        "db.NativeCodeViewTest#pointAndBoundaryReads",
+        "db.NativeCodeViewTest#pointReadCrossesTheBoundaryExactlyOnce",
+        "db.NativeCodeViewTest#staleSnapshotIsReportedByBothFacades",
+        "db.NativeCodeViewTest#variableBlobsAndNulls",
+        "db.NativeCodeViewTest#variableCursorsBatchAndRetrySmallBuffers",
+        "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedFixedTables",
+        "db.NativeTablePersistenceTest#javaAndNativeExchangePersistedVariableSparseTables",
+        "db.NativeTablePersistenceTest#nativeReloadReopensStorageWithoutPins",
+        "db.NativeTablePersistenceTest#nativeTransactionsUndoRedoSaveAndSaveAsInvalidateCursors",
+        "db.NativeTablePersistenceTest#productionFfmCursorContractUsesPersistentTree",
+        "db.TableStorageRoutingTest#testResetNativeStoragesOnlyWhenHandleChanges",
+        "db.TableStorageRoutingTest#testSaveAsKeepsStorageWhenNativeHandleIsUnchanged",
+        "db.TableStorageRoutingTest#testUnsupportedSchemaFallsBack"
+      ],
+      "tests": 645
+    },
+    "sm": {
+      "byClass": {
+        "ghidra.app.plugin.assembler.sleigh.AARCH64BEAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 20
+        },
+        "ghidra.app.plugin.assembler.sleigh.ARMAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 20
+        },
+        "ghidra.app.plugin.assembler.sleigh.ARMBEAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.app.plugin.assembler.sleigh.AVR32AssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.app.plugin.assembler.sleigh.AVR8AssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 8
+        },
+        "ghidra.app.plugin.assembler.sleigh.MIPSAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.app.plugin.assembler.sleigh.MIPSMicroAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.app.plugin.assembler.sleigh.MSP430XAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.app.plugin.assembler.sleigh.PaRiscAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 10
+        },
+        "ghidra.app.plugin.assembler.sleigh.PowerPC64AssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.app.plugin.assembler.sleigh.PowerPCVLEAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.app.plugin.assembler.sleigh.PublicAPITest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.app.plugin.assembler.sleigh.SolverTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 13
+        },
+        "ghidra.app.plugin.assembler.sleigh.SparcAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.app.plugin.assembler.sleigh.TokensTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.app.plugin.assembler.sleigh.dsPIC30FAssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 1,
+          "tests": 2
+        },
+        "ghidra.app.plugin.assembler.sleigh.expr.MaskedLongTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 6
+        },
+        "ghidra.app.plugin.assembler.sleigh.m68000AssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.app.plugin.assembler.sleigh.parse.ParserTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 9
+        },
+        "ghidra.app.plugin.assembler.sleigh.sem.AssemblyPatternBlockTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.app.plugin.assembler.sleigh.x64AVX2AssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.app.plugin.assembler.sleigh.x64AssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 42
+        },
+        "ghidra.app.plugin.assembler.sleigh.x86AssemblyTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 1,
+          "tests": 3
+        },
+        "ghidra.app.plugin.processors.sleigh.SleighLanguageVolatilityTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.app.util.SymbolPathParserTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 11
+        },
+        "ghidra.app.util.SymbolPathTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 9
+        },
+        "ghidra.pcode.floatformat.BigFloatTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 26
+        },
+        "ghidra.pcode.floatformat.FloatFormatTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 58
+        },
+        "ghidra.pcodeCPort.slghpatexpress.EqualEquationTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.database.SpecExtensionTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.database.code.NativeCodeAdapterFailureTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.code.StringDiffTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 15
+        },
+        "ghidra.program.database.data.BitFieldDBDataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.DataTypeCrossRefRejectTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.data.DataTypeDBReplaceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.database.data.DataTypeDanglingIdTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.database.data.DataTypeLeafAdapterOracleTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.data.DataTypeLeafNativeRowSwitchTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.data.DataTypeLeafOperationTraceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.DataTypeLeafRecordDiffTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.DataTypeNativeRowSwitchTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.database.data.DataTypeOperationTraceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.DataTypeRecordDiffTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.DataTypeRemovalAdmissionTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.database.data.DataTypeSignatureNativeRowSwitchTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 7
+        },
+        "ghidra.program.database.data.DataTypeVersionPairingTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.database.data.SettingsNativeRowSwitchTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 10
+        },
+        "ghidra.program.database.data.SignatureClusterNativeRowWiringTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.database.data.SignatureClusterProductWiringDiffTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 1,
+          "tests": 1
+        },
+        "ghidra.program.database.data.SignatureClusterRecordDiffTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.StructureDBTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 83
+        },
+        "ghidra.program.database.data.TypedefDBTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.UnionDBIndexHandleUndoRedoTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.data.UnionDBTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 31
+        },
+        "ghidra.program.database.data.merge.EnumMergerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 6
+        },
+        "ghidra.program.database.data.merge.StructureMergerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 24
+        },
+        "ghidra.program.database.data.merge.UnionMergerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 7
+        },
+        "ghidra.program.database.function.FunctionNativeRowSwitchTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.function.FunctionNativeRowWiringTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.database.map.AddressKeyIteratorTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.mem.CrossBlockWriteNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 8
+        },
+        "ghidra.program.database.mem.DirectWriteMaxKeyStructureTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.mem.FileBytesTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 10
+        },
+        "ghidra.program.database.mem.FileBytesWritePathTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 7
+        },
+        "ghidra.program.database.mem.MappedBlockExplicitFailureTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 9
+        },
+        "ghidra.program.database.mem.MemBlockDBTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 37
+        },
+        "ghidra.program.database.mem.MemSliceOracleTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.database.mem.MemoryBlockNativeDifferentialTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.database.mem.MemoryBlockNativeOutcomeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.database.mem.MemoryBlockNativeReadTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 14
+        },
+        "ghidra.program.database.mem.MemoryBlockRecordDiffTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 7
+        },
+        "ghidra.program.database.mem.MemoryBlockSerializationTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.mem.MemoryBlockWriteEquivalenceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.database.mem.MemoryEventDispatchNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 7
+        },
+        "ghidra.program.database.mem.MemoryMapAddressIndexNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.database.mem.MemoryMapAddressSetViewNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.mem.MemoryMapStructureNativeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 6
+        },
+        "ghidra.program.database.mem.MemoryOracleVisibilityTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.database.mem.NativeBlockAddedDispatchTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.mem.NativeCodeEventDifferentialTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.database.mem.NativeCodeEventInstructionGateTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.mem.NativeCodeEventWiringTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.database.mem.NativeEventDispatcherTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.references.BigRefListV0SchemaTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.database.references.RefListV0SchemaTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.database.references.ReferenceNativeRowWiringTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 15
+        },
+        "ghidra.program.database.register.AddressRangeObjectMapTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.database.reloc.RelocationNativeRowSwitchTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 8
+        },
+        "ghidra.program.database.reloc.RelocationNativeRowWiringTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.database.symbol.LibraryUpdaterTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 8
+        },
+        "ghidra.program.model.address.AddressFactoryTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 8
+        },
+        "ghidra.program.model.address.AddressMapImplTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.model.address.AddressRangeImplTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 16
+        },
+        "ghidra.program.model.address.AddressRangeSplitterTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 6
+        },
+        "ghidra.program.model.address.AddressSetMappingTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.model.address.AddressSetTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 49
+        },
+        "ghidra.program.model.address.AddressSpaceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.model.address.GenericAddressSpaceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 19
+        },
+        "ghidra.program.model.address.GenericAddressTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 16
+        },
+        "ghidra.program.model.address.SegmentedAddressSpaceTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 7
+        },
+        "ghidra.program.model.address.SegmentedAddressTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.model.data.ArrayStringableTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.model.data.BitFieldDataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 11
+        },
+        "ghidra.program.model.data.CategoryPathTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 37
+        },
+        "ghidra.program.model.data.CharDataTypesRenderTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 12
+        },
+        "ghidra.program.model.data.CharsetSettingsDefinitionTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.model.data.DataTypeNameComparatorTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.model.data.DataUtilitiesTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 34
+        },
+        "ghidra.program.model.data.DialogResourceDataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.model.data.EnumDataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 23
+        },
+        "ghidra.program.model.data.EnumValuePartitionerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.model.data.Float10DataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.model.data.IntegerDataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 10
+        },
+        "ghidra.program.model.data.LEB128DataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.model.data.LEB128Test": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.model.data.NoisyStructureBuilderTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.model.data.StringDataTypeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 50
+        },
+        "ghidra.program.model.data.StringRenderBuilderTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 21
+        },
+        "ghidra.program.model.lang.InstructionSetTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.program.model.lang.RegisterManagerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.model.listing.VariableUtilitiesTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.program.model.pcode.EncodeDecodeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 10
+        },
+        "ghidra.program.model.pcode.LinkedByteBufferTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 5
+        },
+        "ghidra.program.model.pcode.VarnodeTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 2
+        },
+        "ghidra.program.model.scalar.ScalarTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 9
+        },
+        "ghidra.program.model.symbol.IllegalCharCppTransformerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.program.model.util.AcyclicCallGraphBuilderTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 8
+        },
+        "ghidra.program.model.util.PropertyMapTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.sleigh.grammar.BooleanExpressionDefTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 3
+        },
+        "ghidra.sleigh.grammar.BooleanExpressionTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 31
+        },
+        "ghidra.sleigh.grammar.SleighPreprocessorTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.sleigh.grammar.SourceFileIndexerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 1
+        },
+        "ghidra.util.DifferenceAddressSetViewTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 13
+        },
+        "ghidra.util.IntersectionAddressSetViewTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 13
+        },
+        "ghidra.util.MergeSortingIteratorTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 4
+        },
+        "ghidra.util.MultiIteratorTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 14
+        },
+        "ghidra.util.SymmetricDifferenceAddressSetViewTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 13
+        },
+        "ghidra.util.TwoWayBreakdownAddressRangeIteratorTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 11
+        },
+        "ghidra.util.UnionAddressSetViewTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0,
+          "tests": 14
+        },
+        "ghidra.util.charset.CharsetInfoManagerTest": {
+          "errors": 0,
+          "failures": 0,
+          "skipped": 1,
+          "tests": 2
+        }
+      },
+      "classes": 140,
+      "dir": "Ghidra/Framework/SoftwareModeling/build/test-results/test",
+      "errors": 0,
+      "failureDetails": [],
+      "failureSet": [],
+      "failures": 0,
+      "files": 140,
+      "skipped": 4,
+      "skippedDetails": [
+        {
+          "message": "",
+          "name": "ghidra.app.plugin.assembler.sleigh.dsPIC30FAssemblyTest#testAssemble_clr_b_W4"
+        },
+        {
+          "message": "",
+          "name": "ghidra.app.plugin.assembler.sleigh.x86AssemblyTest#testAssemble_ADD_ECX_mEBX_n0x8m"
+        },
+        {
+          "message": "org.junit.AssumptionViolatedException: dbdump was not built, so the JVM-free read is not verified in this run",
+          "name": "ghidra.program.database.data.SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree"
+        },
+        {
+          "message": "",
+          "name": "ghidra.util.charset.CharsetInfoManagerTest#generateCharsetInfoFile"
+        }
+      ],
+      "skippedSet": [
+        "ghidra.app.plugin.assembler.sleigh.dsPIC30FAssemblyTest#testAssemble_clr_b_W4",
+        "ghidra.app.plugin.assembler.sleigh.x86AssemblyTest#testAssemble_ADD_ECX_mEBX_n0x8m",
+        "ghidra.program.database.data.SignatureClusterProductWiringDiffTest#productWiringLegsAndNoJvmReadAgree",
+        "ghidra.util.charset.CharsetInfoManagerTest#generateCharsetInfoFile"
+      ],
+      "tests": 1236
+    }
+  },
+  "sentinel_classes": {
+    "db.NativeDataTypeLeafRowCodecTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 10
+    },
+    "db.NativeFieldKeyRowWiringTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 4
+    },
+    "db.NativeTableRecordCountTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 7
+    },
+    "db.NativeTableStorageTest": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 23
+    }
+  },
+  "settings_switch_test": {
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "tests": 10
+  },
+  "verdicts": {
+    "db": {
+      "anchor": {
+        "errors": 0,
+        "failureSet": [],
+        "failures": 0,
+        "skipped": 30,
+        "skippedSet": [],
+        "tests": 643
+      },
+      "gone": [],
+      "label": ":DB:test",
+      "new": [],
+      "observed": {
+        "classes": 54,
+        "errors": 0,
+        "failures": 0,
+        "files": 54,
+        "skipped": 30,
+        "tests": 645
+      },
+      "ok": true,
+      "reasons": [],
+      "repinned_anchor": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 30,
+        "tests": 645
+      }
+    },
+    "sm": {
+      "anchor": {
+        "errors": 0,
+        "failureSet": [],
+        "failures": 0,
+        "skipped": 4,
+        "skippedSet": [],
+        "tests": 1225
+      },
+      "gone": [],
+      "label": ":SoftwareModeling:test",
+      "new": [],
+      "observed": {
+        "classes": 140,
+        "errors": 0,
+        "failures": 0,
+        "files": 140,
+        "skipped": 4,
+        "tests": 1236
+      },
+      "ok": true,
+      "reasons": [],
+      "repinned_anchor": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 4,
+        "tests": 1236
+      }
+    }
+  }
+}

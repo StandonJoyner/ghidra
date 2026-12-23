@@ -1,0 +1,13 @@
+{
+  "algorithm": "sha256",
+  "files": {
+    ".github/scripts/ls5d_anchor_report.py": "83a9f21ebe2b4cb452c25e5d5461a1a78df975412c9aefe446e8a3bb4d0acd08",
+    ".github/workflows/ls5d-anchor.yml": "89cbacee656aa6e4d6e68d7f95141895082caa194af4e185a18e45fe8feb9384",
+    "build/ls5d-anchor/same-build/libghidra_native.so": "a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8",
+    "docs/programdb/design/l2-slice-datatype-settings-design.md": "c2bcafdaed5841cc98dd95eaecbbd00bde8076e0009720ca728a0f671585141d",
+    "docs/programdb/tools/native-mem.init.gradle": "1646bb6cc72cc9c5d3a2d13ca3b92fe2a3428812c4d6ee925353533c12dcb581",
+    "docs/programdb/tools/native-table-module.init.gradle": "4f98b5fe81d38fc0831c491d9b2c2c8c610ad65f414f6121cdb395c2b0fdaddf"
+  },
+  "git_base": "c68d9892e572a3e8f710b0367c02a9567ae7c69e",
+  "git_head": "4a5835b75ecd33c3d4c184b96b690ea849342b01"
+}

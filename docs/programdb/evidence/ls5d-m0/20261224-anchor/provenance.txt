@@ -1,0 +1,58 @@
+=== LS-5d non-degradation anchor rerun (C6) provenance ===
+2026-12-23T19:25:26Z
+HEAD=4a5835b75ecd33c3d4c184b96b690ea849342b01
+BASE=c68d9892e572a3e8f710b0367c02a9567ae7c69e
+subject=scratch: add LS-5d non-degradation anchor rerun workflow
+clean_note=workspace checkout only; test-results cleaned before run
+
+--- anchor definition ---
+source=docs/programdb/design/l2-slice-datatype-settings-design.md §2.5 row 4 / §4.2 C6 / §7.2 step 5
+anchor_constants=db:643/0/0/30 sm:1225/0/0/4 (HEAD record; DA220 641/0/0/30 and 1196/0/0/3 historical only)
+normalization=none; integer counts and failure sets; skipped recorded by name, not folded into failures; no PAD-ONLY
+
+--- command ---
+gradle=./gradlew --console=plain --continue -I docs/programdb/tools/native-mem.init.gradle -I docs/programdb/tools/native-table-module.init.gradle :DB:test :SoftwareModeling:test
+gradle_exit=0
+report_exit=0
+
+--- versions ---
+openjdk version "25.0.5.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS, mixed mode, sharing)
+
+------------------------------------------------------------
+Gradle 9.9.1
+------------------------------------------------------------
+
+Build time:    2026-11-10 16:22:15 UTC
+Revision:      47a96e4ed1822d6aa7fa32bed4461208e69077a6
+
+Kotlin:        2.4.21
+Groovy:        4.0.33
+Ant:           Apache Ant(TM) version 1.10.17 compiled on April 6 2026
+Launcher JVM:  25.0.5.1 (Eclipse Adoptium 25.0.5.1+2-LTS)
+Daemon JVM:    /usr/lib/jvm/temurin-25-jdk-amd64 (no Daemon JVM specified, using current Java home)
+OS:            Linux 7.0.0-1024-azure amd64
+
+
+--- hashes ---
+a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8  build/ls5d-anchor/same-build/libghidra_native.so
+1646bb6cc72cc9c5d3a2d13ca3b92fe2a3428812c4d6ee925353533c12dcb581  docs/programdb/tools/native-mem.init.gradle
+4f98b5fe81d38fc0831c491d9b2c2c8c610ad65f414f6121cdb395c2b0fdaddf  docs/programdb/tools/native-table-module.init.gradle
+c2bcafdaed5841cc98dd95eaecbbd00bde8076e0009720ca728a0f671585141d  docs/programdb/design/l2-slice-datatype-settings-design.md
+89cbacee656aa6e4d6e68d7f95141895082caa194af4e185a18e45fe8feb9384  .github/workflows/ls5d-anchor.yml
+83a9f21ebe2b4cb452c25e5d5461a1a78df975412c9aefe446e8a3bb4d0acd08  .github/scripts/ls5d_anchor_report.py
+
+--- build-id resources ---
+[Ghidra/Framework/DB/build/resources/main/ghidra_native_build.properties]
+ghidra.native.kernel.sha256=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8
+[Ghidra/Framework/SoftwareModeling/build/resources/main/ghidra_native_build.properties]
+ghidra.native.kernel.sha256=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8
+
+--- durations ---
+cargo_build_duration_sec=9
+gradle_test_duration_sec=690
+
+--- gradle native gate lines ---
+native memory gate DLL /home/runner/work/ghidra/ghidra/Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll sha256=a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8
+native table gate DLL /home/runner/work/ghidra/ghidra/Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll
