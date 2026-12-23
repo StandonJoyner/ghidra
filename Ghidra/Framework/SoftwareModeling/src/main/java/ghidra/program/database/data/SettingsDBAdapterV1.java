@@ -107,13 +107,38 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 
 	@Override
 	public Field[] getSettingsKeys(long associationId) throws IOException {
-		return settingsTable.findRecords(new LongField(associationId),
+		return getSettingsKeys(associationId, true);
+	}
+
+	@Override
+	Field[] getSettingsKeysForDeletion(long associationId) throws IOException {
+		// LS-5d M2: caller=nonMigrated.removeAllSettingsRecords /
+		// nonMigrated.removeSettingsRecord. Same index read, but a delete path, so
+		// it must not move rowReads (design §3.6/§4.2).
+		return getSettingsKeys(associationId, false);
+	}
+
+	/**
+	 * LS-5d M2 R1: {@code Table.findRecords(Field,int)} through the main table's
+	 * {@code #0} index sibling. Only the {@code migrated} caller tag is counted.
+	 * @param associationId association ID to look up
+	 * @param migrated true for a read path M2 will re-route, false for a delete path
+	 * @return matching row keys
+	 * @throws IOException if the index read fails
+	 */
+	private Field[] getSettingsKeys(long associationId, boolean migrated) throws IOException {
+		Field[] keys = settingsTable.findRecords(new LongField(associationId),
 			V1_SETTINGS_ASSOCIATION_ID_COL);
+		if (migrated && countsMainTable()) {
+			SettingsNativeRowSwitch.recordRowRead();
+			SettingsNativeRowSwitch.recordIndexDecode(NativeIndexFieldIterator.isEnabled());
+		}
+		return keys;
 	}
 
 	@Override
 	void removeAllSettingsRecords(long associationId) throws IOException {
-		for (Field key : getSettingsKeys(associationId)) {
+		for (Field key : getSettingsKeysForDeletion(associationId)) {
 			removeSettingsRecord(key.getLongValue());
 		}
 	}
@@ -129,8 +154,8 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 		if (nameIndex < MIN_NAME_INDEX) {
 			return false; // no such name defined
 		}
-		for (Field key : getSettingsKeys(associationId)) {
-			DBRecord rec = settingsTable.getRecord(key);
+		for (Field key : getSettingsKeysForDeletion(associationId)) {
+			DBRecord rec = getSettingsRecord(key.getLongValue(), false);
 			if (nameIndex == rec.getShortValue(V1_SETTINGS_NAME_INDEX_COL)) {
 				settingsTable.deleteRecord(key);
 				return true;
@@ -143,7 +168,7 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 	String[] getSettingsNames(long associationId) throws IOException {
 		ArrayList<String> list = new ArrayList<>();
 		for (Field key : getSettingsKeys(associationId)) {
-			DBRecord rec = settingsTable.getRecord(key);
+			DBRecord rec = getSettingsRecord(key.getLongValue(), true);
 			list.add(getSettingName(rec));
 		}
 		String[] names = new String[list.size()];
@@ -157,6 +182,12 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 			return; // no such name defined
 		}
 		RecordIterator recIter = settingsTable.iterator();
+		// LS-5d M2: caller=nonMigrated.addAllValues. Suggestion-value collection is
+		// a full scan, not one of the indexed read paths, so it moves fullScans only
+		// and never rowReads (design §3.2/§3.6).
+		if (countsMainTable()) {
+			SettingsNativeRowSwitch.recordFullScan();
+		}
 		while (recIter.hasNext()) {
 			DBRecord rec = recIter.next();
 			if (nameIndex == rec.getShortValue(V1_SETTINGS_NAME_INDEX_COL)) {
@@ -174,6 +205,9 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 		}
 		nameIndexMap = new HashMap<>();
 		nameStringMap = new HashMap<>();
+		// LS-5d M2: caller=nonMigrated.initNameMaps. The name table has no index and
+		// no getRecord(long) reader, so its only iterator stays uncounted
+		// (design §3.6/§4.2).
 		RecordIterator it = settingsNameTable.iterator();
 		while (it.hasNext()) {
 			DBRecord nameRec = it.next();
@@ -240,7 +274,30 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 
 	@Override
 	DBRecord getSettingsRecord(long settingsID) throws IOException {
-		return settingsTable.getRecord(settingsID);
+		return getSettingsRecord(settingsID, true);
+	}
+
+	@Override
+	DBRecord getSettingsRecordForDeletion(long settingsID) throws IOException {
+		// LS-5d M2: caller=nonMigrated.removeAllSettingsRecords (clearAllSettings).
+		return getSettingsRecord(settingsID, false);
+	}
+
+	/**
+	 * LS-5d M2 R2: {@code Table.getRecord(long)}. The count is taken at this table
+	 * touch, so a SettingsCache hit above the adapter never moves rowReads
+	 * (design §3.6/§4.2).
+	 * @param settingsID row key
+	 * @param migrated true for a read path M2 will re-route, false for a delete path
+	 * @return the row or null
+	 * @throws IOException if the row read fails
+	 */
+	private DBRecord getSettingsRecord(long settingsID, boolean migrated) throws IOException {
+		DBRecord rec = settingsTable.getRecord(settingsID);
+		if (migrated && countsMainTable()) {
+			SettingsNativeRowSwitch.recordRowRead();
+		}
+		return rec;
 	}
 
 	@Override
@@ -250,7 +307,7 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 			return null; // not found - name not defined
 		}
 		for (Field key : getSettingsKeys(associationId)) {
-			DBRecord rec = settingsTable.getRecord(key);
+			DBRecord rec = getSettingsRecord(key.getLongValue(), true);
 			if (rec.getShortValue(V1_SETTINGS_NAME_INDEX_COL) == nameIndex) {
 				return rec;
 			}
@@ -296,14 +353,39 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 
 	@Override
 	RecordIterator getRecords() throws IOException {
-		return settingsTable.iterator();
+		RecordIterator it = settingsTable.iterator();
+		if (countsMainTable()) {
+			// LS-5d M2 R3, caller=migrated: a full scan counts rowReads only; which
+			// decoder serves its rows is decided inside db.NativeTableStorage and is
+			// not observable from here (design §3.6).
+			SettingsNativeRowSwitch.recordRowRead();
+		}
+		return it;
 	}
 
 	@Override
 	RecordIterator getRecords(long minAssociationId, long maxAssociationId) throws IOException {
-		return settingsTable.indexIterator(V1_SETTINGS_ASSOCIATION_ID_COL,
+		RecordIterator it = settingsTable.indexIterator(V1_SETTINGS_ASSOCIATION_ID_COL,
 			new LongField(minAssociationId),
 			new LongField(maxAssociationId), true);
+		if (countsMainTable()) {
+			// LS-5d M2 R4, caller=migrated: the range read goes through <main>#0.
+			SettingsNativeRowSwitch.recordRowRead();
+			SettingsNativeRowSwitch.recordIndexDecode(NativeIndexFieldIterator.isEnabled());
+		}
+		return it;
+	}
+
+	/**
+	 * LS-5d M2: true when the switch classifies the main Settings table. The two
+	 * name tables classify as {@code DT_SETTINGS_NAMES} but have no production
+	 * R1/R2/R4 caller (no index, and {@code initNameMaps} is their only iterator),
+	 * so they are wired as no-ops (design §3.6 entry-to-table mapping).
+	 * @return true when this table is the counted main Settings shape
+	 */
+	private boolean countsMainTable() {
+		return SettingsNativeRowSwitch.forSchema(settingsTable.getSchema()) ==
+			SettingsNativeRowSwitch.Table.DT_SETTINGS;
 	}
 
 	@Override

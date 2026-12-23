@@ -570,10 +570,10 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 	boolean clearAllSettings(long dataTypeId) {
 		try (Closeable _ = lock.write()) {
 			boolean changed = false;
-			Field[] keys = settingsAdapter.getSettingsKeys(dataTypeId);
+			Field[] keys = settingsAdapter.getSettingsKeysForDeletion(dataTypeId);
 			for (Field key : keys) {
 				long settingsId = key.getLongValue();
-				DBRecord rec = settingsAdapter.getSettingsRecord(settingsId);
+				DBRecord rec = settingsAdapter.getSettingsRecordForDeletion(settingsId);
 				String name = settingsAdapter.getSettingName(rec);
 				settingsAdapter.removeSettingsRecord(settingsId);
 				settingsCache.remove(dataTypeId, name);
