@@ -3470,3 +3470,60 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - `node.exe` 成本（4,327s / swap / 停 daemon）只作 provenance，不作判据。
 - 上述 5 处历史/旁支 `4193` 未改，已列「待订正位置」。
 - 证据仅在 artifact `ls5d-coverage-normalized-evidence`，未入仓。
+
+---
+
+## DA-待发号 `LS-5d` ① 闭（四表两语料 digest 对 + 两张 `#0` 复跑 + §3.6 行号订正）（2026-12-24）
+
+**日期**：2026-12-24　**文档基线**：`6a8ef52b`（`master`，PR #89 已合）；**证据基线**：`84d73f80`
+**状态**：`LS-5d` 判据 ① **已闭（全闭，非 `PROVISIONAL`）**；⑤ 保持已闭；`M1` **仍未开工**。本单 **docs-only**，不改产品代码/ABI/`.gbf` 布局/开关默认。
+**编号**：全文写 `DA-待发号`（发号权留给后续台账单）。收号自检（2026-12-24，`6a8ef52b`）：最大正式号 `DA236`；**建议号 `DA241`**——`DA237`–`DA240` 已被四张未发号单占用；与 `decision-log.md:242` 一致。
+
+### 一、① 判据与读数
+
+证据：run `51395194203` / artifact `ls5d-m0-digest-pair-evidence`，基线 `84d73f80`；证据分支 `docs/ls5d-m0-evidence`（PR #90），四腿 `report.md` 在 `docs/programdb/evidence/ls5d-m0/20261224-{npp,node}/{java,native}/`。每格为 **`keyfnv` / `bodyfnv`**（两腿同值）。
+
+| 表 | npp `rows` | npp `keyfnv`/`bodyfnv` | node `rows` | node `keyfnv`/`bodyfnv` |
+|---|---:|---|---:|---|
+| `Default Settings` | 2 | `88201eb960ff62b2` / `1da274efee8465ea` | 2 | 同 npp |
+| `Default Settings Names` | 1 | `a8c7f732281a3812` / `ade6ff3bbd0a55ba` | 1 | 同 npp |
+| `Instance Settings` | 22,254 | `17b33660257c078a` / `281928da411eb090` | 122,626 | `578563073e233272` / `1bc5ee42e64b5951` |
+| `Instance Settings Names` | 1 | `a8c7f732281a3812` / `72338b330af13583` | 1 | 同 npp |
+| `Default Settings#0` | 2 | `5757a8d7e22bdcd1` / `cbf29ce484222325` | 2 | 同 npp |
+| `Instance Settings#0` | 22,254 | `4a320a62cfd62b03` / `cbf29ce484222325` | 122,626 | `8d5f4cefe6db7d72` / `cbf29ce484222325` |
+
+按 §4.2 `C1`–`C6` 口径登记（C3/C4/C6 不在 ① 范围，不写通过）：
+
+| 判据 | 读数 | 登记结论 |
+|---|---|---|
+| `C1` 空形状 | 本轮非 `-noanalysis` 口径（四表有行），`ver`/`root` 未在本轮采样 | N/A；`C1` 仍由 `-noanalysis` 轮承担 |
+| `C2(a)` 索引兄弟 count | `Default Settings#0` == 主表 2；`Instance Settings#0` == 主表 22,254 / 122,626 | 通过 |
+| `C2(b)` 多重集 | npp `Default Settings` 2/2 FNV `0c8d932fb3e41d1e`、`Instance Settings` 22,254/22,254 FNV `f4dff31bf8ec9e50`；node 前者 2/2 同 FNV、后者 122,626/122,626 FNV `faec84924757c46d`；两语料 `MULTISET-RESULT PASS` | 通过 |
+| `C2(c)` 两腿 digest | 上表两腿同值 | 通过 |
+| `C3` 构造负载 | 不在 ① 范围（`M1` 项） | N/A |
+| `C4` 名索引语义 | 不在 ① 范围（`M1`/`M2` 项） | N/A |
+| `C5` 无 JVM 读 | 四次 `dbdump --verify` exit 0 `RESULT: PASS`；`#0` 复跑 npp 2 / 22,254、node 2 / 122,626，均 PRESENT / `reader=ok`，无 `ABSENT` | 通过 |
+| `C6` 非退化 | 本轮未跑（`M2` 出口） | N/A |
+
+### 二、归因旁证（支撑已记机制事实）
+
+同一 `node` 语料、同一构建下：本轮 `Instance Settings` `bodyfnv` **`1bc5ee42e64b5951`**、`Instance Settings#0` `keyfnv` **`8d5f4cefe6db7d72`**，与 ⑤ 的 **`051fe48fb19dfed9`** / **`0b8dd0b0ac7d40ce`** 不同；而主表 `keyfnv` 两次均为 **`578563073e233272`**。即**主表键集合稳定、变化的是行体（`AssociationID` 与行键的配对顺序）**，与 `DA-待发号`（⑤ 单）记的「跨进程导入不逐字节可复现、根因是创建顺序而非随机 `UnID`」一致。
+
+### 三、① 全闭的依据（不写 `PROVISIONAL`）
+
+- `LS-4` `M1` 只读路径**已验收**：`STAGE-INDEX.md:49`（「`M1` 只读路径 2026-12-10 验收」）、`design/l2-slice-code.md:31`（「前置已由 `LS-4` `M1` 补」）。
+- 本轮两张 `#0` 复跑在其之后，`PRESENT`/`reader=ok`、无 `ABSENT`，满足 ① 的「两张 `#0` 在 LS-4 `M1` 之后复跑」；无需 owner 书面「预演许可」。
+- 故 ① 记**全闭**，不记 `PROVISIONAL`；`M1` 仍未开工是排期状态，不是判据缺口。
+
+### 四、§3.6 行号订正与落点
+
+1. **§3.6 四个 `Table.java` 行号按现盘整体 +27 订正**（`design/l2-slice-datatype-settings-design.md:257` 表）：`R1` `2356-2364`、`R2` `1283-1300`、`R3` `2769-2781`、`R4` `2503-2513`（原 `2329-2337` / `1256-1280` / `2742-2761` / `2476-2486`）。
+2. 片设计登记：`:16`（文首）、`:156`（① 行）、`:203`（§2.5 第 1 步）、`:211`（§2.5 补注）、`:332`（新增 §4.2.1 读数表）。
+3. `STAGE-INDEX.md`：`:50`、`:207`（状态行）、`:241`（2026-12-24 ① 闭更新注）。
+4. `decision-log.md`：`:232` 索引行；`:242` 未发号条目 11 → 12 条、收号自检改「最大 `DA236`、建议 `DA241`、`DA237`–`DA240` 已占、本单写 `DA-待发号`」。
+
+### 五、残余
+
+- `M1` **未开工**（①⑤ 已闭，具备开工条件；排期另定）。
+- **`4193` 待订正位置未动**（与前单一致）：`docs/programdb/decision-log-da153-slices.md:2111`、`:2131`、`:2145`（历史 `DA-待定-ls5d` 正文）；`docs/programdb/rust-core-boundary-contract.md:935`；`docs/programdb/STAGE-INDEX.md:238`（2026-12-21 历史注，`:241` 已给新口径）。另 `Ghidra/.../ChangeHistory.md:1827` 一处无关同数字，不计。
+- 证据在 PR #90 分支与 artifact，未入 `master`。
