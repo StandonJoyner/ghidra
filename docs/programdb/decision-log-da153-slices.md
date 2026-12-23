@@ -3588,3 +3588,56 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - **待 owner 裁定**：① `M2` 开工排期（`M1` 已闭、骨架已落，具备条件）；② 名表 `R1`/`R2`/`R4` 全 `ABSENT` 以 `no-production-caller` 作为 `M1` 闭账依据是否接受（如不认，需补构造调用再测）；③ 原始 trace 是否入仓（现口径只存报告 + sha256）；④ `switchoff` 腿是否作常设第四腿（§4.3 已补名，`M2`/`M3` 是否必跑待定）。
 - 证据在分支 `docs/ls5d-m1-trace` 与 `/home/trae/ls5d-m1-evidence/`，未入 `master`。
 - `4193` 待订正位置与本片无关，未动（见前单）。
+
+---
+
+## DA-待发号 `LS-5d` `M2a` 闭（读入口接线 + `fullScans` 口径 + `M2` 交付形态定义）（2026-12-24）
+
+**日期**：2026-12-24　**文档基线**：`32488bd8`（PR #95 合并提交）
+**状态**：`LS-5d` `M2a` **已闭**；`M2`（写/删取证）**未开工**。本单 **docs-only**，不改产品代码/ABI/`.gbf` 布局/开关默认。
+**编号**：全文写 `DA-待发号`（发号权留给后续台账单）。收号自检（2026-12-24，`32488bd8`）：最大正式号 `DA236`；**建议号 `DA243`**——`DA237`–`DA242` 已被六张未发号单占用；与 `decision-log.md:244` 一致。
+
+### 一、裁定
+
+1. **`M2a` 记已闭**：范围仅「读入口接线 + 计数 + 关态等价」，不含写路径；`M2` 定义（写路径取证，行级）**不动**。
+2. **`M2` 只加计数与取证，不改任何写语义**；交付形态见 §五。
+3. **两条计数口径保留在 `rowReads`**，但 report/文档必须标来源类别（§四）；`M3` 若要纯读口径，再拆非计数重载。
+4. 本单不改代码、ABI、`.gbf` 布局、开关默认；`M2` 未开工。
+
+### 二、入库与改动
+
+- PR #95：head `f9c7b424`，合并提交 `32488bd8`；7 文件 **+495/−33**。
+- 分文件：`SettingsNativeRowSwitch.java` **+46/−18**；`SettingsDBAdapterV1.java` **+91/−9**；`SettingsDBAdapter.java` **+24/−0**；`DataTypeManagerDB.java` **+2/−2**；`ProgramBasedDataTypeManagerDB.java` **+2/−1**；`SettingsNativeRowSwitchTest.java` **+13/−3**；`SettingsNativeRowWiringTest.java` 新增 **+317**。
+
+### 三、四入口接线与计数口径
+
+- `R1` `findRecords`／`R2` `getRecord(long)`／`R3` `iterator()`／`R4` `indexIterator`，落点都在 **adapter 调用点**（`LS-8` 先例），不在 `Table` 层改写。
+- 名表 `R1`/`R4` 记 `no-indexed-column`、`R2` 记 `no-production-caller`，统一 **no-op**。
+- 计数：`rowReads`/`nativeDecodes`/`javaDecodes`/`fullScans`；`M0` 类扩 `recordFullScan()` + `fullScans()`，`addAllValues` 全表扫描**单列** `fullScans`，不计入 `rowReads`。
+- 删除路径改走 `getSettingsKeysForDeletion`/`getSettingsRecordForDeletion` 默认委托，`V0` **不计数**；`initNameMaps` **不计数**。
+
+### 四、两条口径裁定
+
+1. `getRecords()`/`getRecords(min,max)` **无纯读生产调用点**——分别在 `V0` 升级路径与 `moveAddressRange` 写编排；两者**仍计入 `rowReads`**，标 `upgrade` / `write-orchestration`；`M3` 若要纯读口径再拆非计数重载。
+2. `updateSettingsRecord` 的**写前查找**经 `R1`/`R2` 计入 `rowReads`，标 `write-precheck`；不另立计数。
+
+### 五、`M2` 交付形态（本单新增定义）
+
+`M2` ＝写/删路径取证，交付 ① 四表写/删入口清单（枚举生产代码全部调用点）② 写/删计数（在 `M0` 类扩，仅开关开时累加、关态零影响）③ `write-trace` 基线（形态照 `M1` 的 `read-trace`）④ 关态等价证据；**只加计数与取证，不改任何写语义**。落字：片设计 `:286`（`§4.1` `M2` 行）、`:388`（`§4.4`）。
+
+### 六、门禁读数（PR #95）
+
+`cargo fmt --check` exit 0；`cargo test --offline --lib` **683 passed**；`declarations=321 exports=321`；ScopeA PASS；Ratchet `new=0 grown=0 stale=0 unexempted=858 baseline=555`；proxygen `files=3 drift=0 determinism=identical`；mem-regression **152/0/0/0**（23 类）；`:DB:test` **645/0/0/30**（零增量）；`:SoftwareModeling:test` **1246/0/0/4**（1236+10，classes 140→141）；骨架 **20/0/0/0**；`ghidra.program.database.data.*` 关/开两态均 **214/0/0/1**（唯一 skip 与本开关无关）。
+
+### 七、落点
+
+1. 本条（`DA-待发号`）。
+2. `design/l2-slice-datatype-settings-design.md`：新增 `§4.1` `M2a` 行 `:285`；`M2` 行 `:286`（交付形态四项）；新增 `§4.4` `:388`；文首 `:14`/`:21`；`§2.1` `:163`。
+3. `STAGE-INDEX.md`：`:50`、`:207`、`:243`（2026-12-24 `M2a` 闭更新注）。
+4. `decision-log.md`：`:234` 索引行；`:244` 未发号条目 13 → 14 条、收号自检改「最大 `DA236`、建议 `DA243`、`DA237`–`DA242` 已占、本单写 `DA-待发号`」。
+
+### 八、残余与待 owner 裁定
+
+- **待 owner 裁定**：① `M2` 开工排期（`M2a` 已闭、骨架已落）；② `M3` 是否拆出 `getRecords()`/`getRecords(min,max)` 的非计数重载（影响纯读口径与 `C6` 分母）；③ `write-trace` 字段是否照 `read-trace` 三列，或需增 `op`/`semantics` 列；④ `undo/redo strict` 是否仍纳入 `M2` 范围。
+- `M2` 门禁只到「关态等价 + 单测」，写/删计数尚无 trace 基线（随 `M2` 交付）。
+- 证据在 PR #95 与 CI，未单独入仓。
