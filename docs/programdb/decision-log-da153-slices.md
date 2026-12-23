@@ -3358,3 +3358,59 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 1. 契约 §10 是否补 `LS-3` 条款（DA64 切片评审；本单不加）。
 2. `DA166` 两条登记残余的排期（`prime()` 清理；`releaseNativeHandles` 已接调用点，只需复核覆盖）。
 3. 判据 2 是否需要符号域专用差分单（建议不需要：`TableKeyPolicyDifferentialTest` 已覆盖 D2/D5/D6，符号域另有 `SymbolTransactionRollbackTest`）。
+
+---
+
+## `DA-待发号`（`LS-5d` 准入补口径 + 立项）：第二语料 `node.exe`、判据转正、§10.9 定稿、`saveAs` 改每腿落盘（2026-12-23）
+
+**日期**：2026-12-23　**基线**：`2dca27087c9ec5c10509ed37a06e5459465e8609`（`master`）
+**状态**：`LS-5d` **已立项**（`DA-待发号`）；`M1` **未开工**（进入判据 ①⑤ 仍未闭）。本单 **docs-only**：不改产品代码/ABI/`.gbf` 布局/开关默认，不建 `docs/programdb/tools/ls5d-m1/`、不跑 CI。
+**编号**：**未发号**。收号自检（2026-12-23，`2dca2708`）：最大正式号 `DA236`（`LS-7` `M3` 关账单），首个可用 `DA237`；`DA237`/`DA238` 已被两张未发号单建议占用，本单建议 **`DA239`**；发号权留台账单。
+
+### 一、七条口径（照 owner 定）
+
+| # | 口径 | 落点 |
+|---:|---|---|
+| 1 | **第二语料 = `node.exe`**（沿用 DA226 pin：v22.24.0 win-x64，exe 87,428,936 B / `f691be79…ca825`）；`M1` **首步先实测**其对四表的存在性与 `rows`，不足**如实记缺口**，不得用 npp 单语料外推，也不得把「npp + 构造负载两腿」当两语料；构造负载只承担行等价与空形状 | 片设计 §2.5、§4.2 `C1`/`C3`、§5.2 风险 9、§5.3 停车 7、§5.5 第 1 项、§7.2 第 6 步；契约 §10.9 停车 7 |
+| 2 | **`saveAs` 处置**：按 `LS-6` 已裁偏差 1 走——每腿独立工程副本 + 可写趟由 headless 趟末落盘，**不用 `DBHandle.saveAs`**；理由 `-process` 级读腿打不开独立 `.gbf`（脚本内 `save()` 与 headless 事务锁冲突） | 片设计 §4.2 `C3`、§4.3；契约 §10.9 证据 1 |
+| 3 | **读入口**：按本片 §3 读路径现盘，逐项给入口名/返回序列字段/代码行号；**只列 4 个、缺口 1**，不凑数 | 片设计新增 §3.6；§4.1 `M1` 行 |
+| 4 | **判据转正**：去掉「草案，不作开工授权」；六条各给判定式与分母口径（`ABSENT` 不折 0、独立布尔 `C1`–`C6`、四层 digest） | 片设计 §4.2 |
+| 5 | **契约 §10.9 定稿（2026-12-23）**，兑现「`M1` 开工前定稿」 | 契约 §10.9 标题/状态 |
+| 6 | **G6 两处硬伤**：`TableRawDigest` 参数按仓内 `storedkeys` token（无 `-StoredKeys`）；`AssociationID` 多重集写成可执行判定（排序后逐元素相等，比较字段 `AssociationID` 64 位原值，排序键无符号 64 位升序） | 片设计 §4.2 `C2`；契约 §10.9 证据 3 |
+| 7 | **立项与发号**：本片立项，文中一律 `DA-待发号`；建议号见上；发号权归台账单 | 本条、片设计文首与 §7.2、契约状态行、`STAGE-INDEX` §2/§4.1 |
+
+### 二、逐项事实（只读核对）
+
+| 事实 | 证据 |
+|---|---|
+| `TableRawDigest` 无 `-StoredKeys`；实参是 `storedkeys`/`keys<n>` 位置 token，表参数是主表名，`#0` 由 `getIndexedColumns()` 派生 | `Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java:169-190`、`:214-221`、`:239-240`；`ABSENT` 见 `:210` |
+| 本片 §3.1–§3.4 只有 4 个 Table 级只读入口（`findRecords`/`getRecord(long)`/`iterator()`/`indexIterator`）；`indexKeyIterator` 属区间删、名表 map 不触表、`dbdump` 是 oracle | `SettingsDBAdapterV1.java:109-112`、`:242-244`、`:297-300`、`:302-307`、`:309-317`、`:171-185`、`:232-239`；`Table.java:2329`、`:1256`、`:2742`、`:2476` |
+| `saveAs` 偏差已是 `LS-6` 裁定事实（非本单新造） | `decision-log-da153-slices.md:2572-2575`（`DA230` §六 偏差 1）；`tools/ls6-m3/README.md:105` |
+| 非退化锚点已前进，不得写死 641/1196 | `design/l2-slice-references-design.md:278`（DB 643/0/0/30、SM 1225/0/0/4） |
+| 发号现状 | `decision-log.md:239`（最大 `DA236`、首个可用 `DA237`；两张未发号单建议 `DA237`/`DA238`） |
+
+### 三、`M1` 开工前还差几步（不宣布开工）
+
+1. ① 闭：本片立目四表两语料 digest 对 + 两张 `#0` 在 LS-4 `M1` 之后复跑（片设计 §2.5 第 1 步）。
+2. `node.exe` 四表覆盖实测（存在性、`rows`），不足记缺口并停（§2.5 第 2 步、§5.3 第 7 条）。
+3. 开关骨架落代码（`ghidra.db.nativeSettingsRowCodec.enabled`，默认 `false`、零产品调用点、单测）另单（§2.5 第 3 步）。
+4. 非退化锚点动工前复跑重钉（§2.5 第 4 步）。
+
+判据转正与 §10.9 定稿已由本单完成，不在这四步内。**①⑤ 未闭 ⇒ 不宣布开工**。
+
+### 四、未决 / 残余
+
+1. `node.exe` 对四表覆盖**未测**（本轮沙箱无 JDK/`dbdump`，且覆盖本身是 `M1` 首步）。
+2. 第 5 个读入口若 `M1` 确有需要，须由 owner 先落设计（本单不凑数、不在工具内自加）。
+3. 同一 `-StoredKeys` 写法亦见 `design/l2-slice-references-design.md:330`（`LS-7` 已关账文档），**本单不改**，如需订正另单。
+4. 开关骨架、`M1` 取证工具、构造负载脚本均未建（本单 docs-only）。
+
+### 五、落点
+
+| 文件 | 改动 |
+|---|---|
+| `docs/programdb/design/l2-slice-datatype-settings-design.md` | 文首状态/依据；§1.1 第二语料注；§2.1 ④⑤ 与本单结论；新增 §2.5；新增 §3.6；§4.1 `M1` 行；§4.2 转正 + 判定式；§4.3 目录/落盘；§5.2 风险 9；§5.3 停车 7；§5.5 第 1 项；§7.1/§7.2 |
+| `docs/programdb/rust-core-boundary-contract.md` | §10.9 草案 → 定稿（2026-12-23）；证据 1（`saveAs` → 每腿落盘）、证据 3（`storedkeys` + 多重集可执行判定）；停车 7 |
+| `docs/programdb/STAGE-INDEX.md` | §2 `LS-5` 行、§4.1 `LS-5d` 行、§4.1 更新块 |
+| `docs/programdb/decision-log-da153-slices.md` | 本条 |
+| `docs/programdb/decision-log.md` | 索引行；未发号条目段 9 → 10 条 |
