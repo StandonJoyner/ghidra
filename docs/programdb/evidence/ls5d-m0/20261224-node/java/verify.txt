@@ -1,0 +1,34 @@
+tag: node
+leg: java
+source-project: /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node
+database: /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf
+db-sha256: 12f1b82ac61f9494ef7d96f7258131752afd618def27790e3dd4037e650599ce
+db-bytes: 687702016
+corpus: /home/runner/work/ghidra/ghidra/build/ls5d-m0/corpus/node.exe bytes=87428936 sha256=f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825
+tables: Default Settings,Default Settings Names,Instance Settings,Instance Settings Names,Default Settings#0,Instance Settings#0
+dbdump: /home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump sha256=e5ad51259f82b08dbdeceabab651cc3a58bf52060bb816b13f80b2221f96e326
+command: /home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump '/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf' --verify build/ls5d-m0/run/node-main-oracle.txt
+oracle-main-kept: 4
+oracle-main-dropped: (none)
+exit-main: 0
+command-index: /home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump '/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf' --verify build/ls5d-m0/run/node-index-oracle.txt
+oracle-index-kept: 2
+oracle-index-dropped: (none)
+exit-index: 0
+
+-- main verify stdout --
+ORACLE warning: build/ls5d-m0/run/node-main-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from
+VERIFY Default Settings PASS count=2
+VERIFY Default Settings Names PASS count=1
+VERIFY Instance Settings PASS count=122626
+VERIFY Instance Settings Names PASS count=1
+RESULT: PASS
+-- main verify stderr --
+dbdump: 196 tables in /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf, usable page bytes 16379
+-- index verify stdout --
+ORACLE warning: build/ls5d-m0/run/node-index-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from
+VERIFY Default Settings#0 PASS count=2
+VERIFY Instance Settings#0 PASS count=122626
+RESULT: PASS
+-- index verify stderr --
+dbdump: 196 tables in /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf, usable page bytes 16379

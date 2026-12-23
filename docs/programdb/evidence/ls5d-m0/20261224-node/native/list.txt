@@ -1,0 +1,196 @@
+Program	ver=0	root=2	key=0x04	fields=4	rows=7	reader=ok
+ADDRESS MAP	ver=1	root=5354	key=0x03	fields=4,2,6	rows=76	reader=ok
+Memory Blocks	ver=3	root=5355	key=0x03	fields=4,4,4,0,3,3,2	rows=9	reader=ok
+Sub Memory Blocks	ver=3	root=5356	key=0x03	fields=3,0,3,3,2,3	rows=14	reader=ok
+File Bytes	ver=0	root=5353	key=0x03	fields=4,3,3,5,5	rows=1	reader=ok
+Instructions	ver=1	root=12688	key=0x03	fields=2,0	rows=7345038	reader=ok
+Data	ver=0	root=5407	key=0x03	fields=3	rows=707041	reader=ok
+Comments	ver=1	root=5575	key=0x03	fields=4,4,4,4,4	rows=13255	reader=ok
+Comment History	ver=0	root=5577	key=0x03	fields=3,0,2,2,4,4,3	rows=15879	reader=ok
+Comment History#0	ver=0	root=10287	key=0x33	fields=	rows=15879	reader=ok
+Prototypes	ver=1	root=10455	key=0x03	fields=5,3,6	rows=7153	reader=ok
+ContextTable	ver=1	root=10442	key=0x03	fields=4	rows=7153	reader=ok
+Function Data	ver=3	root=5612	key=0x03	fields=3,2,2,2,0,0,4	rows=76853	reader=ok
+Thunk Functions	ver=0	root=26809	key=0x03	fields=3	rows=400	reader=ok
+Thunk Functions#0	ver=0	root=26808	key=0x33	fields=	rows=400	reader=ok
+Symbols	ver=6	root=36561	key=0x03	fields=4,3,3,0,0,3,3,3,2,4,4,4,4,2,3,255,1,12,13,14,5,6,7,8,9,10,11	rows=616261	reader=ok
+Symbols#1	ver=0	root=39026	key=0x33	fields=	rows=616261	reader=ok
+Symbols#0	ver=0	root=32862	key=0x34	fields=	rows=616261	reader=ok
+Symbols#2	ver=0	root=38261	key=0x33	fields=	rows=616261	reader=ok
+Symbols#5	ver=0	root=9512	key=0x33	fields=	rows=152866	reader=ok
+Symbols#6	ver=0	root=5660	key=0x33	fields=	rows=124516	reader=ok
+Symbols#9	ver=0	root=-1	key=0x34	fields=	rows=0	reader=ok
+Symbols#10	ver=0	root=9895	key=0x34	fields=	rows=416	reader=ok
+Symbols#14	ver=0	root=9896	key=0x33	fields=	rows=416	reader=ok
+Label History	ver=0	root=36274	key=0x03	fields=3,0,4,4,3	rows=637791	reader=ok
+Label History#0	ver=0	root=38599	key=0x33	fields=	rows=637791	reader=ok
+Variable Storage	ver=2	root=33185	key=0x03	fields=3,4	rows=7392	reader=ok
+Variable Storage#0	ver=0	root=33335	key=0x33	fields=	rows=7392	reader=ok
+FROM REFS	ver=0	root=11782	key=0x03	fields=2,5	rows=3218676	reader=ok
+TO REFS	ver=1	root=13978	key=0x03	fields=2,5,0	rows=889041	reader=ok
+Equates	ver=0	root=-1	key=0x03	fields=4,3	rows=0	reader=ok
+Equates#0	ver=0	root=-1	key=0x34	fields=	rows=0	reader=ok
+Equate References	ver=1	root=-1	key=0x03	fields=3,3,1,3	rows=0	reader=ok
+Equate References#0	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Equate References#1	ver=0	root=-1	key=0x33	fields=	rows=0	reader=ok
+Calling Conventions	ver=0	root=32695	key=0x00	fields=4	rows=3	reader=ok
+Built-in datatypes	ver=0	root=5375	key=0x03	fields=4,4,3	rows=38	reader=ok
+Built-in datatypes#2	ver=0	root=5374	key=0x33	fields=	rows=38	reader=ok
+Categories	ver=0	root=5370	key=0x03	fields=4,3	rows=128	reader=ok
+Categories#1	ver=0	root=5369	key=0x33	fields=	rows=128	reader=ok
+Arrays	ver=1	root=5377	key=0x03	fields=3,2,2,3	rows=142	reader=ok
+Arrays#3	ver=0	root=5376	key=0x33	fields=	rows=142	reader=ok
+Typedefs	ver=2	root=32723	key=0x03	fields=3,1,4,3,3,3,3,3	rows=259	reader=ok
+Typedefs#3	ver=0	root=10415	key=0x33	fields=	rows=259	reader=ok
+Typedefs#5	ver=0	root=10416	key=0x33	fields=	rows=259	reader=ok
+Composite Data Types	ver=6	root=32733	key=0x03	fields=4,4,6,3,2,2,2,3,3,3,3,2,2	rows=700	reader=ok
+Composite Data Types#3	ver=0	root=5371	key=0x33	fields=	rows=700	reader=ok
+Composite Data Types#8	ver=0	root=5372	key=0x33	fields=	rows=700	reader=ok
+Component Data Types	ver=0	root=32699	key=0x03	fields=3,2,3,4,4,2,2	rows=910	reader=ok
+Component Data Types#0	ver=0	root=5381	key=0x33	fields=	rows=910	reader=ok
+Function Definitions	ver=2	root=32702	key=0x03	fields=4,4,3,3,0,0,3,3,3,3	rows=87	reader=ok
+Function Definitions#2	ver=0	root=32700	key=0x33	fields=	rows=87	reader=ok
+Function Definitions#7	ver=0	root=32701	key=0x33	fields=	rows=87	reader=ok
+Function Parameters	ver=1	root=32704	key=0x03	fields=3,3,4,4,2,2	rows=191	reader=ok
+Function Parameters#0	ver=0	root=32703	key=0x33	fields=	rows=191	reader=ok
+Default Settings	ver=1	root=32076	key=0x03	fields=3,1,3,4	rows=2	reader=ok
+Default Settings#0	ver=0	root=32075	key=0x33	fields=	rows=2	reader=ok
+Default Settings Names	ver=1	root=32064	key=0x03	fields=4	rows=1	reader=ok
+Pointers	ver=2	root=5386	key=0x03	fields=3,3,0	rows=402	reader=ok
+Pointers#1	ver=0	root=5385	key=0x33	fields=	rows=402	reader=ok
+Enumeration Data Types	ver=1	root=5391	key=0x03	fields=4,4,3,0,3,3,3,3	rows=118	reader=ok
+Enumeration Data Types#2	ver=0	root=5389	key=0x33	fields=	rows=118	reader=ok
+Enumeration Data Types#5	ver=0	root=5390	key=0x33	fields=	rows=118	reader=ok
+Enumeration Values	ver=1	root=5393	key=0x03	fields=4,3,3,4	rows=196	reader=ok
+Enumeration Values#2	ver=0	root=5392	key=0x33	fields=	rows=196	reader=ok
+DT_PARENT_CHILD	ver=0	root=32710	key=0x03	fields=3,3	rows=1702	reader=ok
+DT_PARENT_CHILD#0	ver=0	root=32718	key=0x33	fields=	rows=1702	reader=ok
+DT_PARENT_CHILD#1	ver=0	root=32720	key=0x33	fields=	rows=1702	reader=ok
+Data Type Archive IDs	ver=0	root=3	key=0x03	fields=4,4,0,3,6	rows=2	reader=ok
+Instance Settings	ver=1	root=27120	key=0x03	fields=3,1,3,4	rows=122626	reader=ok
+Instance Settings#0	ver=0	root=27144	key=0x33	fields=	rows=122626	reader=ok
+Instance Settings Names	ver=1	root=27111	key=0x03	fields=4	rows=1	reader=ok
+DataTypeManager	ver=0	root=4	key=0x04	fields=4	rows=10	reader=ok
+Properties	ver=0	root=26955	key=0x04	fields=0,4,2	rows=1	reader=ok
+Bookmark Types	ver=0	root=5394	key=0x03	fields=4	rows=3	reader=ok
+Trees	ver=0	root=6	key=0x03	fields=4,3	rows=1	reader=ok
+Trees#0	ver=0	root=5	key=0x34	fields=	rows=1	reader=ok
+Relocations	ver=6	root=9908	key=0x03	fields=3,0,2,5,5,4	rows=83064	reader=ok
+Relocations#0	ver=0	root=9911	key=0x33	fields=	rows=83064	reader=ok
+Parent/Child Relationships0	ver=0	root=5361	key=0x03	fields=3,3,2	rows=10	reader=ok
+Parent/Child Relationships0#0	ver=0	root=5359	key=0x33	fields=	rows=10	reader=ok
+Parent/Child Relationships0#1	ver=0	root=5360	key=0x33	fields=	rows=10	reader=ok
+Module Table0	ver=1	root=8	key=0x03	fields=4,4,2	rows=1	reader=ok
+Module Table0#0	ver=0	root=7	key=0x34	fields=	rows=1	reader=ok
+Fragment Table0	ver=0	root=5358	key=0x03	fields=4,4	rows=10	reader=ok
+Fragment Table0#0	ver=0	root=5357	key=0x34	fields=	rows=10	reader=ok
+Property Table	ver=0	root=9	key=0x04	fields=4,0	rows=28	reader=ok
+Range Map - Fragment Addresses0	ver=0	root=5363	key=0x03	fields=3,3	rows=13	reader=ok
+Range Map - Fragment Addresses0#1	ver=0	root=5362	key=0x33	fields=	rows=13	reader=ok
+Property Map - Lengths	ver=0	root=5493	key=0x03	fields=2	rows=293257	reader=ok
+Bookmarks0	ver=3	root=5397	key=0x03	fields=3,4,4	rows=9	reader=ok
+Bookmarks0#0	ver=0	root=5395	key=0x33	fields=	rows=9	reader=ok
+Bookmarks0#1	ver=0	root=5396	key=0x34	fields=	rows=9	reader=ok
+Range Map - SCOPE ADDRESSES	ver=0	root=5631	key=0x03	fields=3,3	rows=94323	reader=ok
+Range Map - SCOPE ADDRESSES#1	ver=0	root=5666	key=0x33	fields=	rows=94323	reader=ok
+BigRefList_2000000004fc7d24	ver=1	root=6361	key=0x03	fields=3,0,0,0,3,3	rows=7281	reader=ok
+BigRefList_2000000004fc7d24#0	ver=0	root=6364	key=0x33	fields=	rows=7281	reader=ok
+BigRefList_2000000001d4caa0	ver=1	root=6797	key=0x03	fields=3,0,0,0,3,3	rows=3714	reader=ok
+BigRefList_2000000001d4caa0#0	ver=0	root=6800	key=0x33	fields=	rows=3714	reader=ok
+BigRefList_2000000004fc7d38	ver=1	root=7142	key=0x03	fields=3,0,0,0,3,3	rows=3335	reader=ok
+BigRefList_2000000004fc7d38#0	ver=0	root=7145	key=0x33	fields=	rows=3335	reader=ok
+BigRefList_2000000004fc7d68	ver=1	root=7669	key=0x03	fields=3,0,0,0,3,3	rows=2855	reader=ok
+BigRefList_2000000004fc7d68#0	ver=0	root=7672	key=0x33	fields=	rows=2855	reader=ok
+BigRefList_200000000508e9ac	ver=1	root=7865	key=0x03	fields=3,0,0,0,3,3	rows=4302	reader=ok
+BigRefList_200000000508e9ac#0	ver=0	root=7868	key=0x33	fields=	rows=4302	reader=ok
+BigRefList_2000000004fc7d58	ver=1	root=8380	key=0x03	fields=3,0,0,0,3,3	rows=1919	reader=ok
+BigRefList_2000000004fc7d58#0	ver=0	root=8383	key=0x33	fields=	rows=1919	reader=ok
+BigRefList_2000000004fc7d30	ver=1	root=8840	key=0x03	fields=3,0,0,0,3,3	rows=1962	reader=ok
+BigRefList_2000000004fc7d30#0	ver=0	root=8843	key=0x33	fields=	rows=1962	reader=ok
+FromBigRefList_fffffffffffffffe	ver=1	root=9615	key=0x03	fields=3,0,0,0,3,3	rows=7629	reader=ok
+FromBigRefList_fffffffffffffffe#0	ver=0	root=9618	key=0x33	fields=	rows=7629	reader=ok
+Range Map - AddressSet - CodeMap	ver=0	root=10414	key=0x03	fields=3,6	rows=1	reader=ok
+Range Map - AddressSet - CodeMap#1	ver=0	root=10413	key=0x36	fields=	rows=1	reader=ok
+BigRefList_200000000012bed0	ver=1	root=11425	key=0x03	fields=3,0,0,0,3,3	rows=10581	reader=ok
+BigRefList_200000000012bed0#0	ver=0	root=11428	key=0x33	fields=	rows=10581	reader=ok
+Bookmarks1	ver=3	root=11785	key=0x03	fields=3,4,4	rows=55	reader=ok
+Bookmarks1#0	ver=0	root=11775	key=0x33	fields=	rows=55	reader=ok
+Bookmarks1#1	ver=0	root=11784	key=0x34	fields=	rows=55	reader=ok
+BigRefList_20000000051abe40	ver=1	root=13619	key=0x03	fields=3,0,0,0,3,3	rows=8424	reader=ok
+BigRefList_20000000051abe40#0	ver=0	root=13622	key=0x33	fields=	rows=8424	reader=ok
+BigRefList_2000000001d4c6d0	ver=1	root=13669	key=0x03	fields=3,0,0,0,3,3	rows=8462	reader=ok
+BigRefList_2000000001d4c6d0#0	ver=0	root=13672	key=0x33	fields=	rows=8462	reader=ok
+BigRefList_2000000000388570	ver=1	root=13817	key=0x03	fields=3,0,0,0,3,3	rows=4146	reader=ok
+BigRefList_2000000000388570#0	ver=0	root=13820	key=0x33	fields=	rows=4146	reader=ok
+BigRefList_2000000001d637c0	ver=1	root=13825	key=0x03	fields=3,0,0,0,3,3	rows=27	reader=ok
+BigRefList_2000000001d637c0#0	ver=0	root=13828	key=0x33	fields=	rows=27	reader=ok
+BigRefList_2000000001d96100	ver=1	root=14161	key=0x03	fields=3,0,0,0,3,3	rows=6531	reader=ok
+BigRefList_2000000001d96100#0	ver=0	root=14164	key=0x33	fields=	rows=6531	reader=ok
+BigRefList_2000000001d63bb8	ver=1	root=14421	key=0x03	fields=3,0,0,0,3,3	rows=4265	reader=ok
+BigRefList_2000000001d63bb8#0	ver=0	root=14424	key=0x33	fields=	rows=4265	reader=ok
+BigRefList_2000000000fa55f0	ver=1	root=14569	key=0x03	fields=3,0,0,0,3,3	rows=2356	reader=ok
+BigRefList_2000000000fa55f0#0	ver=0	root=14572	key=0x33	fields=	rows=2356	reader=ok
+BigRefList_2000000001d4c700	ver=1	root=14722	key=0x03	fields=3,0,0,0,3,3	rows=3026	reader=ok
+BigRefList_2000000001d4c700#0	ver=0	root=14725	key=0x33	fields=	rows=3026	reader=ok
+BigRefList_200000000062fce0	ver=1	root=15488	key=0x03	fields=3,0,0,0,3,3	rows=7108	reader=ok
+BigRefList_200000000062fce0#0	ver=0	root=15491	key=0x33	fields=	rows=7108	reader=ok
+BigRefList_200000000062fdf0	ver=1	root=15562	key=0x03	fields=3,0,0,0,3,3	rows=6524	reader=ok
+BigRefList_200000000062fdf0#0	ver=0	root=15565	key=0x33	fields=	rows=6524	reader=ok
+BigRefList_200000000062ff10	ver=1	root=15672	key=0x03	fields=3,0,0,0,3,3	rows=4772	reader=ok
+BigRefList_200000000062ff10#0	ver=0	root=15675	key=0x33	fields=	rows=4772	reader=ok
+BigRefList_20000000005dd310	ver=1	root=16165	key=0x03	fields=3,0,0,0,3,3	rows=2563	reader=ok
+BigRefList_20000000005dd310#0	ver=0	root=16168	key=0x33	fields=	rows=2563	reader=ok
+BigRefList_2000000000e37c10	ver=1	root=17005	key=0x03	fields=3,0,0,0,3,3	rows=4410	reader=ok
+BigRefList_2000000000e37c10#0	ver=0	root=17008	key=0x33	fields=	rows=4410	reader=ok
+BigRefList_20000000001b17d0	ver=1	root=17080	key=0x03	fields=3,0,0,0,3,3	rows=7742	reader=ok
+BigRefList_20000000001b17d0#0	ver=0	root=17083	key=0x33	fields=	rows=7742	reader=ok
+BigRefList_2000000001657be0	ver=1	root=17213	key=0x03	fields=3,0,0,0,3,3	rows=8008	reader=ok
+BigRefList_2000000001657be0#0	ver=0	root=17216	key=0x33	fields=	rows=8008	reader=ok
+BigRefList_2000000000f8cb60	ver=1	root=18591	key=0x03	fields=3,0,0,0,3,3	rows=1754	reader=ok
+BigRefList_2000000000f8cb60#0	ver=0	root=18594	key=0x33	fields=	rows=1754	reader=ok
+BigRefList_2000000000131820	ver=1	root=20334	key=0x03	fields=3,0,0,0,3,3	rows=2037	reader=ok
+BigRefList_2000000000131820#0	ver=0	root=20337	key=0x33	fields=	rows=2037	reader=ok
+BigRefList_2000000001059ea4	ver=1	root=21137	key=0x03	fields=3,0,0,0,3,3	rows=3372	reader=ok
+BigRefList_2000000001059ea4#0	ver=0	root=21140	key=0x33	fields=	rows=3372	reader=ok
+BigRefList_2000000000fbc3e4	ver=1	root=21508	key=0x03	fields=3,0,0,0,3,3	rows=1902	reader=ok
+BigRefList_2000000000fbc3e4#0	ver=0	root=21511	key=0x33	fields=	rows=1902	reader=ok
+BigRefList_2000000001d96d50	ver=1	root=23274	key=0x03	fields=3,0,0,0,3,3	rows=2030	reader=ok
+BigRefList_2000000001d96d50#0	ver=0	root=23277	key=0x33	fields=	rows=2030	reader=ok
+BigRefList_200000000546b280	ver=1	root=23315	key=0x03	fields=3,0,0,0,3,3	rows=1758	reader=ok
+BigRefList_200000000546b280#0	ver=0	root=23318	key=0x33	fields=	rows=1758	reader=ok
+BigRefList_20000000015c2620	ver=1	root=23601	key=0x03	fields=3,0,0,0,3,3	rows=2035	reader=ok
+BigRefList_20000000015c2620#0	ver=0	root=23604	key=0x33	fields=	rows=2035	reader=ok
+BigRefList_2000000000a6c320	ver=1	root=23773	key=0x03	fields=3,0,0,0,3,3	rows=3003	reader=ok
+BigRefList_2000000000a6c320#0	ver=0	root=23776	key=0x33	fields=	rows=3003	reader=ok
+BigRefList_2000000001782f20	ver=1	root=23791	key=0x03	fields=3,0,0,0,3,3	rows=1857	reader=ok
+BigRefList_2000000001782f20#0	ver=0	root=23794	key=0x33	fields=	rows=1857	reader=ok
+BigRefList_2000000001701340	ver=1	root=24648	key=0x03	fields=3,0,0,0,3,3	rows=2742	reader=ok
+BigRefList_2000000001701340#0	ver=0	root=24651	key=0x33	fields=	rows=2742	reader=ok
+BigRefList_20000000007efd10	ver=1	root=25216	key=0x03	fields=3,0,0,0,3,3	rows=4660	reader=ok
+BigRefList_20000000007efd10#0	ver=0	root=25219	key=0x33	fields=	rows=4660	reader=ok
+BigRefList_20000001c0000010	ver=1	root=26005	key=0x03	fields=3,0,0,0,3,3	rows=4259	reader=ok
+BigRefList_20000001c0000010#0	ver=0	root=26008	key=0x33	fields=	rows=4259	reader=ok
+BigRefList_20000000007e2200	ver=1	root=26071	key=0x03	fields=3,0,0,0,3,3	rows=2174	reader=ok
+BigRefList_20000000007e2200#0	ver=0	root=26074	key=0x33	fields=	rows=2174	reader=ok
+BigRefList_20000000001675f0	ver=1	root=26386	key=0x03	fields=3,0,0,0,3,3	rows=1786	reader=ok
+BigRefList_20000000001675f0#0	ver=0	root=26389	key=0x33	fields=	rows=1786	reader=ok
+Property Map - CallFixup	ver=0	root=26956	key=0x03	fields=4	rows=3	reader=ok
+Bookmarks2	ver=3	root=32590	key=0x03	fields=3,4,4	rows=11365	reader=ok
+Bookmarks2#0	ver=0	root=32691	key=0x33	fields=	rows=11365	reader=ok
+Bookmarks2#1	ver=0	root=32593	key=0x34	fields=	rows=11365	reader=ok
+BigRefList_2000000001d96880	ver=1	root=28036	key=0x03	fields=3,0,0,0,3,3	rows=1734	reader=ok
+BigRefList_2000000001d96880#0	ver=0	root=28039	key=0x33	fields=	rows=1734	reader=ok
+Range Map - Register_contextreg	ver=0	root=30979	key=0x03	fields=3,5	rows=1	reader=ok
+BigRefList_200000000012d870	ver=1	root=31032	key=0x03	fields=3,0,0,0,3,3	rows=1712	reader=ok
+BigRefList_200000000012d870#0	ver=0	root=31035	key=0x33	fields=	rows=1712	reader=ok
+BigRefList_200000000284f0c0	ver=1	root=31394	key=0x03	fields=3,0,0,0,3,3	rows=6095	reader=ok
+BigRefList_200000000284f0c0#0	ver=0	root=31397	key=0x33	fields=	rows=6095	reader=ok
+BigRefList_2000000000000000	ver=1	root=31465	key=0x03	fields=3,0,0,0,3,3	rows=4387	reader=ok
+BigRefList_2000000000000000#0	ver=0	root=31468	key=0x33	fields=	rows=4387	reader=ok
+BigRefList_20000000026405e2	ver=1	root=31547	key=0x03	fields=3,0,0,0,3,3	rows=2498	reader=ok
+BigRefList_20000000026405e2#0	ver=0	root=31550	key=0x33	fields=	rows=2498	reader=ok
+BigRefList_200000000012b390	ver=1	root=33087	key=0x03	fields=3,0,0,0,3,3	rows=1738	reader=ok
+BigRefList_200000000012b390#0	ver=0	root=33090	key=0x33	fields=	rows=1738	reader=ok
+Range Map - AddressSet - WindowsResourceChecked	ver=0	root=33151	key=0x03	fields=3,6	rows=1	reader=ok
+Range Map - AddressSet - WindowsResourceChecked#1	ver=0	root=33150	key=0x36	fields=	rows=1	reader=ok
+Metadata	ver=0	root=41972	key=0x03	fields=4,4	rows=45	reader=ok

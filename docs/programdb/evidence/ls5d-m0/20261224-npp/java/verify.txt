@@ -1,0 +1,34 @@
+tag: npp
+leg: java
+source-project: /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-npp
+database: /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-npp/ls5d.rep/idata/00/~00000000.db/db.1.gbf
+db-sha256: 6759356a000ca2ef71a3862ffeaae0e78487200691246ae7292c07a97f65ea2b
+db-bytes: 103055360
+corpus: /home/runner/work/ghidra/ghidra/build/ls5d-m0/corpus/notepad++.exe bytes=8546288 sha256=c52c9ed2ec6d0b5b3f243b29f2124f98db56b6ba92bb42a9af2665709464b3cf
+tables: Default Settings,Default Settings Names,Instance Settings,Instance Settings Names,Default Settings#0,Instance Settings#0
+dbdump: /home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump sha256=e5ad51259f82b08dbdeceabab651cc3a58bf52060bb816b13f80b2221f96e326
+command: /home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump '/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-npp/ls5d.rep/idata/00/~00000000.db/db.1.gbf' --verify build/ls5d-m0/run/npp-main-oracle.txt
+oracle-main-kept: 4
+oracle-main-dropped: (none)
+exit-main: 0
+command-index: /home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump '/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-npp/ls5d.rep/idata/00/~00000000.db/db.1.gbf' --verify build/ls5d-m0/run/npp-index-oracle.txt
+oracle-index-kept: 2
+oracle-index-dropped: (none)
+exit-index: 0
+
+-- main verify stdout --
+ORACLE warning: build/ls5d-m0/run/npp-main-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from
+VERIFY Default Settings PASS count=2
+VERIFY Default Settings Names PASS count=1
+VERIFY Instance Settings PASS count=22254
+VERIFY Instance Settings Names PASS count=1
+RESULT: PASS
+-- main verify stderr --
+dbdump: 125 tables in /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-npp/ls5d.rep/idata/00/~00000000.db/db.1.gbf, usable page bytes 16379
+-- index verify stdout --
+ORACLE warning: build/ls5d-m0/run/npp-index-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from
+VERIFY Default Settings#0 PASS count=2
+VERIFY Instance Settings#0 PASS count=22254
+RESULT: PASS
+-- index verify stderr --
+dbdump: 125 tables in /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-npp/ls5d.rep/idata/00/~00000000.db/db.1.gbf, usable page bytes 16379

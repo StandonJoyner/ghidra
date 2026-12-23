@@ -1,0 +1,1 @@
+/home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump '/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf' --verify build/ls5d-m0/run/node-index-oracle.txt

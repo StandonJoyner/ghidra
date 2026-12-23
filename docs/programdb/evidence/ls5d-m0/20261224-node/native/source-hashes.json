@@ -1,0 +1,23 @@
+{
+  "algorithm": "sha256",
+  "git": {
+    "base": "2dca27087c9ec5c10509ed37a06e5459465e8609",
+    "head": "6c5ac90dfe0bcecc7a5bc8f6ad2fc1cf5dedef72",
+    "oracle_scripts_unchanged_since_2dca2708": true
+  },
+  "harness": {
+    "SettingsIndexMultiset.java": "914b2ea9c93ebe30bf2c7499d7f073128ca5560d511671b4c22b53212b8464b9",
+    "import_script": "5477e526ca205b3510a9a0e62fd3cc57b952d22a6d56a315f04e03e1d4a8c179",
+    "measure_script": "8aa3f98a0c113f4d869fd2f72863f3d364dc8e3016f146f27b890228666756d4",
+    "workflow": "343630d3156919d141a45373fc102b6740b70b5d119de09f81dd95bebc931120"
+  },
+  "oracle_scripts": {
+    "Ghidra/Framework/DB/ghidra_scripts/TableDigest.java": "a17e24380677ae78abc86c27a91e702c2a8ba63601dc0455852525b1db0e2dd1",
+    "Ghidra/Framework/DB/ghidra_scripts/TableRawDigest.java": "2d646dd9c42489579f0d69f164b6710a9b4e9cca06229f08ab58d11d5f269a3e"
+  },
+  "tested_binaries": {
+    "DB.jar": "6f5387c7511b22bdb2b30f138efdeb709b74d3e053483b48b4f98f5b8fffa65e",
+    "dbdump": "e5ad51259f82b08dbdeceabab651cc3a58bf52060bb816b13f80b2221f96e326",
+    "libghidra_native.so": "a0e35f15aaf9b628bf78846d9aaf955a1c2acc86db9efd87173708e918e70ba8"
+  }
+}

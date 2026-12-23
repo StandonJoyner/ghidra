@@ -1,0 +1,1 @@
+/home/runner/work/ghidra/ghidra/build/ls5d-m0-dist/ghidra_12.3_DEV/support/analyzeHeadless /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node ls5d -process node.exe -noanalysis -readOnly -scriptPath /home/runner/work/ghidra/ghidra/Ghidra/Framework/DB/ghidra_scripts -postScript TableRawDigest.java storedkeys 'Default Settings' 'Instance Settings'
