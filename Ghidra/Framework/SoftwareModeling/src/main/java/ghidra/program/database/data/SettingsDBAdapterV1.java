@@ -102,6 +102,11 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 		record.setString(V1_SETTINGS_STRING_VALUE_COL, strValue);
 		record.setLongValue(V1_SETTINGS_LONG_VALUE_COL, longValue);
 		settingsTable.putRecord(record);
+		if (countsMainTable()) {
+			// LS-5d M2 W1: main-table row write (design §4.1 M2). Counter only: the
+			// putRecord above is the production write and stays untouched.
+			SettingsNativeRowSwitch.recordRowWrite();
+		}
 		return record;
 	}
 
@@ -138,14 +143,24 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 
 	@Override
 	void removeAllSettingsRecords(long associationId) throws IOException {
-		for (Field key : getSettingsKeysForDeletion(associationId)) {
+		Field[] keys = getSettingsKeysForDeletion(associationId);
+		if (keys.length > 0 && countsMainTable()) {
+			// LS-5d M2 W6: bulk clear; the per-row deletes are counted by W4 below.
+			SettingsNativeRowSwitch.recordBulkClear();
+		}
+		for (Field key : keys) {
 			removeSettingsRecord(key.getLongValue());
 		}
 	}
 
 	@Override
 	boolean removeSettingsRecord(long settingsID) throws IOException {
-		return settingsTable.deleteRecord(settingsID);
+		boolean deleted = settingsTable.deleteRecord(settingsID);
+		if (deleted && countsMainTable()) {
+			// LS-5d M2 W4: row delete by row key; a miss counts nothing.
+			SettingsNativeRowSwitch.recordRowDelete();
+		}
+		return deleted;
 	}
 
 	@Override
@@ -157,7 +172,10 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 		for (Field key : getSettingsKeysForDeletion(associationId)) {
 			DBRecord rec = getSettingsRecord(key.getLongValue(), false);
 			if (nameIndex == rec.getShortValue(V1_SETTINGS_NAME_INDEX_COL)) {
-				settingsTable.deleteRecord(key);
+				if (settingsTable.deleteRecord(key) && countsMainTable()) {
+					// LS-5d M2 W5: row delete by association + name.
+					SettingsNativeRowSwitch.recordRowDelete();
+				}
 				return true;
 			}
 		}
@@ -237,6 +255,11 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 		DBRecord nameRec = V1_NAME_TABLE_SCHEMA.createRecord(key);
 		nameRec.setString(V1_NAME_COL, name);
 		settingsNameTable.putRecord(nameRec);
+		if (countsNameTable()) {
+			// LS-5d M2 W8: name-table intern row. This point is only reached on a
+			// miss, so a repeated name never moves the counter (design §1.2 K2).
+			SettingsNativeRowSwitch.recordNameWrite();
+		}
 
 		nameIndexMap.put(nameIndex, name);
 		nameStringMap.put(name, nameIndex);
@@ -321,6 +344,10 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 			throw new IOException("Record refers to invalid setting name index value");
 		}
 		settingsTable.putRecord(record);
+		if (countsMainTable()) {
+			// LS-5d M2 W2: whole-record rewrite.
+			SettingsNativeRowSwitch.recordRowWrite();
+		}
 	}
 
 	@Override
@@ -341,6 +368,10 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 			record.setString(V1_SETTINGS_STRING_VALUE_COL, strValue);
 			record.setLongValue(V1_SETTINGS_LONG_VALUE_COL, longValue);
 			settingsTable.putRecord(record);
+			if (countsMainTable()) {
+				// LS-5d M2 W3: value update (the miss branch delegates to W1).
+				SettingsNativeRowSwitch.recordRowWrite();
+			}
 			return record;
 		}
 		return null;
@@ -388,13 +419,31 @@ class SettingsDBAdapterV1 extends SettingsDBAdapter {
 			SettingsNativeRowSwitch.Table.DT_SETTINGS;
 	}
 
+	/**
+	 * LS-5d M2: true when the switch classifies the name table. Only the intern
+	 * write is wired for it; it has no index and no production getRecord reader
+	 * (design §3.6 entry-to-table mapping).
+	 * @return true when this table is the counted Settings name shape
+	 */
+	private boolean countsNameTable() {
+		return SettingsNativeRowSwitch.forSchema(settingsNameTable.getSchema()) ==
+			SettingsNativeRowSwitch.Table.DT_SETTINGS_NAMES;
+	}
+
 	@Override
 	void delete(long minAssociationId, long maxAssociationId, TaskMonitor monitor) throws CancelledException, IOException {
 		DBFieldIterator it = settingsTable.indexKeyIterator(V1_SETTINGS_ASSOCIATION_ID_COL,
 			new LongField(minAssociationId), new LongField(maxAssociationId), true);
+		if (countsMainTable()) {
+			// LS-5d M2 W7: one range-delete call; each removed row is counted by W4's
+			// per-row counter through deleteRecord below.
+			SettingsNativeRowSwitch.recordRangeDelete();
+		}
 		while (it.hasNext()) {
 			monitor.checkCancelled();
-			settingsTable.deleteRecord(it.next());
+			if (settingsTable.deleteRecord(it.next()) && countsMainTable()) {
+				SettingsNativeRowSwitch.recordRowDelete();
+			}
 		}
 	}
 

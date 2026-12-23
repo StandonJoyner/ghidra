@@ -43,21 +43,26 @@ import db.StringField;
  * same shape as LS-6 {@code FunctionNativeRowSwitch}, LS-7
  * {@code ReferenceNativeRowSwitch} and LS-8 {@code RelocationNativeRowSwitch}).
  * <p>
- * Counter semantics (design §3.6/§4.2): only the four read entry points are
- * counted, and only for the {@code migrated} caller tag. R1
- * ({@code Table.findRecords(Field,int)}) and R4
+ * Counter semantics (design §3.6/§4.2, §4.1 {@code M2}): the four read entry points
+ * are counted for the {@code migrated} caller tag only, and the write/delete entry
+ * points are counted at the adapter's own {@code putRecord}/{@code deleteRecord}
+ * call sites. R1 ({@code Table.findRecords(Field,int)}) and R4
  * ({@code Table.indexIterator(int,Field,Field,boolean)}) read through the main
  * table's {@code #0} index sibling, so they additionally land in one of the two
  * decode buckets. R2 ({@code Table.getRecord(long)}) is counted at the row touch
  * itself, never on a {@code SettingsCache} hit above the adapter. R3
  * ({@code Table.iterator()}) counts only the adapter read entry; the
- * {@code addAllValues} full scan has its own {@code fullScans} counter, and the
- * delete paths plus {@code initNameMaps} are tagged {@code nonMigrated.*} and do
- * not move any counter. The two name tables have no production R1/R2/R4 caller
- * (no index, and {@code initNameMaps} is their only iterator), so they are wired
- * as no-ops. Write and delete counters are deliberately absent: this milestone
- * wires the read side only, and a counter with no defined surface would only look
- * like evidence.
+ * {@code addAllValues} full scan has its own {@code fullScans} counter, and
+ * {@code initNameMaps} is tagged {@code nonMigrated.*} and does not move any
+ * counter. The two name tables have no production R1/R2/R4 caller (no index, and
+ * {@code initNameMaps} is their only iterator), so they are wired as no-ops.
+ * <p>
+ * The write side ({@code M2}) has the same shape: {@code rowWrites},
+ * {@code rowDeletes}, {@code nameWrites}, {@code bulkClears} and
+ * {@code rangeDeletes} are bumped only from the adapter's write/delete call sites,
+ * only for the two counted shapes, and only when this switch is on. Nothing on the
+ * write side changes which storage serves a row or what bytes are produced: the
+ * counters are read after the production call, never in place of it.
  * <p>
  * Every counting entry point is inert while the switch is off, so the wiring
  * keeps the Java path's behaviour and bytes untouched (design §5.4).
@@ -94,6 +99,23 @@ final class SettingsNativeRowSwitch {
 	private static final AtomicLong NATIVE_DECODES = new AtomicLong();
 	private static final AtomicLong JAVA_DECODES = new AtomicLong();
 	private static final AtomicLong FULL_SCANS = new AtomicLong();
+
+	/*
+	 * rowWrites     main-table rows written: createSettingsRecord,
+	 *               updateSettingsRecord(DBRecord) and the update branch of
+	 *               updateSettingsRecord(4 args), one per putRecord.
+	 * rowDeletes    main-table rows actually removed (deleteRecord returned true),
+	 *               including the per-row loop of a bulk clear and a range delete.
+	 * nameWrites    name-table rows written by assignNameIndexValue on an intern
+	 *               miss; a name already in the in-memory map moves nothing (K2).
+	 * bulkClears    removeAllSettingsRecords calls that found at least one row.
+	 * rangeDeletes  delete(min,max,monitor) calls, one per call.
+	 */
+	private static final AtomicLong ROW_WRITES = new AtomicLong();
+	private static final AtomicLong ROW_DELETES = new AtomicLong();
+	private static final AtomicLong NAME_WRITES = new AtomicLong();
+	private static final AtomicLong BULK_CLEARS = new AtomicLong();
+	private static final AtomicLong RANGE_DELETES = new AtomicLong();
 
 	private SettingsNativeRowSwitch() {
 	}
@@ -180,11 +202,85 @@ final class SettingsNativeRowSwitch {
 	}
 
 	/**
-	 * @return the four counters as one deterministic line fragment
+	 * Count one main-table row write ({@code putRecord} for a create or an update).
+	 */
+	static void recordRowWrite() {
+		if (!isEnabled()) {
+			return;
+		}
+		ROW_WRITES.incrementAndGet();
+	}
+
+	/**
+	 * Count one main-table row that was actually deleted. Called only when
+	 * {@code deleteRecord} returned true, so bulk and range loops count per row and
+	 * a miss counts nothing.
+	 */
+	static void recordRowDelete() {
+		if (!isEnabled()) {
+			return;
+		}
+		ROW_DELETES.incrementAndGet();
+	}
+
+	/**
+	 * Count one name-table row write; the intern path calls this only on a miss.
+	 */
+	static void recordNameWrite() {
+		if (!isEnabled()) {
+			return;
+		}
+		NAME_WRITES.incrementAndGet();
+	}
+
+	/**
+	 * Count one {@code removeAllSettingsRecords} call that found at least one row.
+	 */
+	static void recordBulkClear() {
+		if (!isEnabled()) {
+			return;
+		}
+		BULK_CLEARS.incrementAndGet();
+	}
+
+	/**
+	 * Count one {@code delete(min,max,monitor)} range-delete call.
+	 */
+	static void recordRangeDelete() {
+		if (!isEnabled()) {
+			return;
+		}
+		RANGE_DELETES.incrementAndGet();
+	}
+
+	static long rowWrites() {
+		return ROW_WRITES.get();
+	}
+
+	static long rowDeletes() {
+		return ROW_DELETES.get();
+	}
+
+	static long nameWrites() {
+		return NAME_WRITES.get();
+	}
+
+	static long bulkClears() {
+		return BULK_CLEARS.get();
+	}
+
+	static long rangeDeletes() {
+		return RANGE_DELETES.get();
+	}
+
+	/**
+	 * @return the nine counters as one deterministic line fragment
 	 */
 	static String countersText() {
 		return "rowReads=" + rowReads() + " nativeDecodes=" + nativeDecodes() + " javaDecodes=" +
-			javaDecodes() + " fullScans=" + fullScans();
+			javaDecodes() + " fullScans=" + fullScans() + " rowWrites=" + rowWrites() +
+			" rowDeletes=" + rowDeletes() + " nameWrites=" + nameWrites() + " bulkClears=" +
+			bulkClears() + " rangeDeletes=" + rangeDeletes();
 	}
 
 	/**

@@ -283,4 +283,74 @@ public class SettingsNativeRowSwitchTest extends AbstractGenericTest {
 
 		System.out.println("WIRING-COUNTS settings " + SettingsNativeRowSwitch.countersText());
 	}
+
+	@Test
+	public void testSwitchOffLeavesWriteCountersInert() {
+		assertFalse(SettingsNativeRowSwitch.isEnabled());
+		long writes = SettingsNativeRowSwitch.rowWrites();
+		long deletes = SettingsNativeRowSwitch.rowDeletes();
+		long nameWrites = SettingsNativeRowSwitch.nameWrites();
+		long bulkClears = SettingsNativeRowSwitch.bulkClears();
+		long rangeDeletes = SettingsNativeRowSwitch.rangeDeletes();
+		String textBefore = SettingsNativeRowSwitch.countersText();
+
+		SettingsNativeRowSwitch.recordRowWrite();
+		SettingsNativeRowSwitch.recordRowDelete();
+		SettingsNativeRowSwitch.recordNameWrite();
+		SettingsNativeRowSwitch.recordBulkClear();
+		SettingsNativeRowSwitch.recordRangeDelete();
+
+		assertEquals("the switch off must leave rowWrites inert", writes,
+			SettingsNativeRowSwitch.rowWrites());
+		assertEquals("the switch off must leave rowDeletes inert", deletes,
+			SettingsNativeRowSwitch.rowDeletes());
+		assertEquals("the switch off must leave nameWrites inert", nameWrites,
+			SettingsNativeRowSwitch.nameWrites());
+		assertEquals("the switch off must leave bulkClears inert", bulkClears,
+			SettingsNativeRowSwitch.bulkClears());
+		assertEquals("the switch off must leave rangeDeletes inert", rangeDeletes,
+			SettingsNativeRowSwitch.rangeDeletes());
+		assertEquals("the switch off must not change the counter text", textBefore,
+			SettingsNativeRowSwitch.countersText());
+	}
+
+	@Test
+	public void testSwitchOnCountsEveryWriteCell() {
+		System.setProperty(PROP, "true");
+		long writes = SettingsNativeRowSwitch.rowWrites();
+		long deletes = SettingsNativeRowSwitch.rowDeletes();
+		long nameWrites = SettingsNativeRowSwitch.nameWrites();
+		long bulkClears = SettingsNativeRowSwitch.bulkClears();
+		long rangeDeletes = SettingsNativeRowSwitch.rangeDeletes();
+		long reads = SettingsNativeRowSwitch.rowReads();
+
+		SettingsNativeRowSwitch.recordRowWrite();
+		assertEquals(writes + 1, SettingsNativeRowSwitch.rowWrites());
+		assertEquals("a row write must not look like a read", reads,
+			SettingsNativeRowSwitch.rowReads());
+
+		SettingsNativeRowSwitch.recordRowDelete();
+		assertEquals(deletes + 1, SettingsNativeRowSwitch.rowDeletes());
+
+		SettingsNativeRowSwitch.recordNameWrite();
+		assertEquals("the intern row has its own bucket", nameWrites + 1,
+			SettingsNativeRowSwitch.nameWrites());
+		assertEquals(writes + 1, SettingsNativeRowSwitch.rowWrites());
+
+		SettingsNativeRowSwitch.recordBulkClear();
+		assertEquals(bulkClears + 1, SettingsNativeRowSwitch.bulkClears());
+
+		SettingsNativeRowSwitch.recordRangeDelete();
+		assertEquals(rangeDeletes + 1, SettingsNativeRowSwitch.rangeDeletes());
+
+		String text = SettingsNativeRowSwitch.countersText();
+		assertTrue("counters text must keep the read counters first", text.startsWith("rowReads="));
+		assertTrue("counters text must carry rowWrites", text.contains(" rowWrites="));
+		assertTrue("counters text must carry rowDeletes", text.contains(" rowDeletes="));
+		assertTrue("counters text must carry nameWrites", text.contains(" nameWrites="));
+		assertTrue("counters text must carry bulkClears", text.contains(" bulkClears="));
+		assertTrue("counters text must carry rangeDeletes", text.contains(" rangeDeletes="));
+
+		System.out.println("WIRING-COUNTS settings-write " + SettingsNativeRowSwitch.countersText());
+	}
 }
