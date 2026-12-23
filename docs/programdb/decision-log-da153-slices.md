@@ -3644,6 +3644,57 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 
 ---
 
+## DA-待发号 `LS-5d` `M2b` 闭（写路径取证 + `W1`–`W8` 转正式 + `moveAddressRange` 缺口登记）（2026-12-24）
+
+**日期**：2026-12-24　**文档基线**：`37673153`（PR #97 合并提交）
+**状态**：`LS-5d` `M2b` **已闭**；`M2` **本体未关账**（`M2c` 续）。本单 **docs-only**，不改产品代码/ABI/`.gbf` 布局/开关默认。
+**编号**：全文写 `DA-待发号`（发号权留给后续台账单）。收号自检（2026-12-24，`37673153`）：最大正式号 `DA236`；**建议号 `DA244`**——`DA237`–`DA243` 已被七张未发号单占用；与 `decision-log.md:245` 一致。
+
+### 一、裁定
+
+1. **`M2b` 记已闭**：范围＝写面清单 + `write-trace` 关态基线 + 单开态计数 + 关态九项全 0；**不改任何写语义**。
+2. **`M2` 本体不关账、定义不动**：构造负载双腿 digest 对、跨引擎互读、undo/redo strict 仍未做，留 `M2c`（片设计 `:300`）。
+3. **`W1`–`W8` 编号转正式**（`:272`），原由 `M2b` 工具自定；`bulkClears`/`rangeDeletes` 为**调用级**计数，每行另计 `rowDeletes`。
+4. **`moveAddressRange` 缺口如实记**：`RecordIterator.delete()` 绕过 adapter、`rowDeletes` 不可见；**未解决**，`M3` 前必须处置。
+
+### 二、入库与改动
+
+- PR #97：head `dd8cd10b`，合并提交 `37673153`；11 文件 **+1406/−16**。
+- 产品 3 个：`SettingsDBAdapterV1.java` **+53/−4**、`SettingsNativeRowSwitch.java` **+108/−12**、`SettingsNativeRowSwitchTest.java` **+70/−0**。
+- 工具/证据 8 个：`tools/ls5d-m2/`（README **+109**、`SettingsWriteTrace.java` **+488**、`run-ls5d-write-trace.sh` **+104**）；`evidence/ls5d-m2/`（report **+153**、write-surface **+87**、gaps **+60**、npp report **+86**、node report **+88**）。
+
+### 三、读数
+
+- 写面清单：**表级 14 条 / 编排 19 条**；名表零删除（只增不删）；`V0` 整类只读、`upgrade` 出片不计。
+- `write-trace` 关态：npp / node 各 **59 行**；npp sha `c456bf3f…790b`、`TRACE-FNV a72a69fd…`；node sha `7c0a1028…6638`、`TRACE-FNV 5b573356…`；两腿 `RESULT: PASS tables=4 present=4 absent=0`；**两次重跑同 sha**；关态九项计数全 **0**。
+- 单开态：两表合计 `rowWrites=16 rowDeletes=12 nameWrites=6 bulkClears=2 rangeDeletes=2`。
+- 非退化：`:DB:test` **645/0/0/30**（零增量）；`:SoftwareModeling:test` **1246→1248**（**+2** 本单用例，类数 141 不变）。
+
+### 四、`W1`–`W8` 正式化
+
+写入片设计 `§3.6` 末（`:272`）：`W1` create / `W2` 整记录更新 / `W3` 值更新（miss 落 `W1`）/ `W4` 按行键删 / `W5` 按 association+name 删 / `W6` 批量清空（`bulkClears`）/ `W7` 区间删（`rangeDeletes`）/ `W8` 名表 intern 行（`nameWrites`，观测不是调用）；并注明「编号原由 `M2b` 工具自定、此处转为正式」。
+
+### 五、§4.3 补项
+
+- `<leg>` 补 `switchon`（只开 `nativeSettingsRowCodec=true`，写 trace 用，只读 `COUNTERS`，数据行与 `switchoff` 逐字节相同）。
+- 每腿必交补 `write-trace.txt`（工具 `docs/programdb/tools/ls5d-m2/`）。
+- 补写侧 `caller` 口径（`:389`）：`migrated`＝`W1`–`W8`；`nonMigrated.*`＝`V0` 升级重写、建表、`RecordIterator.delete()` 直删；首行 `LEG requested ...`、尾行 `RESULT ... tables/present/absent` + `COUNTERS`。
+
+### 六、已知缺口（未解决）
+
+`ProgramBasedDataTypeManagerDB.moveAddressRange` 的搬移删除走 `RecordIterator.delete()` **直删**，绕过 adapter，`rowDeletes` **不可见**（写面清单 #21）。**`M3` 前必须处置**：补 adapter 钩子，或在判据中明确划界（记 `nonMigrated.recordIteratorDelete`、不计入 `rowDeletes`）。落字：片设计 `:422`（`§4.5`）。
+
+### 七、门禁与落点
+
+1. 片设计：`§4.1` `M2b` 行 `:299`、`M2` 行 `:300`；`§3.6` `W1`–`W8` `:272`；`§4.3` `switchon`/`write-trace`/写侧 `caller` `:381`–`:389`；`§4.5` `:422`；文首 `:14`/`:21`；`§2.1` `:163`。
+2. `STAGE-INDEX.md`：`:50`、`:207`、`:244`（2026-12-24 `M2b` 闭更新注）。
+3. `decision-log.md`：`:235` 索引行；`:245` 未发号条目 14 → 15 条、收号自检改「最大 `DA236`、建议 `DA244`、`DA237`–`DA243` 已占、本单写 `DA-待发号`」。
+
+### 八、残余与待 owner 裁定
+
+- **待 owner 裁定**：① `M2c` 开工排期与范围（构造负载 digest 对 / 跨引擎互读 / undo/redo strict 三项是否一次做完）；② `moveAddressRange` 缺口选「补钩子」还是「明确划界」（影响 `rowDeletes` 完整性与 `M3` 分母）；③ `switchon` 腿是否入常设四腿（读 trace 仍用 `switchoff`）；④ `write-trace` 是否随 `M2c` 增 `op`/`semantics` 列。
+- `M2` 本体未关账；`M2b` 只覆盖关态基线与单开态计数，未做双腿 digest 对与跨引擎互读。
+- 证据在仓库 `evidence/ls5d-m2/` 与 CI，原始 `work/db.1.gbf` 可再生、未入库。
 ## DA-待发号 `LS-5d` `M2` 出口判据补写（`§4.2.2` `D1`–`D6` + 三腿 + Q1–Q9 回应；`M2` 仍未关账）（2026-12-24）
 
 **日期**：2026-12-24　**文档基线**：`37673153`（`master`）
