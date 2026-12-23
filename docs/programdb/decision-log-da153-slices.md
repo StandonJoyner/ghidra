@@ -3527,3 +3527,64 @@ B4 REPORT §7 的三问由本条裁定：第 1 问 mapped 反查 → `LS-2` 待�
 - `M1` **未开工**（①⑤ 已闭，具备开工条件；排期另定）。
 - **`4193` 待订正位置未动**（与前单一致）：`docs/programdb/decision-log-da153-slices.md:2111`、`:2131`、`:2145`（历史 `DA-待定-ls5d` 正文）；`docs/programdb/rust-core-boundary-contract.md:935`；`docs/programdb/STAGE-INDEX.md:238`（2026-12-21 历史注，`:241` 已给新口径）。另 `Ghidra/.../ChangeHistory.md:1827` 一处无关同数字，不计。
 - 证据在 PR #90 分支与 artifact，未入 `master`。
+
+---
+
+## DA-待发号 `LS-5d` `M1` 闭（基线 trace + C6 锚点重钉 + §4.1/§4.3 十一条回填）（2026-12-24）
+
+**日期**：2026-12-24　**文档基线**：`0aa9fec0`（`master`，PR #91 已合）
+**状态**：`LS-5d` `M1` **已闭**；`M2` 未开工。本单 **docs-only**，不改产品代码/ABI/`.gbf` 布局/开关默认。
+**编号**：全文写 `DA-待发号`（发号权留给后续台账单）。收号自检（2026-12-24，`0aa9fec0`）：最大正式号 `DA236`；**建议号 `DA242`**——`DA237`–`DA241` 已被五张未发号单占用；与 `decision-log.md:243` 一致。
+
+### 一、裁定
+
+1. **`M1` 关账判据**＝§4.1 `M1` 交付物齐（含 `read-trace.txt`）+ ①⑤ 已闭 + 非退化锚点按 C6 以本轮复跑为准。三项全中，记**已闭**。
+2. **锚点重钉**：C6 以 run `51415871569` 为准；**历史 DB `643`/SM `1225` 与 DA220 的 `641`/`1196` 只作历史参考，不作判据**。
+3. **名表 `ABSENT` 记 `no-production-caller`**（`R1`/`R2`/`R4`），不折 0、不写成失败；`R3` 只记 `nonMigrated.initNameMaps`；`Default Settings` 的 `R3` 为 1 `migrated` + 1 `nonMigrated.addAllValues`。
+4. 本单不改代码、ABI、`.gbf` 布局、开关默认；`M2` 未开工。
+
+### 二、锚点复跑（A）
+
+- 来源：PR #92 / commit `7d4366ed` / run `51415871569`。
+- `:DB:test` **`645/0/0/30`**（**54 类**）；`:SoftwareModeling:test` **`1236/0/0/4`**（**140 类**）；失败集 **`new=0 gone=0`**；skipped **30/4 未变**。
+- 增量＝PR #88 的 `DirectWriteMaxKeyTest` **2** 个 + `DirectWriteMaxKeyStructureTest` **1** 个 + PR #89 的 `SettingsNativeRowSwitchTest` **10** 个。
+- 落字：片设计 `:205`（§2.5 第 4 行）、`:498`（§7.2 第 5 步）、`STAGE-INDEX.md:50`、`:207`、`:242`。
+
+### 三、`M1` 基线 trace（B）
+
+- 来源：分支 `docs/ls5d-m1-trace` / commit `edda2cad`。
+- npp **44,533 行**（sha `a160f07f…2b844`）、node **245,277 行**（`dc0028c3…8e6527`）；**两次独立重跑 sha 相同**。
+- `RESULT: PASS tables=4 present=4 absent=0`；`R2-END count=rows delta=0`；`R1-END entries=rows errors=0`；`TRACE-FNV` npp **`028afaa82eae5563`**、node **`d1144cd9a7ec0204`**。
+- 两张名表 `R1`/`R2`/`R4` 全 `ABSENT`（`no-production-caller`），`R3` 仅 `nonMigrated.initNameMaps`；`Default Settings` 的 `R3` 为 1 `migrated` + 1 `nonMigrated.addAllValues`。
+- 落字：片设计 `:284`（§4.1 `M1` 行）、`:14`/`:21`（文首）、`:163`（§2.1 结论）、`STAGE-INDEX.md:50`、`:207`、`:242`。
+
+### 四、§4.1/§4.3 十一条逐条处置
+
+| # | 待补条目 | 处置 | 落点 |
+|---:|---|---|---|
+| 1 | `M1` 交付物未写产出工具与执行形态 | **改**：补 `tools/ls5d-m1/SettingsReadTrace.java` + `run-ls5d-settings-trace.sh`，写明无 headless 发行包时走 `db.DBHandle(File)` 只读直开 `.gbf` | 设计 `:284` |
+| 2 | 缺 trace 三列口径与 `table` 标识集合 | **改**：`table`/`entry`/`caller` 三列；`table`＝四表名（空格换 `_`）或 `<主表>#0` | 设计 `:269` |
+| 3 | `M1` 行状态仍写「未开工（①⑤ 未闭）」 | **改**：改「已闭（2026-12-24）」并附 trace 读数 | 设计 `:284` |
+| 4 | §2.5 第 3 步「骨架未落」 | **改**：「已落（PR #89 `6a8ef52b`）」——`SettingsNativeRowSwitch` 默认 `false`、零产品调用点、`SettingsNativeRowSwitchTest` 10 例 | 设计 `:204` |
+| 5 | `caller` 矩阵与计数面未进片设计 | **改**：补 `migrated` / `nonMigrated.addAllValues` / `nonMigrated.initNameMaps` / 删路径复用同入口不重复出数据行；`rowReads` 只计真正触表那次、`addAllValues` 单列 `fullScans`（`M2` 再扩） | 设计 `:271` |
+| 6 | §3.6 缺入口→表标识映射 | **改**：`R1`/`R4` 记 `<主表>#0`；名表 `R1`/`R4` 记 `ABSENT reason=no-indexed-column`；名表 `R2` 记 `ABSENT reason=no-production-caller` | 设计 `:268` |
+| 7 | §4.3 必交清单缺 `read-trace.txt` | **改**：加入每腿必交，注明工具与执行形态见 §4.1 | 设计 `:370` |
+| 8 | `<leg>` 只有 `java\|native` | **改**：补 `switchoff`（五开关全 `false` 单腿基线，`nativeL2IndexRow` 必须显式钉 `false`） | 设计 `:366` |
+| 9 | 缺 trace 首尾行固定字段 | **改**：首行 `LEG requested ...` 记五开关请求值；尾行 `RESULT ... tables/present/absent` + `TRACE-FNV` 派生行（比较时排除） | 设计 `:372` |
+| 10 | 缺 trace 边界声明 | **改**：不含 digest/oracle、不做行等价断言、不采样 `NativeIndexFieldIterator` 计数（`C2(c)`/`C5` 归 M0 ① 与 `M2`） | 设计 `:373` |
+| 11 | 缺原始 trace 落盘位置口径 | **改**：原始在 `/home/trae/ls5d-m1-evidence/20261224-{npp,node}/`，仓库只存报告与 sha256（同 DA230「证据只在 artifact」） | 设计 `:374` |
+
+> 11 条**全部改**，无「不改」项；无判据放宽、无历史 DA 正文改动。
+
+### 五、落点
+
+1. 本条（`DA-待发号`）。
+2. `design/l2-slice-datatype-settings-design.md`：`M1` 行 `:284`、`§2.5` 第 3/4 步 `:204`–`:205`、`§3.6` `:268`–`:271`、`§4.3` `:366`–`:374`、`§7.2` `:498`、文首 `:14`/`:21`、`§2.1` `:163`。
+3. `STAGE-INDEX.md`：`:50`、`:207`、`:242`（2026-12-24 `M1` 闭更新注）。
+4. `decision-log.md`：`:233` 索引行；`:243` 未发号条目 12 → 13 条、收号自检改「最大 `DA236`、建议 `DA242`、`DA237`–`DA241` 已占、本单写 `DA-待发号`」。
+
+### 六、残余与待 owner 裁定
+
+- **待 owner 裁定**：① `M2` 开工排期（`M1` 已闭、骨架已落，具备条件）；② 名表 `R1`/`R2`/`R4` 全 `ABSENT` 以 `no-production-caller` 作为 `M1` 闭账依据是否接受（如不认，需补构造调用再测）；③ 原始 trace 是否入仓（现口径只存报告 + sha256）；④ `switchoff` 腿是否作常设第四腿（§4.3 已补名，`M2`/`M3` 是否必跑待定）。
+- 证据在分支 `docs/ls5d-m1-trace` 与 `/home/trae/ls5d-m1-evidence/`，未入 `master`。
+- `4193` 待订正位置与本片无关，未动（见前单）。
