@@ -25,9 +25,9 @@ import generic.test.AbstractGenericTest;
 /**
  * LS-5d skeleton contract (design §6): {@code ghidra.db.nativeSettingsRowCodec.enabled}
  * defaults OFF, classifies exactly the two Settings schema shapes by shape only,
- * and its three read-entry counters stay inert while the switch is off. No
- * adapter is wired, so enabling it changes no behaviour today (design §5.4
- * rollback clause).
+ * and its four read-entry counters stay inert while the switch is off. LS-5d M2
+ * wires the adapter for counting only, so enabling it still changes no behaviour
+ * (design §5.4 rollback clause).
  * <p>
  * The switch must stay independent of the LS-5a/5b/5c switches and of the three
  * global C7 switches ({@code ghidra.db.nativeBufferMgr.enabled} /
@@ -230,11 +230,13 @@ public class SettingsNativeRowSwitchTest extends AbstractGenericTest {
 		long reads = SettingsNativeRowSwitch.rowReads();
 		long nativeDecodes = SettingsNativeRowSwitch.nativeDecodes();
 		long javaDecodes = SettingsNativeRowSwitch.javaDecodes();
+		long fullScans = SettingsNativeRowSwitch.fullScans();
 		String textBefore = SettingsNativeRowSwitch.countersText();
 
 		SettingsNativeRowSwitch.recordRowRead();
 		SettingsNativeRowSwitch.recordIndexDecode(true);
 		SettingsNativeRowSwitch.recordIndexDecode(false);
+		SettingsNativeRowSwitch.recordFullScan();
 
 		assertEquals("the switch off must leave rowReads inert", reads,
 			SettingsNativeRowSwitch.rowReads());
@@ -242,6 +244,8 @@ public class SettingsNativeRowSwitchTest extends AbstractGenericTest {
 			SettingsNativeRowSwitch.nativeDecodes());
 		assertEquals("the switch off must leave javaDecodes inert", javaDecodes,
 			SettingsNativeRowSwitch.javaDecodes());
+		assertEquals("the switch off must leave fullScans inert", fullScans,
+			SettingsNativeRowSwitch.fullScans());
 		assertEquals("the switch off must not change the counter text", textBefore,
 			SettingsNativeRowSwitch.countersText());
 	}
@@ -252,6 +256,7 @@ public class SettingsNativeRowSwitchTest extends AbstractGenericTest {
 		long reads = SettingsNativeRowSwitch.rowReads();
 		long nativeDecodes = SettingsNativeRowSwitch.nativeDecodes();
 		long javaDecodes = SettingsNativeRowSwitch.javaDecodes();
+		long fullScans = SettingsNativeRowSwitch.fullScans();
 
 		SettingsNativeRowSwitch.recordRowRead();
 		assertEquals(reads + 1, SettingsNativeRowSwitch.rowReads());
@@ -266,10 +271,15 @@ public class SettingsNativeRowSwitchTest extends AbstractGenericTest {
 			SettingsNativeRowSwitch.javaDecodes());
 		assertEquals(nativeDecodes + 1, SettingsNativeRowSwitch.nativeDecodes());
 
+		SettingsNativeRowSwitch.recordFullScan();
+		assertEquals("addAllValues has its own full-scan bucket", fullScans + 1,
+			SettingsNativeRowSwitch.fullScans());
+
 		String text = SettingsNativeRowSwitch.countersText();
 		assertTrue("counters text must start with rowReads", text.startsWith("rowReads="));
 		assertTrue("counters text must carry nativeDecodes", text.contains(" nativeDecodes="));
 		assertTrue("counters text must carry javaDecodes", text.contains(" javaDecodes="));
+		assertTrue("counters text must carry fullScans", text.contains(" fullScans="));
 
 		System.out.println("WIRING-COUNTS settings " + SettingsNativeRowSwitch.countersText());
 	}

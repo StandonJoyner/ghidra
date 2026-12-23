@@ -210,7 +210,8 @@ public abstract class ProgramBasedDataTypeManagerDB extends DataTypeManagerDB
 			instanceSettingsCache.clear();
 			boolean changed = false;
 			Address dataAddr = getDataSettingsAddress(data);
-			Field[] keys = instanceSettingsAdapter.getSettingsKeys(addrMap.getKey(dataAddr, false));
+			Field[] keys = instanceSettingsAdapter.getSettingsKeysForDeletion(
+				addrMap.getKey(dataAddr, false));
 			for (Field key : keys) {
 				instanceSettingsAdapter.removeSettingsRecord(key.getLongValue());
 				changed = true;

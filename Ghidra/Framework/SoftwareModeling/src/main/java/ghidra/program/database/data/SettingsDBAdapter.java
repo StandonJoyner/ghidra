@@ -217,6 +217,18 @@ abstract class SettingsDBAdapter {
 	abstract Field[] getSettingsKeys(long associationId) throws IOException;
 
 	/**
+	 * Get settings record keys for a delete orchestration. This is the same read as
+	 * {@link #getSettingsKeys(long)}, but the LS-5d M2 counters tag it
+	 * {@code nonMigrated.*} and do not move {@code rowReads} (design §3.6/§4.2).
+	 * @param associationId ID associated with the use of a setting (e.g., address-key, datatype-ID)
+	 * @return settings record keys returned as LongFields within Field array
+	 * @throws IOException if there was a problem accessing the database
+	 */
+	Field[] getSettingsKeysForDeletion(long associationId) throws IOException {
+		return getSettingsKeys(associationId);
+	}
+
+	/**
 	 * Remove all settings records for specified associationId.
 	 * @param associationId ID associated with the use of a setting (e.g., address-key, datatype-ID)
 	 * @throws IOException if there was a problem accessing the database
@@ -247,6 +259,18 @@ abstract class SettingsDBAdapter {
 	 * @throws IOException if there was a problem accessing the database
 	 */
 	abstract DBRecord getSettingsRecord(long settingsId) throws IOException;
+
+	/**
+	 * Get the specified settings record for a delete orchestration. This is the
+	 * same read as {@link #getSettingsRecord(long)}, but the LS-5d M2 counters tag
+	 * it {@code nonMigrated.*} and do not move {@code rowReads} (design §3.6/§4.2).
+	 * @param settingsId key for the record
+	 * @return record corresponding to settingsID or null
+	 * @throws IOException if there was a problem accessing the database
+	 */
+	DBRecord getSettingsRecordForDeletion(long settingsId) throws IOException {
+		return getSettingsRecord(settingsId);
+	}
 
 	/**
 	 * Get the settings record which corresponds to a specific associatedId and setting name.

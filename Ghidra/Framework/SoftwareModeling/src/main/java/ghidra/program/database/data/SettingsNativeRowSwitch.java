@@ -27,8 +27,11 @@ import db.StringField;
  * LS-5d feature switch for the native Settings row codec
  * ({@code ghidra.db.nativeSettingsRowCodec.enabled}, default off).
  * <p>
- * <b>The skeleton ships the switch, the schema classifier and the read-entry
- * counters only</b> (design §6): zero product call sites, no consumer, so
+ * <b>{@code M0} shipped the switch, the schema classifier and the read-entry
+ * counters; {@code M2} wires the four read entry points at
+ * {@link SettingsDBAdapterV1}'s own table call sites for counting only</b>
+ * (design §3.6, §4.1 {@code M2}): the adapter still uses the same
+ * {@code findRecords}/{@code getRecord}/{@code iterator} calls as before, so
  * flipping this switch alone changes no behaviour and produces the same bytes as
  * the Java path (design §5.4 rollback clause; contract §10.9). Which storage
  * serves a row is still decided inside {@code db.NativeTableStorage} by the
@@ -41,19 +44,23 @@ import db.StringField;
  * {@code ReferenceNativeRowSwitch} and LS-8 {@code RelocationNativeRowSwitch}).
  * <p>
  * Counter semantics (design §3.6/§4.2): only the four read entry points are
- * counted, because {@code M1} is the read-only leg and the design fixed the read
- * entry set at four (R1 {@code Table.findRecords(Field,int)}, R2
- * {@code Table.getRecord(long)}, R3 {@code Table.iterator()}, R4
- * {@code Table.indexIterator(int,Field,Field,boolean)}). R1 and R4 are
- * index-backed, so they additionally land in one of the two decode buckets.
- * Write and delete counters are deliberately absent: the design's write leg
- * ({@code M2}) has not fixed a write-surface list yet, and a counter with no
- * defined surface would only look like evidence.
+ * counted, and only for the {@code migrated} caller tag. R1
+ * ({@code Table.findRecords(Field,int)}) and R4
+ * ({@code Table.indexIterator(int,Field,Field,boolean)}) read through the main
+ * table's {@code #0} index sibling, so they additionally land in one of the two
+ * decode buckets. R2 ({@code Table.getRecord(long)}) is counted at the row touch
+ * itself, never on a {@code SettingsCache} hit above the adapter. R3
+ * ({@code Table.iterator()}) counts only the adapter read entry; the
+ * {@code addAllValues} full scan has its own {@code fullScans} counter, and the
+ * delete paths plus {@code initNameMaps} are tagged {@code nonMigrated.*} and do
+ * not move any counter. The two name tables have no production R1/R2/R4 caller
+ * (no index, and {@code initNameMaps} is their only iterator), so they are wired
+ * as no-ops. Write and delete counters are deliberately absent: this milestone
+ * wires the read side only, and a counter with no defined surface would only look
+ * like evidence.
  * <p>
- * Every counting entry point is inert while the switch is off, so the later
- * wiring keeps the Java path's behaviour and bytes untouched; a counter reading
- * zero because nothing was wired proves nothing (design §4.1 anti-vacuity gate,
- * DA231 §4.4.1).
+ * Every counting entry point is inert while the switch is off, so the wiring
+ * keeps the Java path's behaviour and bytes untouched (design §5.4).
  */
 final class SettingsNativeRowSwitch {
 
@@ -73,15 +80,20 @@ final class SettingsNativeRowSwitch {
 	}
 
 	/*
-	 * rowReads       read entry points created on the classified tables (R1-R4).
-	 *                A full scan (R3) counts here only.
+	 * rowReads       read entry points created on the classified main table (R1-R4,
+	 *                migrated caller tag only). A full scan (R3) counts here only.
 	 * nativeDecodes  those index-backed reads (R1/R4) that asked the kernel for
 	 *                the index stream (ghidra.db.nativeL2IndexRow on).
 	 * javaDecodes    the complement of nativeDecodes for the same index read.
+	 * fullScans      full-table scans issued by addAllValues
+	 *                (nonMigrated.addAllValues). Kept separate from rowReads
+	 *                because suggestion-value collection is not an indexed read
+	 *                path (design §3.2).
 	 */
 	private static final AtomicLong ROW_READS = new AtomicLong();
 	private static final AtomicLong NATIVE_DECODES = new AtomicLong();
 	private static final AtomicLong JAVA_DECODES = new AtomicLong();
+	private static final AtomicLong FULL_SCANS = new AtomicLong();
 
 	private SettingsNativeRowSwitch() {
 	}
@@ -139,6 +151,18 @@ final class SettingsNativeRowSwitch {
 		}
 	}
 
+	/**
+	 * Count one full-table scan issued by {@code addAllValues}. This is the
+	 * {@code nonMigrated.addAllValues} surface and deliberately does not feed
+	 * {@link #rowReads()}.
+	 */
+	static void recordFullScan() {
+		if (!isEnabled()) {
+			return;
+		}
+		FULL_SCANS.incrementAndGet();
+	}
+
 	static long rowReads() {
 		return ROW_READS.get();
 	}
@@ -151,12 +175,16 @@ final class SettingsNativeRowSwitch {
 		return JAVA_DECODES.get();
 	}
 
+	static long fullScans() {
+		return FULL_SCANS.get();
+	}
+
 	/**
-	 * @return the three counters as one deterministic line fragment
+	 * @return the four counters as one deterministic line fragment
 	 */
 	static String countersText() {
 		return "rowReads=" + rowReads() + " nativeDecodes=" + nativeDecodes() + " javaDecodes=" +
-			javaDecodes();
+			javaDecodes() + " fullScans=" + fullScans();
 	}
 
 	/**
