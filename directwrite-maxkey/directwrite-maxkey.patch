@@ -1,0 +1,1415 @@
+diff --git a/Ghidra/Framework/DB/src/main/java/db/NativeA13Write.java b/Ghidra/Framework/DB/src/main/java/db/NativeA13Write.java
+index 7d8d6fcb..c9aec609 100644
+--- a/Ghidra/Framework/DB/src/main/java/db/NativeA13Write.java
++++ b/Ghidra/Framework/DB/src/main/java/db/NativeA13Write.java
+@@ -216,6 +216,13 @@ public final class NativeA13Write {
+ 					outRoot);
+ 			adoptRoot(table, rc, outRoot);
+ 			check(rc, "gn_addr_map_put_entries");
++			// The kernel writes the dense keys 0..n-1 under one lock and persists
++			// the last one in master column 7. The shell's TableRecord mirror is
++			// only raised by putRecord, so without this a save rewrites the dirty
++			// master record with the stale mark and a reopen reuses a key.
++			if (names.length > 0) {
++				table.updateMaxKeyFromNative(names.length - 1);
++			}
+ 		}
+ 		catch (java.io.IOException | RuntimeException e) {
+ 			throw e;
+@@ -252,7 +259,12 @@ public final class NativeA13Write {
+ 				outRoot);
+ 			adoptRoot(table, rc, outRoot);
+ 			check(rc, "gn_addr_map_append_entry");
+-			return outKey.get(ValueLayout.JAVA_LONG, 0);
++			long writtenKey = outKey.get(ValueLayout.JAVA_LONG, 0);
++			// The kernel raised and persisted the mark for this row (master column
++			// 7). Adopt it so the save's master flush can not write the stale value
++			// back and the next open can not reuse the key.
++			table.updateMaxKeyFromNative(writtenKey);
++			return writtenKey;
+ 		}
+ 		catch (java.io.IOException | RuntimeException e) {
+ 			throw e;
+@@ -337,7 +349,12 @@ public final class NativeA13Write {
+ 			if (outInserted.get(ValueLayout.JAVA_BYTE, 0) != 1) {
+ 				throw new IllegalStateException("gn_fb_append_row reported a replace, not a create");
+ 			}
+-			return outKey.get(ValueLayout.JAVA_LONG, 0);
++			long writtenKey = outKey.get(ValueLayout.JAVA_LONG, 0);
++			// The kernel raised and persisted the mark for this row (master column
++			// 7). Adopt it so the save's master flush can not write the stale value
++			// back and the next open can not reuse the key.
++			table.updateMaxKeyFromNative(writtenKey);
++			return writtenKey;
+ 		}
+ 	}
+ 
+diff --git a/Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java b/Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java
+index e461fc99..a1f1423e 100644
+--- a/Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java
++++ b/Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java
+@@ -3513,6 +3513,24 @@ public final class NativeMemoryView {
+ 		table.updateMaxKeyFromNative(key);
+ 	}
+ 
++	/**
++	 * Adopt the high-water mark the kernel persisted for {@code table} (master
++	 * column 7) instead of a key the caller holds.
++	 * <p>
++	 * Bridged here for the memory-map adapter, whose structure commit is a direct
++	 * write: the kernel raises the mark on every row it writes, so a save that
++	 * rewrites the (already dirty) master record with the shell's stale mirror
++	 * would persist a mark below the rows and the next open would reuse a key an
++	 * existing row owns.
++	 * @param table the table the write belongs to, may be null
++	 * @throws java.io.IOException if the native storage can not report its key state
++	 */
++	public static void syncMaxKeyFromNative(Table table) throws java.io.IOException {
++		if (table != null) {
++			table.syncMaxKeyFromNative();
++		}
++	}
++
+ 	/**
+ 	 * One structure operation (header {@code GnMemStructOp}).
+ 	 * @param kind {@code GN_MEM_STRUCT_*}
+diff --git a/Ghidra/Framework/DB/src/main/java/db/Table.java b/Ghidra/Framework/DB/src/main/java/db/Table.java
+index 0edd9ed8..57dc14a4 100644
+--- a/Ghidra/Framework/DB/src/main/java/db/Table.java
++++ b/Ghidra/Framework/DB/src/main/java/db/Table.java
+@@ -373,6 +373,33 @@ public class Table {
+ 		}
+ 	}
+ 
++	/**
++	 * Adopt the high-water mark the kernel itself persisted for this table
++	 * (master-record column 7), so a save can not write a stale mark back.
++	 * <p>
++	 * The direct-write seams ({@code NativeA13Write}, the memory structure
++	 * commit) write rows through the kernel, and the kernel raises and persists
++	 * the mark on every one of those puts; the Java mirror in
++	 * {@link TableRecord} is only raised by {@link #putNativeRecord}. A later
++	 * {@code MasterTable.flush()} rewrites every dirty record - and adopting a
++	 * root already made this one dirty - so the stale mark would be persisted
++	 * and the next open would hand out a key an existing row already owns
++	 * ({@code put} replaces on an equal key).
++	 * <p>
++	 * Unlike {@link #updateMaxKeyFromNative} this reads the value from the
++	 * engine, so it also covers a write whose key the caller does not hold (a
++	 * rolled-back batch never lowers the kernel's mark). It is idempotent: a
++	 * table on the Java backend, an unbound mark ({@code Long.MIN_VALUE}) or a
++	 * mark already adopted changes nothing.
++	 * @throws IOException if the native storage can not report its key state
++	 */
++	void syncMaxKeyFromNative() throws IOException {
++		TableStorage storage = getNativeStorage();
++		if (storage instanceof NativeTableStorage nativeStorage) {
++			updateMaxKeyFromNative(nativeStorage.keyState()[0]);
++		}
++	}
++
+ 	/**
+ 	 * Mark this table as modified by a kernel write that bypassed the Java
+ 	 * B-tree (secondary-index maintenance, DA134).
+diff --git a/Ghidra/Framework/DB/src/test/java/db/DirectWriteMaxKeyTest.java b/Ghidra/Framework/DB/src/test/java/db/DirectWriteMaxKeyTest.java
+new file mode 100644
+index 00000000..27d69818
+--- /dev/null
++++ b/Ghidra/Framework/DB/src/test/java/db/DirectWriteMaxKeyTest.java
+@@ -0,0 +1,277 @@
++/* ###
++ * IP: GHIDRA
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package db;
++
++import static org.junit.Assert.*;
++
++import java.io.File;
++import java.io.IOException;
++
++import org.junit.After;
++import org.junit.Assume;
++import org.junit.Before;
++import org.junit.Test;
++
++import db.buffers.BufferFile;
++import db.buffers.BufferFileManager;
++import db.buffers.LocalManagedBufferFile;
++import generic.test.AbstractGenericTest;
++import utilities.util.FileUtilities;
++import ghidra.util.exception.CancelledException;
++
++/**
++ * G1 direct-write seam (D015/D016/D017/D020): a row the kernel writes raises and
++ * persists the table's high-water mark (master-record column 7), while the Java
++ * {@code TableRecord} mirror is only raised by {@code putRecord}. Before this
++ * unit the mark stayed behind, the next {@code MasterTable.flush()} wrote the
++ * stale value back, and a reopen handed out a key an existing row already owned
++ * (the kernel put is insert-or-replace, so the row was silently replaced).
++ * <p>
++ * The tests drive the real A13 exports ({@code gn_fb_append_row},
++ * {@code gn_addr_map_put_entries}, {@code gn_addr_map_append_entry}) against a
++ * native {@link DBHandle} and assert the two invariants the fix establishes:
++ * <ol>
++ * <li>after the write and after the commit (the flush), the mirror, the master
++ * column and the kernel's {@code gn_table_key_state} mark all agree;</li>
++ * <li>after a save and reopen the next create takes {@code mark + 1} and the
++ * table holds two rows, not one replaced row.</li>
++ * </ol>
++ * Skipped when the native table layer or the A13 kernel is unavailable
++ * ({@code -I docs/programdb/tools/native-table.init.gradle} plus
++ * {@code -Dghidra.db.nativeA13Write.enabled=true}).
++ */
++public class DirectWriteMaxKeyTest extends AbstractGenericTest {
++
++	private static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
++	private static final String BUFFERMGR_SWITCH = "ghidra.db.nativeBufferMgr.enabled";
++	private static final String MANAGED_SWITCH = "ghidra.db.nativeManaged.enabled";
++	private static final String A13_SWITCH = "ghidra.db.nativeA13Write.enabled";
++
++	private static final int NAME_COL = 0;
++
++	private static final String FILE_BYTES_TABLE = "File Bytes";
++	private static final Schema FILE_BYTES_SCHEMA = new Schema(0, LongField.INSTANCE, "Key",
++		new Field[] { StringField.INSTANCE, LongField.INSTANCE, LongField.INSTANCE,
++			BinaryField.INSTANCE, BinaryField.INSTANCE },
++		new String[] { "Filename", "Offset", "Size", "Chain Buffer IDs",
++			"Layered Chain Buffer IDs" },
++		null);
++
++	private static final String ADDRESS_MAP_TABLE = "ADDRESS MAP";
++	private static final Schema ADDRESS_MAP_SCHEMA = new Schema(0, LongField.INSTANCE, "Key",
++		new Field[] { StringField.INSTANCE, IntField.INSTANCE, BooleanField.INSTANCE },
++		new String[] { "Space Name", "Segment", "Deleted" }, null);
++
++	private File testDir;
++	private DBHandle dbh;
++	private BufferFileManager fileMgr;
++	private BufferFile bfile;
++
++	private String savedTableSwitch;
++	private String savedBufferMgrSwitch;
++	private String savedManagedSwitch;
++	private String savedA13Switch;
++
++	@Before
++	public void setUp() throws Exception {
++		savedTableSwitch = System.getProperty(TABLE_SWITCH);
++		savedBufferMgrSwitch = System.getProperty(BUFFERMGR_SWITCH);
++		savedManagedSwitch = System.getProperty(MANAGED_SWITCH);
++		savedA13Switch = System.getProperty(A13_SWITCH);
++		System.setProperty(TABLE_SWITCH, "true");
++		System.setProperty(BUFFERMGR_SWITCH, "true");
++		System.setProperty(MANAGED_SWITCH, "true");
++		System.setProperty(A13_SWITCH, "true");
++
++		testDir = createTempDirectory(getClass().getSimpleName());
++		dbh = new DBHandle(256, 4 * 1024 * 1024);
++		if (dbh.getBufferMgr() == null || dbh.getBufferMgr().getNativeHandle() == 0) {
++			Assume.assumeTrue(
++				"native BufferMgr unavailable (switch off, DLL or build-id missing)", false);
++		}
++		Assume.assumeTrue("native A13 write kernel is not available",
++			NativeA13Write.isAvailable());
++	}
++
++	@After
++	public void tearDown() throws Exception {
++		restore(TABLE_SWITCH, savedTableSwitch);
++		restore(BUFFERMGR_SWITCH, savedBufferMgrSwitch);
++		restore(MANAGED_SWITCH, savedManagedSwitch);
++		restore(A13_SWITCH, savedA13Switch);
++		if (dbh != null) {
++			dbh.close();
++			dbh = null;
++		}
++		if (bfile != null) {
++			bfile.close();
++			bfile = null;
++		}
++		fileMgr = null;
++		FileUtilities.deleteDir(testDir);
++	}
++
++	/**
++	 * D016 + D015 + D020: a {@code File Bytes} create raises the mirror at once,
++	 * the commit's flush leaves column 7 at the kernel's mark, and the reopened
++	 * table appends instead of replacing.
++	 */
++	@Test
++	public void testFileBytesCreateKeepsThePersistedMarkAcrossAFlushAndReopen()
++			throws Exception {
++		Table table = createTable(FILE_BYTES_TABLE, FILE_BYTES_SCHEMA);
++
++		long key;
++		long txId = dbh.startTransaction();
++		try {
++			key = NativeA13Write.appendFileBytes(table, "a.bin", 0, 16, new int[] { 3 },
++				new int[] { 4 });
++			// D016/D020: the mirror follows the kernel immediately, not at the save.
++			assertEquals("the create's key must be adopted", key, table.getMaxKey());
++			assertEquals("the mirror must equal the kernel mark", key, kernelMaxKey(table));
++		}
++		finally {
++			dbh.endTransaction(txId, true);
++		}
++
++		// D015: MasterTable.flush() ran inside endTransaction; it must not have
++		// written a stale column 7.
++		assertEquals("the flush must persist the kernel's mark", kernelMaxKey(table),
++			masterMaxKey(table));
++		assertEquals("the mirror and the persisted mark must agree", masterMaxKey(table),
++			table.getMaxKey());
++
++		saveAndReopen();
++		Table reloaded = dbh.getTable(FILE_BYTES_TABLE);
++		assertNotNull(reloaded);
++		assertEquals("the reopened mark must be the kernel's", key, reloaded.getMaxKey());
++		assertEquals("the next key continues above the row", key + 1, reloaded.getKey());
++
++		long second;
++		long txId2 = dbh.startTransaction();
++		try {
++			second = NativeA13Write.appendFileBytes(reloaded, "b.bin", 16, 16, new int[] { 5 },
++				new int[] { 6 });
++		}
++		finally {
++			dbh.endTransaction(txId2, true);
++		}
++		assertEquals("the second create takes the next key", key + 1, second);
++		assertEquals("the second create must append, not replace", 2,
++			reloaded.getRecordCount());
++		DBRecord secondRow = reloaded.getRecord(second);
++		assertNotNull("the second row must exist", secondRow);
++		assertEquals("b.bin", secondRow.getString(NAME_COL));
++		DBRecord firstRow = reloaded.getRecord(key);
++		assertNotNull("the first row must survive", firstRow);
++		assertEquals("a.bin", firstRow.getString(NAME_COL));
++	}
++
++	/**
++	 * D017 + D020: the dense {@code setEntries} batch and the explicit
++	 * {@code addBaseAddress} append both leave the mirror at the last key the
++	 * kernel wrote, so the flush persists the same mark the kernel did.
++	 */
++	@Test
++	public void testAddressMapBatchAndAppendAdoptTheirKeys() throws Exception {
++		Table table = createTable(ADDRESS_MAP_TABLE, ADDRESS_MAP_SCHEMA);
++
++		long txId = dbh.startTransaction();
++		try {
++			NativeA13Write.get().putEntries(table, new String[] { "ram", "ov_1" },
++				new int[] { 0, 2 }, new boolean[] { false, false });
++			assertEquals("the dense batch's last key must be adopted", 1, table.getMaxKey());
++			assertEquals("the mirror must equal the kernel mark", 1, kernelMaxKey(table));
++
++			long appended = NativeA13Write.get().appendEntry(table, 2, "ov_2", 0, false);
++			assertEquals(2, appended);
++			assertEquals("the append's key must be adopted", 2, table.getMaxKey());
++			assertEquals(2, kernelMaxKey(table));
++		}
++		finally {
++			dbh.endTransaction(txId, true);
++		}
++
++		assertEquals("the flush must persist the kernel's mark", 2, masterMaxKey(table));
++		assertEquals(2, kernelMaxKey(table));
++
++		saveAndReopen();
++		Table reloaded = dbh.getTable(ADDRESS_MAP_TABLE);
++		assertNotNull(reloaded);
++		assertEquals("the reopened mark must be the kernel's", 2, reloaded.getMaxKey());
++		assertEquals("the next key continues above the rows", 3, reloaded.getKey());
++		assertEquals("three rows, none replaced", 3, reloaded.getRecordCount());
++		DBRecord appendedRow = reloaded.getRecord(2);
++		assertNotNull("the appended row must exist", appendedRow);
++		assertEquals("ov_2", appendedRow.getString(NAME_COL));
++	}
++
++	/* ==================== fixtures ==================== */
++
++	private Table createTable(String name, Schema schema) throws IOException {
++		long txId = dbh.startTransaction();
++		try {
++			return dbh.createTable(name, schema);
++		}
++		finally {
++			dbh.endTransaction(txId, true);
++		}
++	}
++
++	/** The kernel's persisted mark for {@code table} (master column 7). */
++	private long kernelMaxKey(Table table) throws IOException {
++		TableStorage storage = table.getStorageForTest();
++		assertTrue("native table backend expected, got " + storage,
++			storage instanceof NativeTableStorage);
++		return ((NativeTableStorage) storage).keyState()[0];
++	}
++
++	/** The master-record mirror of {@code table} (column 7), the flush's source. */
++	private long masterMaxKey(Table table) {
++		int tableNum = table.getTableNum();
++		for (TableRecord tableRecord : dbh.getMasterTable().getTableRecords()) {
++			if (tableRecord.getTableNum() == tableNum) {
++				return tableRecord.getMaxKey();
++			}
++		}
++		fail("master record for table " + tableNum + " not found");
++		return Long.MIN_VALUE;
++	}
++
++	private void saveAndReopen() throws IOException, CancelledException {
++		BufferFileManager mgr = DBTestUtils.getBufferFileManager(testDir, "db");
++		BufferFile bf = new LocalManagedBufferFile(dbh.getBufferSize(), mgr, -1);
++		try {
++			dbh.saveAs(bf, true, null);
++		}
++		catch (CancelledException e) {
++			fail("saveAs cancelled: " + e.getMessage());
++		}
++		dbh.close();
++		fileMgr = mgr;
++		bfile = new LocalManagedBufferFile(fileMgr, true, -1, -1);
++		dbh = new DBHandle(bfile);
++	}
++
++	private static void restore(String property, String value) {
++		if (value == null) {
++			System.clearProperty(property);
++		}
++		else {
++			System.setProperty(property, value);
++		}
++	}
++}
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapter.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapter.java
+index f93cdd89..a274dc47 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapter.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapter.java
+@@ -355,6 +355,16 @@ abstract class MemoryMapDBAdapter {
+ 		// No native row writer behind this adapter: nothing to adopt.
+ 	}
+ 
++	/**
++	 * Adopt the high-water marks the kernel persisted for the two memory row
++	 * tables after a native row write. The default does nothing: an adapter
++	 * without native row writes has no mark to adopt.
++	 * @throws IOException if a native table can not report its key state
++	 */
++	void adoptRowMaxKeysFromNative() throws IOException {
++		// No native row writer behind this adapter: nothing to adopt.
++	}
++
+ 	/**
+ 	 * The next fresh key of the memory-block table. Reading it does not consume
+ 	 * the key; the kernel's row writes raise the table's high-water mark.
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3Base.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3Base.java
+index 25757153..d70a4c1d 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3Base.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBAdapterV3Base.java
+@@ -788,6 +788,26 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
+ 		NativeMemoryView.adoptRootFromNative(subBlockTable, subsRoot);
+ 	}
+ 
++	/**
++	 * Adopt the marks the kernel persisted for the two row tables a native write
++	 * touched.
++	 * <p>
++	 * The structure plan's fresh keys come from {@code Table.getKey()}, which is
++	 * the kernel's persisted mark (master column 7) plus one. A save rewrites the
++	 * dirty master records - the root adoption above made them dirty - with the
++	 * shell's stale mirror, so a reopen would hand out a key an existing row
++	 * already owns, and the kernel's insert-or-replace put would overwrite that
++	 * row. C11 ({@code createBlockRowsThroughKernel}) already adopts the keys it
++	 * received; the structure commit does not hold them all (a split may mint a
++	 * block key and several sub keys), so it adopts the kernel's persisted mark.
++	 * @throws IOException if a native table can not report its key state
++	 */
++	@Override
++	void adoptRowMaxKeysFromNative() throws IOException {
++		NativeMemoryView.syncMaxKeyFromNative(memBlockTable);
++		NativeMemoryView.syncMaxKeyFromNative(subBlockTable);
++	}
++
+ 	@Override
+ 	long nativeSubsTableHandle() throws IOException {
+ 		return NativeMemoryView.nativeTableHandle(subBlockTable);
+diff --git a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBBase.java b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBBase.java
+index 52cf86a1..b31cda4d 100644
+--- a/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBBase.java
++++ b/Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDBBase.java
+@@ -795,6 +795,14 @@ class MemoryMapDBBase {
+ 			// name the tree the tables are on even when the commit stopped half way,
+ 			// or a reopen reads the stale root (LS-1 M1b reopen failure).
+ 			adapter.adoptRowRootsFromNative(commit.blocksRoot(), commit.subsRoot());
++			// The commit writes both row tables through the kernel, which raises
++			// and persists each table's high-water mark (master column 7). Adopt
++			// the persisted marks here, with the roots and for the same reason: a
++			// commit that stopped half way already moved a mark, and the next save
++			// would otherwise write the shell's stale mirror back, after which a
++			// reopen hands out a key an existing row owns (the kernel's put is
++			// insert-or-replace).
++			adapter.adoptRowMaxKeysFromNative();
+ 			if (!commit.ok()) {
+ 				throw new IOException(view.lastError());
+ 			}
+diff --git a/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/mem/DirectWriteMaxKeyStructureTest.java b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/mem/DirectWriteMaxKeyStructureTest.java
+new file mode 100644
+index 00000000..c91e6348
+--- /dev/null
++++ b/Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/mem/DirectWriteMaxKeyStructureTest.java
+@@ -0,0 +1,265 @@
++/* ###
++ * IP: GHIDRA
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package ghidra.program.database.mem;
++
++import static org.junit.Assert.*;
++import static org.junit.Assume.assumeTrue;
++
++import java.io.ByteArrayInputStream;
++import java.io.IOException;
++import java.lang.reflect.Method;
++import java.util.*;
++
++import org.junit.*;
++
++import db.*;
++import generic.test.AbstractGenericTest;
++import ghidra.program.database.ProgramDB;
++import ghidra.program.database.map.AddressMapDB;
++import ghidra.program.model.address.*;
++import ghidra.program.model.lang.*;
++import ghidra.program.model.mem.MemoryBlock;
++import ghidra.program.util.DefaultLanguageService;
++import ghidra.util.Lock;
++import ghidra.util.task.TaskMonitor;
++
++/**
++ * G1 direct-write seam, memory-structure half (D015/D018): {@code runStructure}
++ * writes both row tables through the kernel, and the kernel raises and persists
++ * each table's high-water mark (master column 7). The Java mirror was raised
++ * only by {@code putRecord}, so a save wrote the stale mark back, a reopen read
++ * it through {@code gn_table_bind_master}, and the next split's fresh key
++ * named a row the previous split had written - {@code put} is
++ * insert-or-replace, so that row was silently replaced.
++ * <p>
++ * {@code resetNativeStorage()} drops the kernel handle exactly the way a
++ * reopen does: the next {@code Table.getKey()} re-binds the master record and
++ * hands out {@code column 7 + 1}. The test therefore asserts (a) the mirror is
++ * already level with the kernel when the transaction commits, (b) the flushed
++ * mark is the kernel's, and (c) the second split appends a row instead of
++ * replacing the first split's.
++ * <p>
++ * Skipped unless the native buffer manager and table projection are active
++ * ({@code -I docs/programdb/tools/native-table.init.gradle}).
++ */
++public class DirectWriteMaxKeyStructureTest extends AbstractGenericTest {
++
++	static final String SWITCH = "ghidra.db.nativeMem.enabled";
++	static final String TABLE_SWITCH = "ghidra.db.nativeTable.enabled";
++
++	private static final long BASE = 0x20000000L;
++	private static final String MEMORY_BLOCKS = "Memory Blocks";
++	private static final String SUB_BLOCKS = "Sub Memory Blocks";
++
++	private ProgramDB program;
++	private int ptxID;
++	private AddressFactory addressFactory;
++	private AddressMapDB addrMap;
++	private Lock lock;
++
++	@Before
++	public void setUp() throws Exception {
++		Language language = getLanguage("Toy:BE:64:default");
++		program = new ProgramDB("Test", language, language.getDefaultCompilerSpec(), this);
++		ptxID = program.startTransaction("test");
++		addressFactory = language.getAddressFactory();
++		addrMap = program.getAddressMap();
++		lock = new Lock("Test");
++	}
++
++	@After
++	public void tearDown() throws Exception {
++		System.clearProperty(SWITCH);
++		System.clearProperty(TABLE_SWITCH);
++		program.endTransaction(ptxID, true);
++		program.release(this);
++	}
++
++	/**
++	 * D018/D015: the split's keys are adopted before the commit, the flushed mark
++	 * is the kernel's, and a second split after the native storage re-opens adds
++	 * rows instead of overwriting the first split's block/sub rows.
++	 */
++	@Test
++	public void testSplitKeepsTheMarksAndTheReopenedSplitAppends() throws Exception {
++		try (Opened side = open()) {
++			assumeTrue("the native buffer manager must be active", side.mgr != 0);
++			MemoryMapDB memory = side.mem;
++			Table blocks = side.handle.getTable(MEMORY_BLOCKS);
++			Table subs = side.handle.getTable(SUB_BLOCKS);
++			assertNotNull("the memory row tables must exist", blocks);
++			assertNotNull(subs);
++
++			// One transaction: create (C11 already adopts its keys) then split
++			// (runStructure), which is the state that used to leave the mirror
++			// behind.
++			MemoryBlock block = memory.createInitializedBlock("A", address(BASE),
++				new ByteArrayInputStream(fill(0x5a, 0x400)), 0x400, TaskMonitor.DUMMY, false);
++			long blockKey = ((MemoryBlockDB) block).getID();
++			memory.split(block, address(BASE + 0x200));
++			MemoryBlock second = memory.getBlock(address(BASE + 0x200));
++			assertNotNull("the split must add a block", second);
++			long secondKey = ((MemoryBlockDB) second).getID();
++			assertTrue("a split gives the new half a fresh key", secondKey > blockKey);
++
++			// D015 before the flush: the mirror is already level with the kernel.
++			// getKey() asks the kernel (mark + 1), getMaxKey() is the mirror the
++			// flush writes, so these must agree.
++			assertEquals("the split's block key must be adopted before the save",
++				blocks.getKey() - 1, blocks.getMaxKey());
++			assertEquals("the split's sub keys must be adopted before the save",
++				subs.getKey() - 1, subs.getMaxKey());
++			assertEquals(secondKey, blocks.getMaxKey());
++
++			side.commit(); // MasterTable.flush()
++
++			// "Reopen" the native storage: the next getKey() re-binds the master
++			// record and reports the mark the flush persisted. Before the fix this
++			// was the pre-split mark, so it named the row the split just wrote.
++			resetNativeStorage(blocks);
++			resetNativeStorage(subs);
++			assertEquals("the flush must persist the kernel's block mark", secondKey + 1,
++				blocks.getKey());
++			assertEquals("the flush must persist the mirror's block mark", blocks.getMaxKey(),
++				blocks.getKey() - 1);
++			assertEquals("the flush must persist the mirror's sub mark", subs.getMaxKey(),
++				subs.getKey() - 1);
++
++			int blocksBefore = blocks.getRecordCount();
++			int subsBefore = subs.getRecordCount();
++			long subKeyOfSecond = keyOfFirstSubRow(subs, secondKey);
++			assertTrue("the first split's block must own a sub row", subKeyOfSecond >= 0);
++
++			side.begin();
++			MemoryBlock reopened = memory.getBlock(address(BASE + 0x200));
++			assertNotNull("the first split's block must be readable after the commit", reopened);
++			memory.split(reopened, address(BASE + 0x300));
++			side.commit();
++
++			assertEquals("the reopened split must add one block row, not replace one",
++				blocksBefore + 1, blocks.getRecordCount());
++			assertEquals("the reopened split must add one sub row, not replace one",
++				subsBefore + 1, subs.getRecordCount());
++			assertNotNull("the first split's block row must survive", blocks.getRecord(secondKey));
++			assertNotNull("the first split's sub row must survive",
++				subs.getRecord(subKeyOfSecond));
++			assertNoOrphanSubRows(blocks, subs);
++		}
++	}
++
++	/* ==================== fixtures ==================== */
++
++	private Opened open() throws Exception {
++		// C7: native is the only runtime.
++		System.setProperty(SWITCH, "true");
++		// the structure operations route through the kernel, which needs the table projection
++		System.setProperty(TABLE_SWITCH, "true");
++		DBHandle handle = new DBHandle();
++		// the adapter creates its tables in the constructor, so the transaction must be open first
++		long txID = handle.startTransaction();
++		long mgr = handle.getNativeBufferMgrHandle();
++		MemoryMapDB memory = new MemoryMapDB(handle, addrMap, true, lock);
++		MemoryMapDBAdapter adapter = new MemoryMapDBAdapterV3(handle, memory, 16, true);
++		memory.init(adapter, new FileBytesAdapterV0(handle, true));
++		memory.setDomainObject(program);
++		System.clearProperty(SWITCH);
++		System.clearProperty(TABLE_SWITCH);
++		return new Opened(memory, adapter, handle, mgr, txID);
++	}
++
++	/** The sub row whose `Parent ID` is `blockKey`, or -1 when none exists. */
++	private static long keyOfFirstSubRow(Table subs, long blockKey) throws IOException {
++		for (RecordIterator it = subs.iterator(); it.hasNext();) {
++			DBRecord record = it.next();
++			if (record.getLongValue(MemoryMapDBAdapterV3.V3_SUB_PARENT_ID_COL) == blockKey) {
++				return record.getKey();
++			}
++		}
++		return -1;
++	}
++
++	/** Every sub row must name a block row that exists (DA232's orphan rule). */
++	private static void assertNoOrphanSubRows(Table blocks, Table subs) throws IOException {
++		for (RecordIterator it = subs.iterator(); it.hasNext();) {
++			DBRecord record = it.next();
++			long parent = record.getLongValue(MemoryMapDBAdapterV3.V3_SUB_PARENT_ID_COL);
++			assertNotNull("sub row " + record.getKey() + " names missing block " + parent,
++				blocks.getRecord(parent));
++		}
++	}
++
++	/**
++	 * {@code Table.resetNativeStorage} is package private in {@code db}; dropping
++	 * the handle is exactly what a reopen does to it - the next key allocation
++	 * re-binds the master record and reads column 7 again.
++	 */
++	private static void resetNativeStorage(Table table) throws Exception {
++		Method method = Table.class.getDeclaredMethod("resetNativeStorage");
++		method.setAccessible(true);
++		method.invoke(table);
++	}
++
++	private static byte[] fill(int value, int length) {
++		byte[] bytes = new byte[length];
++		Arrays.fill(bytes, (byte) value);
++		return bytes;
++	}
++
++	private Address address(long offset) {
++		return addressFactory.getDefaultAddressSpace().getAddress(offset);
++	}
++
++	private static Language getLanguage(String languageName) throws LanguageNotFoundException {
++		return DefaultLanguageService.getLanguageService().getLanguage(new LanguageID(languageName));
++	}
++
++	private static final class Opened implements AutoCloseable {
++		final MemoryMapDB mem;
++		final MemoryMapDBAdapter adapter;
++		final DBHandle handle;
++		final long mgr;
++		private long txID;
++		private boolean txOpen;
++
++		Opened(MemoryMapDB mem, MemoryMapDBAdapter adapter, DBHandle handle, long mgr,
++				long txID) {
++			this.mem = mem;
++			this.adapter = adapter;
++			this.handle = handle;
++			this.mgr = mgr;
++			this.txID = txID;
++			this.txOpen = true;
++		}
++
++		void begin() throws Exception {
++			txID = handle.startTransaction();
++			txOpen = true;
++		}
++
++		void commit() throws Exception {
++			if (txOpen) {
++				handle.endTransaction(txID, true);
++				txOpen = false;
++			}
++		}
++
++		@Override
++		public void close() throws Exception {
++			commit();
++			handle.close();
++		}
++	}
++}
+diff --git a/native/ghidra-native/tests/directwrite_maxkey_stale_no_jvm.rs b/native/ghidra-native/tests/directwrite_maxkey_stale_no_jvm.rs
+new file mode 100644
+index 00000000..a1a4877b
+--- /dev/null
++++ b/native/ghidra-native/tests/directwrite_maxkey_stale_no_jvm.rs
+@@ -0,0 +1,671 @@
++//! The G1 direct-write seam (D015/D016/D017/D018): the kernel raises and
++//! persists a table's high-water mark (master-record column 7) on every row it
++//! writes, while the Java `TableRecord` mirror is raised only by
++//! `Table.putRecord`. A direct write (A13 `File Bytes` / `Address Map`, and the
++//! structure commit) therefore leaves the mirror behind, and the next
++//! `MasterTable.flush()` writes the stale value back. On reopen
++//! `gn_table_bind_master` loads that stale mark, `gn_table_alloc_key` names a
++//! key an existing row already owns, and the kernel's `put` is
++//! insert-or-replace - so the row is silently replaced.
++//!
++//! These cases pin the *kernel* half of that chain, because the fix lives in
++//! the shell (`Table.syncMaxKeyFromNative` after each direct write). They do
++//! not fail on the unfixed shell: they are the contract the shell must satisfy,
++//! namely (a) `gn_table_key_state` reports the mark the master record holds, so
++//! a stale flush lowers it and the shell has to adopt the kernel's value before
++//! saving, (b) a structure commit given an occupied fresh key replaces the row
++//! instead of refusing it, and (c) `gn_fb_append_row` refuses the same
++//! collision with `GN_E_DUPLICATE_KEY` instead of replacing.
++//!
++//! Shape mirrors `subs_key_stale_mark_no_jvm.rs`: a real persisted master table,
++//! a flush that writes the stale mark back, a close/reopen at the roots the
++//! master names, then the write that collides.
++
++#![allow(unused_unsafe)]
++
++use ghidra_native::db::ffi_bmgr::{gn_bmgr_close, gn_bmgr_open};
++use ghidra_native::db::ffi_table::{
++    gn_table_alloc_key, gn_table_bind_master, gn_table_close, gn_table_get, gn_table_get_shape,
++    gn_table_has, gn_table_key_state, gn_table_open, gn_table_put, GnKeyState, GnTableShape,
++};
++use ghidra_native::db::file_bytes_row::{gn_fb_append_row, GnFileBytesRowV0};
++use ghidra_native::db::mem_struct::{
++    gn_mem_struct_commit_roots, gn_mem_struct_plan, GnMemStructOp, GnMemStructPlanRequest,
++    GnMemStructResult,
++};
++use ghidra_native::db::row_codec_memory::{
++    gn_mem_encode_block_row_v3, gn_mem_encode_sub_row_v3, GnMemBlockRowV3, GnMemSubRowV3,
++};
++use std::ffi::CStr;
++
++const GN_OK: i32 = 0;
++const GN_E_DUPLICATE_KEY: i32 = -12;
++
++const MASTER_FIELDS: [u8; 9] = [4, 2, 2, 0, 5, 4, 2, 3, 2];
++const BLOCK_FIELDS: [u8; 7] = [4, 4, 4, 0, 3, 3, 2];
++const SUB_FIELDS: [u8; 6] = [3, 0, 3, 3, 2, 3];
++/// The real V0 `File Bytes` schema: String, Long, Long, Binary, Binary.
++const FILE_BYTES_FIELDS: [u8; 5] = [4, 3, 3, 5, 5];
++
++const BLOCKS_TABLE_NUM: i64 = 2;
++const SUBS_TABLE_NUM: i64 = 3;
++const FILE_BYTES_TABLE_NUM: i64 = 5;
++
++const OP_SPLIT: u32 = 1;
++const UNINITIALIZED: u8 = 3;
++
++fn last_error() -> String {
++    unsafe { CStr::from_ptr(ghidra_native::gn_last_error()) }
++        .to_string_lossy()
++        .into_owned()
++}
++
++fn be4(v: i32) -> [u8; 4] {
++    (v as u32).to_be_bytes()
++}
++
++/// A master-table `TableRecord` body with `maxKey` in column 7.
++fn master_body(max_key: i64) -> Vec<u8> {
++    let mut body = Vec::new();
++    body.extend_from_slice(&be4(4));
++    body.extend_from_slice(b"Data");
++    body.extend_from_slice(&be4(0));
++    body.extend_from_slice(&(-1i32).to_be_bytes());
++    body.push(3);
++    body.extend_from_slice(&be4(1));
++    body.push(2);
++    body.extend_from_slice(&be4(5));
++    body.extend_from_slice(b"Value");
++    body.extend_from_slice(&(-1i32).to_be_bytes());
++    body.extend_from_slice(&max_key.to_be_bytes());
++    body.extend_from_slice(&be4(0));
++    body
++}
++
++fn encode_block(row: &GnMemBlockRowV3) -> Vec<u8> {
++    let mut out = vec![0u8; 256];
++    let mut len = 0i32;
++    assert_eq!(
++        gn_mem_encode_block_row_v3(row, out.as_mut_ptr(), out.len() as i32, &mut len),
++        GN_OK
++    );
++    out.truncate(len as usize);
++    out
++}
++
++fn encode_sub(row: &GnMemSubRowV3) -> Vec<u8> {
++    let mut out = vec![0u8; 64];
++    let mut len = 0i32;
++    assert_eq!(
++        gn_mem_encode_sub_row_v3(row, out.as_mut_ptr(), out.len() as i32, &mut len),
++        GN_OK
++    );
++    assert_eq!(len, 37, "a V3 sub row body is 37 bytes");
++    out.truncate(len as usize);
++    out
++}
++
++fn block_row(name: &str, start: i64, length: i64) -> GnMemBlockRowV3 {
++    GnMemBlockRowV3 {
++        name: name.as_ptr(),
++        name_len: name.len() as i32,
++        comments: std::ptr::null(),
++        comments_len: -1,
++        source: std::ptr::null(),
++        source_len: -1,
++        flags: 7,
++        start_addr: start,
++        length,
++        segment: 0,
++    }
++}
++
++fn sub_row(parent: i64, length: i64, offset: i64) -> GnMemSubRowV3 {
++    GnMemSubRowV3 {
++        parent_id: parent,
++        kind: UNINITIALIZED,
++        length,
++        start_offset: offset,
++        data1: 0,
++        data2: 0,
++    }
++}
++
++fn put_row(table: u64, key: i64, body: &[u8]) -> i32 {
++    let mut root = -1i32;
++    let mut inserted = 0u8;
++    assert_eq!(
++        unsafe {
++            gn_table_put(
++                table,
++                key,
++                body.as_ptr(),
++                body.len() as i32,
++                &mut root,
++                &mut inserted,
++            )
++        },
++        GN_OK,
++        "put {key}: {}",
++        last_error()
++    );
++    root
++}
++
++/// @return `(rc, root, inserted)` for one raw put.
++fn try_put_row(table: u64, key: i64, body: &[u8]) -> (i32, i32, u8) {
++    let mut root = -1i32;
++    let mut inserted = 9u8;
++    let rc = unsafe {
++        gn_table_put(
++            table,
++            key,
++            body.as_ptr(),
++            body.len() as i32,
++            &mut root,
++            &mut inserted,
++        )
++    };
++    (rc, root, inserted)
++}
++
++fn put_master(master: u64, table_num: i64, max_key: i64) -> i32 {
++    put_row(master, table_num, &master_body(max_key))
++}
++
++fn read_body(table: u64, key: i64) -> Option<Vec<u8>> {
++    let mut len = 0i32;
++    let mut found = 0u8;
++    let rc = unsafe { gn_table_get(table, key, std::ptr::null_mut(), 0, &mut len, &mut found) };
++    if rc == -9 {
++        if found == 0 {
++            return None;
++        }
++        let mut body = vec![0u8; len.max(0) as usize];
++        let mut got = len;
++        let rc = unsafe { gn_table_get(table, key, body.as_mut_ptr(), got, &mut got, &mut found) };
++        assert_eq!(rc, GN_OK, "get {key}: {}", last_error());
++        body.truncate(got.max(0) as usize);
++        return Some(body);
++    }
++    assert_eq!(rc, GN_OK, "probe {key}: {}", last_error());
++    if found == 0 {
++        None
++    } else {
++        Some(Vec::new())
++    }
++}
++
++fn record_count(table: u64) -> i64 {
++    let mut shape = GnTableShape {
++        buffer_count: 0,
++        size: 0,
++        interior_node_count: 0,
++        record_node_count: 0,
++        chained_buffer_count: 0,
++        record_count: 0,
++    };
++    assert_eq!(
++        gn_table_get_shape(table, &mut shape),
++        GN_OK,
++        "shape: {}",
++        last_error()
++    );
++    shape.record_count
++}
++
++fn key_state(table: u64) -> (i64, i64) {
++    let mut state = GnKeyState::default();
++    assert_eq!(
++        gn_table_key_state(table, &mut state),
++        GN_OK,
++        "key state: {}",
++        last_error()
++    );
++    (state.max_key, state.next_key)
++}
++
++fn alloc_key(table: u64) -> i64 {
++    let mut key = 0i64;
++    assert_eq!(
++        gn_table_alloc_key(table, &mut key),
++        GN_OK,
++        "alloc key: {}",
++        last_error()
++    );
++    key
++}
++
++fn is_occupied(table: u64, key: i64) -> bool {
++    let mut found = 9u8;
++    assert_eq!(
++        gn_table_has(table, key, &mut found),
++        GN_OK,
++        "has {key}: {}",
++        last_error()
++    );
++    found == 1
++}
++
++fn reopen(bm: u64, root: i32, fields: &[u8], master_root: i32, table_num: i64) -> u64 {
++    let mut table = 0u64;
++    assert_eq!(
++        gn_table_open(
++            bm,
++            root,
++            3,
++            3,
++            fields.as_ptr(),
++            fields.len() as i32,
++            &mut table,
++        ),
++        GN_OK,
++        "reopen {table_num} at {root}: {}",
++        last_error()
++    );
++    assert_eq!(
++        gn_table_bind_master(table, master_root, table_num),
++        GN_OK,
++        "bind {table_num}: {}",
++        last_error()
++    );
++    table
++}
++
++struct Tables {
++    bm: u64,
++    blocks: u64,
++    subs: u64,
++    master: u64,
++}
++
++impl Drop for Tables {
++    fn drop(&mut self) {
++        unsafe {
++            assert_eq!(gn_table_close(self.subs), GN_OK);
++            assert_eq!(gn_table_close(self.blocks), GN_OK);
++            assert_eq!(gn_table_close(self.master), GN_OK);
++            gn_bmgr_close(self.bm);
++        }
++    }
++}
++
++/// The row the first (kernel-written) split left at block key 8. Its name is
++/// deliberately distinct from the second split's `BASE_1.split`, so a replace
++/// is visible in the body.
++fn first_split_block() -> GnMemBlockRowV3 {
++    block_row("DUP", 0x2100, 0x10)
++}
++
++/// Seed `Memory Blocks` keys 0..7 and `Sub Memory Blocks` keys 0..7 (one
++/// uninitialized sub row per block), let the kernel write the first split at
++/// keys 8/8 (which raises and persists column 7), then emulate the Java
++/// `MasterTable.flush()` writing `flush_blocks` / `flush_subs` back, and reopen
++/// both tables bound to that master.
++fn build(flush_blocks: i64, flush_subs: i64) -> Tables {
++    let mut bm = 0u64;
++    assert_eq!(
++        gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm),
++        GN_OK,
++        "bmgr open: {}",
++        last_error()
++    );
++    let mut master = 0u64;
++    assert_eq!(
++        gn_table_open(bm, -1, 3, 0, MASTER_FIELDS.as_ptr(), 9, &mut master),
++        GN_OK,
++        "master open: {}",
++        last_error()
++    );
++    // The mark the shell holds before the structure work: the highest seeded key.
++    put_master(master, BLOCKS_TABLE_NUM, 7);
++    let master_root = put_master(master, SUBS_TABLE_NUM, 7);
++
++    let blocks = reopen(bm, -1, &BLOCK_FIELDS, master_root, BLOCKS_TABLE_NUM);
++    let subs = reopen(bm, -1, &SUB_FIELDS, master_root, SUBS_TABLE_NUM);
++
++    put_row(blocks, 0, &encode_block(&block_row("Header", 0x1000, 0x20)));
++    put_row(subs, 0, &encode_sub(&sub_row(0, 0x20, 0)));
++    for i in 1..8i64 {
++        put_row(
++            blocks,
++            i,
++            &encode_block(&block_row(&format!("BASE_{i}"), 0x2000 + i * 0x40, 0x10)),
++        );
++        put_row(subs, i, &encode_sub(&sub_row(i, 0x10, 0)));
++    }
++    assert_eq!(record_count(blocks), 8, "0..7 block rows are seeded");
++    assert_eq!(record_count(subs), 8, "0..7 sub rows are seeded");
++
++    // The first structure write: the kernel allocates 8/8, writes both rows and
++    // persists the raised mark into column 7.
++    let blocks_root = put_row(blocks, 8, &encode_block(&first_split_block()));
++    let subs_root = put_row(subs, 8, &encode_sub(&sub_row(8, 0x10, 0)));
++    assert_eq!(key_state(blocks), (8, 9), "the kernel raised the block mark");
++    assert_eq!(key_state(subs), (8, 9), "the kernel raised the sub mark");
++
++    // The save-time flush: the shell's TableRecord is dirty (its root moved) and
++    // every column is written back, `maxKey` included.
++    put_master(master, BLOCKS_TABLE_NUM, flush_blocks);
++    let flushed_master_root = put_master(master, SUBS_TABLE_NUM, flush_subs);
++    assert_eq!(
++        flushed_master_root, master_root,
++        "the master tree did not move; the binding stays valid"
++    );
++
++    unsafe {
++        assert_eq!(gn_table_close(blocks), GN_OK);
++        assert_eq!(gn_table_close(subs), GN_OK);
++    }
++    let blocks = reopen(
++        bm,
++        blocks_root,
++        &BLOCK_FIELDS,
++        flushed_master_root,
++        BLOCKS_TABLE_NUM,
++    );
++    let subs = reopen(
++        bm,
++        subs_root,
++        &SUB_FIELDS,
++        flushed_master_root,
++        SUBS_TABLE_NUM,
++    );
++    Tables {
++        bm,
++        blocks,
++        subs,
++        master,
++    }
++}
++
++/// Plan and commit one SPLIT of block 1 at offset 8 under the caller's fresh
++/// keys, exactly the way `MemoryMapDBBase.runStructure` does it (`main` and
++/// `other` are NULL - the kernel re-reads both blocks from the tables).
++fn split_block_one(tables: &Tables, block_key: i64, sub_key: i64) -> (i32, i32, [i64; 2]) {
++    let op = GnMemStructOp {
++        kind: OP_SPLIT,
++        block_id: 1,
++        other_block_id: -1,
++        _pad: 0,
++        split_offset: 8,
++        initial_value: 0,
++        space_flags: 0,
++        _pad2: [0; 6],
++    };
++    let block_keys = [block_key];
++    let sub_keys = [sub_key];
++    let request = GnMemStructPlanRequest {
++        op,
++        blocks_table: tables.blocks,
++        subs_table: tables.subs,
++        main: std::ptr::null(),
++        other: std::ptr::null(),
++        block_keys: block_keys.as_ptr(),
++        block_key_count: block_keys.len() as i32,
++        sub_key_count: sub_keys.len() as i32,
++        sub_keys: sub_keys.as_ptr(),
++        gbyte: 0,
++    };
++    let mut result = GnMemStructResult {
++        plan: u64::MAX,
++        mutations: std::ptr::null(),
++        events: std::ptr::null(),
++        mutation_count: u32::MAX,
++        event_count: u32::MAX,
++        mirror_action: 0xff,
++        rebuild: 0xff,
++        state: 0xff,
++        _pad: [0xff; 5],
++        new_block_id: -99,
++        needed_keys: u32::MAX,
++    };
++    let rc = unsafe { gn_mem_struct_plan(tables.bm, &request, &mut result) };
++    if rc != GN_OK {
++        return (rc, -99, [-1; 2]);
++    }
++    assert_eq!(result.needed_keys, 2, "one block key and one sub key");
++    let mut new_block = -99i32;
++    let mut roots = [-1i64; 2];
++    let rc = unsafe {
++        gn_mem_struct_commit_roots(tables.bm, result.plan, &mut new_block, roots.as_mut_ptr())
++    };
++    (rc, new_block, roots)
++}
++
++/// D018, kernel half: a stale block/sub mark makes the next structure key name
++/// a live row, and the commit silently replaces it.
++#[test]
++fn stale_marks_make_the_next_structure_write_replace_rows() {
++    // The flush wrote the pre-split marks back (7/7) although rows 8/8 exist.
++    let tables = build(7, 7);
++    assert_eq!(
++        key_state(tables.blocks),
++        (7, 8),
++        "the reopened table reports the stale persisted mark"
++    );
++    assert_eq!(key_state(tables.subs), (7, 8));
++
++    let stale_block_key = alloc_key(tables.blocks);
++    let stale_sub_key = alloc_key(tables.subs);
++    assert_eq!((stale_block_key, stale_sub_key), (8, 8));
++    assert!(
++        is_occupied(tables.blocks, stale_block_key),
++        "the key getKey() hands out already owns a block row"
++    );
++    assert!(
++        is_occupied(tables.subs, stale_sub_key),
++        "the key getKey() hands out already owns a sub row"
++    );
++    let displaced_block = read_body(tables.blocks, 8).expect("the first split wrote block 8");
++    let displaced_sub = read_body(tables.subs, 8).expect("the first split wrote sub 8");
++
++    let (rc, new_block, _roots) = split_block_one(&tables, stale_block_key, stale_sub_key);
++    assert_eq!(rc, GN_OK, "the commit does not refuse an occupied key: {}", last_error());
++    assert_eq!(new_block, 8);
++
++    // The second split's fresh half landed on the first split's key: the row
++    // count did not grow and the old row is gone.
++    assert_eq!(record_count(tables.blocks), 9, "0..8, not 0..9");
++    assert_eq!(record_count(tables.subs), 9);
++    let overwritten = read_body(tables.blocks, 8).expect("key 8 is still populated");
++    assert_ne!(
++        overwritten, displaced_block,
++        "the row key 8 named was replaced, not appended to"
++    );
++    assert_eq!(
++        overwritten,
++        encode_block(&block_row("BASE_1.split", 0x2048, 8)),
++        "the displaced row now carries the second split's half"
++    );
++    assert_ne!(
++        read_body(tables.subs, 8).as_deref(),
++        Some(displaced_sub.as_slice()),
++        "the displaced sub row was replaced too"
++    );
++    assert_eq!(
++        read_body(tables.subs, 8),
++        Some(encode_sub(&sub_row(8, 8, 0)))
++    );
++
++    // The replace raised the kernel mark, which is exactly the value the shell
++    // has to adopt before `MasterTable.flush()` runs.
++    assert_eq!(key_state(tables.blocks), (8, 9));
++}
++
++/// Control: the same workload with the mark the kernel itself persisted still
++/// appends - both fresh halves land above the existing rows.
++#[test]
++fn intact_marks_make_the_next_structure_write_append() {
++    let tables = build(8, 8);
++    assert_eq!(key_state(tables.blocks), (8, 9));
++    assert_eq!(key_state(tables.subs), (8, 9));
++
++    let block_key = alloc_key(tables.blocks);
++    let sub_key = alloc_key(tables.subs);
++    assert_eq!((block_key, sub_key), (9, 9));
++    assert!(!is_occupied(tables.blocks, block_key));
++    assert!(!is_occupied(tables.subs, sub_key));
++    let intact_block = read_body(tables.blocks, 8);
++    let intact_sub = read_body(tables.subs, 8);
++
++    let (rc, new_block, _roots) = split_block_one(&tables, block_key, sub_key);
++    assert_eq!(rc, GN_OK, "commit: {}", last_error());
++    assert_eq!(new_block, 9);
++
++    assert_eq!(record_count(tables.blocks), 10, "0..9, both halves are present");
++    assert_eq!(record_count(tables.subs), 10);
++    assert_eq!(
++        read_body(tables.blocks, 8),
++        intact_block,
++        "the first split's row must survive"
++    );
++    assert_eq!(read_body(tables.subs, 8), intact_sub);
++    assert_eq!(
++        read_body(tables.blocks, 9),
++        Some(encode_block(&block_row("BASE_1.split", 0x2048, 8)))
++    );
++}
++
++/* ==================== D016: File Bytes ==================== */
++
++fn push_int_array(body: &mut Vec<u8>, ids: &[i32]) {
++    body.extend_from_slice(&((2 + 4 * ids.len()) as i32).to_be_bytes());
++    body.push(4);
++    body.push(0);
++    for id in ids {
++        body.extend_from_slice(&id.to_be_bytes());
++    }
++}
++
++/// The five-column body `FileBytesAdapterV0`/`gn_fb_append_row` store.
++fn file_bytes_body(name: &[u8], offset: i64, size: i64, chain: &[i32], layered: &[i32]) -> Vec<u8> {
++    let mut body = Vec::new();
++    body.extend_from_slice(&(name.len() as i32).to_be_bytes());
++    body.extend_from_slice(name);
++    body.extend_from_slice(&offset.to_be_bytes());
++    body.extend_from_slice(&size.to_be_bytes());
++    push_int_array(&mut body, chain);
++    push_int_array(&mut body, layered);
++    body
++}
++
++fn append_file_bytes(
++    table: u64,
++    name: &[u8],
++    offset: i64,
++    size: i64,
++    chain: &[i32],
++    layered: &[i32],
++) -> (i32, i64, u8, i64) {
++    let row = GnFileBytesRowV0 {
++        filename_utf8: name.as_ptr(),
++        filename_len: name.len() as i32,
++        offset,
++        size,
++        chain_ids: chain.as_ptr(),
++        chain_count: chain.len() as i32,
++        layered_ids: layered.as_ptr(),
++        layered_count: layered.len() as i32,
++    };
++    let mut key = -1i64;
++    let mut inserted = 9u8;
++    let mut root = -9i64;
++    let rc = gn_fb_append_row(table, &row, &mut key, &mut inserted, &mut root);
++    (rc, key, inserted, root)
++}
++
++/// D016, kernel half: after a stale flush the create's peek names the live row.
++/// `gn_fb_append_row` refuses it with -12 (never a replace); the Java row writer
++/// the same key would feed is `gn_table_put`, which replaces silently.
++#[test]
++fn file_bytes_create_after_a_stale_mark_refuses_but_raw_put_replaces() {
++    let mut bm = 0u64;
++    assert_eq!(
++        gn_bmgr_open(std::ptr::null(), 1024, 64 * 1024, 10, &mut bm),
++        GN_OK,
++        "bmgr open: {}",
++        last_error()
++    );
++    let mut master = 0u64;
++    assert_eq!(
++        gn_table_open(bm, -1, 3, 0, MASTER_FIELDS.as_ptr(), 9, &mut master),
++        GN_OK,
++        "master open: {}",
++        last_error()
++    );
++    // A fresh table: the mark sits below every key, so the first create's put
++    // raises and persists it.
++    let master_root = put_master(master, FILE_BYTES_TABLE_NUM, -1);
++
++    let file_bytes = reopen(
++        bm,
++        -1,
++        &FILE_BYTES_FIELDS,
++        master_root,
++        FILE_BYTES_TABLE_NUM,
++    );
++    let (rc, key, inserted, root) = append_file_bytes(file_bytes, b"a.bin", 0, 16, &[3], &[4]);
++    assert_eq!(rc, GN_OK, "first create: {}", last_error());
++    assert_eq!((key, inserted), (0, 1));
++    assert!(root >= 0, "a successful create publishes a root");
++    assert_eq!(key_state(file_bytes), (0, 1));
++    let file_bytes_root = root as i32;
++    let stored_a = read_body(file_bytes, 0).expect("the create wrote row 0");
++
++    // The flush writes the pre-create mark back.
++    let flushed_master_root = put_master(master, FILE_BYTES_TABLE_NUM, i64::MIN);
++    assert_eq!(flushed_master_root, master_root);
++    unsafe {
++        assert_eq!(gn_table_close(file_bytes), GN_OK);
++    }
++    let file_bytes = reopen(
++        bm,
++        file_bytes_root,
++        &FILE_BYTES_FIELDS,
++        flushed_master_root,
++        FILE_BYTES_TABLE_NUM,
++    );
++    assert_eq!(
++        key_state(file_bytes),
++        (i64::MIN, 0),
++        "the reopen loads the stale column 7"
++    );
++    assert!(is_occupied(file_bytes, 0), "row 0 survived the reopen");
++
++    // A13 on: the atomic peek-and-put refuses the collision.
++    let (rc, refused_key, refused_inserted, _) =
++        append_file_bytes(file_bytes, b"b.bin", 16, 16, &[5], &[6]);
++    assert_eq!(rc, GN_E_DUPLICATE_KEY, "the create must refuse: {}", last_error());
++    assert_eq!((refused_key, refused_inserted), (0, 0));
++    assert_eq!(record_count(file_bytes), 1, "the refusal wrote nothing");
++    assert_eq!(
++        read_body(file_bytes, 0).as_deref(),
++        Some(stored_a.as_slice()),
++        "the refused create left row 0 byte for byte"
++    );
++
++    // A13 off: the shell's `Table.getKey()` + `putRecord` pair reaches
++    // `gn_table_put` with the same key, and that insert-or-replace overwrites.
++    let body_b = file_bytes_body(b"b.bin", 16, 16, &[5], &[6]);
++    let (rc, _root, inserted) = try_put_row(file_bytes, 0, &body_b);
++    assert_eq!(rc, GN_OK, "the raw put does not refuse: {}", last_error());
++    assert_eq!(inserted, 0, "the put replaced the existing row");
++    assert_eq!(record_count(file_bytes), 1, "the replace did not add a row");
++    assert_eq!(
++        read_body(file_bytes, 0).as_deref(),
++        Some(body_b.as_slice()),
++        "row 0 now carries the second create's columns"
++    );
++    assert_eq!(
++        key_state(file_bytes),
++        (0, 1),
++        "the replace raised the mark; the shell must adopt it before flushing"
++    );
++
++    unsafe {
++        assert_eq!(gn_table_close(file_bytes), GN_OK);
++        assert_eq!(gn_table_close(master), GN_OK);
++        gn_bmgr_close(bm);
++    }
++}

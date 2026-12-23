@@ -356,6 +356,16 @@ abstract class MemoryMapDBAdapter {
 	}
 
 	/**
+	 * Adopt the high-water marks the kernel persisted for the two memory row
+	 * tables after a native row write. The default does nothing: an adapter
+	 * without native row writes has no mark to adopt.
+	 * @throws IOException if a native table can not report its key state
+	 */
+	void adoptRowMaxKeysFromNative() throws IOException {
+		// No native row writer behind this adapter: nothing to adopt.
+	}
+
+	/**
 	 * The next fresh key of the memory-block table. Reading it does not consume
 	 * the key; the kernel's row writes raise the table's high-water mark.
 	 * @return next block key

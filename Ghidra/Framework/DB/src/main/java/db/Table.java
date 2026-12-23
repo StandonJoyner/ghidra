@@ -374,6 +374,33 @@ public class Table {
 	}
 
 	/**
+	 * Adopt the high-water mark the kernel itself persisted for this table
+	 * (master-record column 7), so a save can not write a stale mark back.
+	 * <p>
+	 * The direct-write seams ({@code NativeA13Write}, the memory structure
+	 * commit) write rows through the kernel, and the kernel raises and persists
+	 * the mark on every one of those puts; the Java mirror in
+	 * {@link TableRecord} is only raised by {@link #putNativeRecord}. A later
+	 * {@code MasterTable.flush()} rewrites every dirty record - and adopting a
+	 * root already made this one dirty - so the stale mark would be persisted
+	 * and the next open would hand out a key an existing row already owns
+	 * ({@code put} replaces on an equal key).
+	 * <p>
+	 * Unlike {@link #updateMaxKeyFromNative} this reads the value from the
+	 * engine, so it also covers a write whose key the caller does not hold (a
+	 * rolled-back batch never lowers the kernel's mark). It is idempotent: a
+	 * table on the Java backend, an unbound mark ({@code Long.MIN_VALUE}) or a
+	 * mark already adopted changes nothing.
+	 * @throws IOException if the native storage can not report its key state
+	 */
+	void syncMaxKeyFromNative() throws IOException {
+		TableStorage storage = getNativeStorage();
+		if (storage instanceof NativeTableStorage nativeStorage) {
+			updateMaxKeyFromNative(nativeStorage.keyState()[0]);
+		}
+	}
+
+	/**
 	 * Mark this table as modified by a kernel write that bypassed the Java
 	 * B-tree (secondary-index maintenance, DA134).
 	 * <p>
