@@ -11,14 +11,14 @@
 >
 > **状态：`M0` 准入补齐（docs-only，2026-12-21，基线 `a5998154edffdf3e1d6e6dd5b857da6ac0c8acd1`）
 > ＋准入补口径（docs-only，2026-12-23，基线 `2dca27087c9ec5c10509ed37a06e5459465e8609`）。
-> `LS-5d` **已立项**（`DA-待发号`，2026-12-23；发号权归后续台账单），`M1` **已闭**（2026-12-24，基线 trace，见 §4.1），`M2a` **已闭**（2026-12-24，读入口接线，见 §4.4），`M2b` **已闭**（2026-12-24，写路径取证，见 §4.5），`M2` **本体未关账**（`M2c` 续）。**
+> `LS-5d` **已立项**（`DA-待发号`，2026-12-23；发号权归后续台账单），`M1` **已闭**（2026-12-24，基线 trace，见 §4.1），`M2a` **已闭**（2026-12-24，读入口接线，见 §4.4），`M2b` **已闭**（2026-12-24，写路径取证，见 §4.5），`M2` **本体未关账**（出口判据已补 §4.2.2，`M2c` 续）。**
 > 六条进入判据中 ②③ 满足、⑥ 已落字（`M0`）、④ **已闭**（三类清单已落盘、契约 §10.9 于 2026-12-23 定稿）、
 > ① **已闭**（2026-12-24：四表两语料逐表 `keyfnv`/`bodyfnv` 差分对 + 两张 `#0` 在 LS-4 `M1` 之后复跑，
 > 见 §4.2.1）；⑤ 已闭（前述 `node.exe` 覆盖）；四表在两语料 `-noanalysis` 口径**全为 0 行**，行等价仍只能由构造负载背；
 > 第二语料改指 `node.exe`（DA226 pin），其对四表的覆盖**已于 2026-12-24 实测通过**（`DA-待发号`：`Default Settings` 2 / `Default Settings Names` 1 / `Instance Settings` 122,626 / `Instance Settings Names` 1 / `Data` 707,041，两张 `#0` PRESENT 且行数与主表一致）。详见 §2.1、§2.5。
 > 补口径单把 §4.2 由草案转正式判据（逐条给判定式与分母口径）、§3.6 按本片读路径现盘读入口（4 个、缺口 1）、
 > 落盘形态改为「每腿独立工程副本 + headless 趟末落盘」（不用 `DBHandle.saveAs`）、契约 §10.9 定稿；
-> **⑤ 已闭（2026-12-24，`DA-待发号`）；① 已闭（2026-12-24，见 §4.2.1）；`M1` 已闭（基线 trace）；`M2a` 已闭（读入口接线）；`M2b` 已闭（写路径取证）；`M2` 本体未关账（`M2c` 续）**。
+> **⑤ 已闭（2026-12-24，`DA-待发号`）；① 已闭（2026-12-24，见 §4.2.1）；`M1` 已闭（基线 trace）；`M2a` 已闭（读入口接线）；`M2b` 已闭（写路径取证）；`M2` 本体未关账（出口判据已补 §4.2.2，`M2c` 续）**。
 > 本单**不改产品代码、不建分支、不推送、不改 ABI、不改 `.gbf` 布局、不改任何开关默认**；
 > 开关只给建议（§6），不落骨架。
 >
@@ -297,8 +297,8 @@
 | `M1` | 只读取证：两语料逐表「空形状等价」+ 两张 `#0` 键摘要 + 构造负载（非空四表）读回 digest 对 + **四类读入口**返回序列 trace（§3.6；原写「五类」缺 1；trace 三列 `table`/`entry`/`caller` 见 §3.6 末） | 每语料/每腿 `verify.txt`、`rawkey-oracle.txt`、`read-trace.txt`（由 `docs/programdb/tools/ls5d-m1/SettingsReadTrace.java` + `run-ls5d-settings-trace.sh` 产出；无 headless 发行包时走 `db.DBHandle(File)` 只读直开 `.gbf`）、`report.md`、`store-manifest.json`、`source-hashes.json`、`*.log.cmd`（并集） | ①⑤ 已闭（§2.5 第 1–2 步）；npp pin v8.9.8.1 + `node.exe` pin（DA226）；`dbdump`；JDK 25；开关骨架已落（PR #89） | **已闭（2026-12-24，`DA-待发号`）**：基线 trace npp 44,533 行（sha `a160f07f…2b844`）、node 245,277 行（`dc0028c3…8e6527`），两次独立重跑 sha 相同；`RESULT: PASS tables=4 present=4 absent=0`、`R2-END count=rows delta=0`、`R1-END entries=rows errors=0`；`TRACE-FNV` npp `028afaa82eae5563`、node `d1144cd9a7ec0204`；名表 R1/R2/R4 全 `ABSENT`（no-production-caller），R3 仅 `nonMigrated.initNameMaps` |
 | `M2a` | **读入口接线（行级，先于 `M2`）**：`R1` `findRecords`／`R2` `getRecord(long)`／`R3` `iterator()`／`R4` `indexIterator` 四入口在 adapter 调用点接开关（`LS-8` 先例）；名表 `R1`/`R4` `no-indexed-column`、`R2` `no-production-caller`，统一 no-op；计数 `rowReads`/`nativeDecodes`/`javaDecodes`/`fullScans`（`M0` 类扩 `recordFullScan()` + `fullScans()`）；删除路径走 `getSettingsKeysForDeletion`/`getSettingsRecordForDeletion` 默认委托、`V0` 不计数；`initNameMaps` 不计数 | `SettingsNativeRowWiringTest`（新增 +317）、`SettingsNativeRowSwitchTest`（+13/−3）、`wiring-counts.txt` | `M1` 关账；开关骨架（PR #89） | **已闭（2026-12-24，`DA-待发号`）**：PR #95（head `f9c7b424` / 合并 `32488bd8`，7 文件 +495/−33）；四入口接线落 adapter 调用点；关态等价 `ghidra.program.database.data.*` 关/开两态均 214/0/0/1（唯一 skip 与本开关无关）；见 §4.4 |
 | `M2b` | **写路径取证（工具 + 关态基线 + 单开态计数）**：四表写/删入口清单（表级 14 / 编排 19）+ `write-trace` 关态基线 + 单开态 `COUNTERS`；**只加计数与取证，不改任何写语义** | `docs/programdb/tools/ls5d-m2/`（README、`SettingsWriteTrace.java`、`run-ls5d-write-trace.sh`）+ `docs/programdb/evidence/ls5d-m2/`（report、write-surface、gaps、npp/node report） | `M2a` 关账；开关骨架 | **已闭（2026-12-24，`DA-待发号`）**：PR #97（head `dd8cd10b` / 合并 `37673153`，11 文件 +1406/−16）；关态 npp/node 各 **59 行**、两次重跑同 sha、九项计数全 **0**；单开态两表合计 `rowWrites=16 rowDeletes=12 nameWrites=6 bulkClears=2 rangeDeletes=2`；**`M2` 本体未关账**（`M2c` 续：构造负载 digest 对、跨引擎互读、undo/redo strict） |
-| `M2` | 写路径取证（**行级**）：构造负载双腿（名索引 intern 1→2、同 association 多 name、跨 association 同 name、`null`/空串/`Long.MIN`/`-1`、区间删）+ 行写 + 索引维护写 + 跨引擎互读 + undo/redo strict；**只加计数与取证，不改任何写语义** | ① 四表写/删入口清单（枚举生产代码全部调用点）② 写/删计数（在 `M0` 类扩，仅开关开时累加、关态零影响）③ `write-trace` 基线（形态照 `M1` 的 `read-trace`）④ 关态等价证据；另 `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M2a` 关账 + `M1` 关账 + 开关骨架 | **未关账**（`M2b` 已交付 ①③；② 部分、④ 部分；`M2c` 续） |
-| `M3` | 出口取证：两语料 + 构造负载 digest 对、无 JVM 读回、非退化基线复跑 | `evidence/ls5d-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料 `node.exe` 基线库（`A12`，DA226） | **未开工** |
+| `M2` | 写路径取证（**行级**）：构造负载双腿（名索引 intern 1→2、同 association 多 name、跨 association 同 name、`null`/空串/`Long.MIN`/`-1`、区间删、批量清空）+ 行写 + 索引维护写 + 跨引擎互读 + undo/redo strict；**只加计数与取证，不改任何写语义** | ① 四表写/删入口清单（枚举生产代码全部调用点）② 写/删计数（在 `M0` 类扩，仅开关开时累加、关态零影响）③ `write-trace` 基线（形态照 `M1` 的 `read-trace`）④ 关态等价证据 ⑤ 构造负载两腿 digest 对（§4.2.2 `D1`）；另 `store-manifest.json`、`source-hashes.json`、`wiring-counts.txt`、`report.md` | `M2a` 关账 + `M1` 关账 + 开关骨架 | **未开工**（出口判据已补：§4.2.2；仍未关账） |
+| `M3` | 出口取证：两语料 + 无 JVM 读回、非退化基线复跑；**引用 `M2` 的构造负载 digest 对（§4.2.2 `D1`），不重做** | `evidence/ls5d-m0/<YYYYMMDD>-m3/` 全量判据产物 | `M2` 关账 + 第二语料 `node.exe` 基线库（`A12`，DA226） | **未开工** |
 
 ### 4.2 `M1` 出口判据（2026-12-23 转正；原「草案，不作开工授权」字样作废）
 
@@ -376,10 +376,41 @@
 - **① 全闭而非 `PROVISIONAL` 的依据**：`LS-4` `M1` 只读路径已验收（`STAGE-INDEX.md:49`；`design/l2-slice-code.md:31`），本轮 `#0` 复跑在其之后且 `reader=ok`，无需 owner 预演许可。
 - **旁证（支撑已记机制事实）**：同一 `node` 语料、同一构建下，本轮 `Instance Settings` `bodyfnv` **`1bc5ee42e64b5951`**、`Instance Settings#0` `keyfnv` **`8d5f4cefe6db7d72`**，与 ⑤ 的 **`051fe48fb19dfed9`** / **`0b8dd0b0ac7d40ce`** 不同，而主表 `keyfnv` 两次同为 **`578563073e233272`**——主表键集合稳定，变化的是行体（`AssociationID` 与行键的配对顺序），与「跨进程不逐字节可复现」一致。
 
+### 4.2.2 `M2` 出口判据（2026-12-24 补写；`M2` 仍未关账）
+
+**性质**：`M2` 的独立判定集，**不改** §4.2 `C1`–`C6` 的 `M1` 文本与标题；`C2`/`C3`/`C4` 的判定式与归一化口径被复用，`C5` 的 `verify` 并入 `D4`。
+
+**腿（三条，写死）**：
+
+| 腿 | 五开关取值 | 用途 |
+|---|---|---|
+| `switchoff` | 全 `false`（含 `nativeL2IndexRow=false`、`nativeSettingsRowCodec=false`） | 关态等价；互读时作 Java 读回腿 |
+| `java` | `nativeSettingsRowCodec=false`，其余照生产默认（`nativeBufferMgr`/`nativeManaged`/`nativeTable`/`nativeL2IndexRow` 均 `true`） | 写腿（Java 侧） |
+| `native` | `nativeSettingsRowCodec=true`，其余同 `java` | 写腿（原生侧） |
+
+| 判据 | 判定式 | 分母 | 容差 |
+|---|---|---|---|
+| `D1` 构造负载两腿 digest 对（**归属 `M2`**） | 每语料两写腿各自独立工程副本，写 §4.3 ①–⑧ 后落盘；四表 `count>0`；两腿逐表 `count`/`keyfnv`/`bodyfnv` 相等 | 4 表 × 2 腿 × 2 语料 = **16 单元** | 0（逐字节） |
+| `D2` 索引兄弟一致（`C2` 口径） | `count(<主表>#0)==count(<主表>)`；多重集按 `AssociationID` 排序后逐元素相等；两腿 `count`/`keyfnv`/`bodyfnv` 同 | 2 张 `#0` × 2 腿 × 2 语料 = **8 单元** | 0 |
+| `D3` 名索引语义（`C4` 口径） | 首个 name 索引 == `1`；删主行后名表 digest 不变；两腿名表 digest 同 | 2 张名表 × 2 腿 × 2 语料 = **8 单元** | 0 |
+| `D4` 跨引擎互读 | 分母＝(4 表 + 2 张 `#0`) × 2 方向 × 2 语料 = **24 单元**。方向 A：`native` 写 → `switchoff` 重开 → Java 逐行逐字段读回；方向 B：`java` 写 → `dbdump --verify` 读回。比较＝逐行逐字段等值 + 两腿 digest 一致；方向 B 另需 `exit 0` / `RESULT: PASS` | 24 单元 | 0 |
+| `D5` `undo/redo strict`（收紧后单点） | 每语料每写腿 1 轮：写负载落盘（基线 digest）→ undo（**不读中间态**）→ redo → 落盘 → digest 与基线一致 | 2 腿 × 2 语料 = **4 轮** | 0 |
+| `D6` 关态等价与计数 | `switchoff` 腿九项计数全 `0`；`read-trace`/`write-trace` 与 `M2b` 关态基线逐字节同 | 2 语料 | 0 |
+
+- **标记承载（`Q4`）**：不往 schema 加列；构造负载库用**独立 `.gbf`**（`build/ls5d-m0/<tag>/m2c-<leg>.gbf`）+ manifest 字段 `constructed=true` / `payload-version` / `leg` / `corpus` / `db-sha256` 标识。
+- **互读工具（`Q6`/`Q7`）**：方向 A 用 Java `TableRawDigest` 逐表 + `#0` 逐行；方向 B 用 `dbdump --verify` 四层 digest。`switchoff` 已含 `nativeL2IndexRow=false` 与 `nativeSettingsRowCodec=false`，即「关全部 native 开关」。
+- **`undo/redo` 形态（`Q8`）**：**放弃 undo 单独状态的 digest**（undo 栈不落盘、in-JVM 读违反 strict），只留 redo 后落盘单点；形态取 `LS-6`/`LS-7` 先例（`l2-slice-function-design.md`「undo/redo strict 未纳入」、`l2-slice-references-design.md:403-404` 同语），本片由 owner 收紧为单点比较。
+- **归属（`Q2`）**：`D1` 归 `M2`；`M3` 只做「两语料 + 无 JVM 读回 + 非退化复跑」，**引用 `D1` 结果、不重做**（§4.1 `M3` 行已改）。
+- **证据目录（`Q9`）**：`evidence/ls5d-m0/<YYYYMMDD>-m2c/<leg>/`，artifact `ls5d-m2-pair`（`D1`–`D3`、`D5`）与 `ls5d-m2-interop`（`D4`）；命名沿用 `LS-6`/`LS-7` 的 `*-pair` 先例（DA233、DA236）。
+- **`D1`–`D6` 全 PASS** 才可判 `M2` 关账；任一 FAIL 或 `no_leg` ⇒ FAIL。非退化复跑不在 `M2`（归 `M3`）；无先例且未被 owner 裁定的项一律移出 `M2` 关账，记入残余。
+
 ### 4.3 证据落盘口径
 
-- 目录：`docs/programdb/evidence/ls5d-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|node`（第二语料 `node.exe`，DA226），`<leg>`=`java|native|switchoff|switchon`；`switchoff` 为五开关全 `false` 的单腿基线（读 trace 用，`nativeL2IndexRow` 必须显式钉 `false`）；`switchon` 为只开 `nativeSettingsRowCodec=true` 的单腿（写 trace 用，只读 `COUNTERS`，数据行与 `switchoff` 逐字节相同）；
+- 目录：`docs/programdb/evidence/ls5d-m0/<YYYYMMDD>-<tag>/<leg>/`，`<tag>`=`npp|node`（第二语料 `node.exe`，DA226），`<leg>`=`java|native|switchoff|switchon`，分两组：
   `M3` 用 `<YYYYMMDD>-m3/`，按 `legA-<tag>/`、`legB-<tag>/` 分腿（沿用 `evidence/ls5b-leaf-digest/20261214-m3/`）。
+  - **取证基线组** `switchoff`/`switchon`：除 `nativeSettingsRowCodec` 外五个开关全 `false`；`switchoff` 为 codec=`false`（读/写 trace 基线），`switchon` 为 codec=`true`（`M2b` 写 trace 用），两者数据行逐字节相同、仅 `COUNTERS` 不同。
+  - **判据组** `java`/`native`：除 `nativeSettingsRowCodec` 外全照生产默认（含 `nativeL2IndexRow=true`）；`java` 为 codec=`false`，`native` 为 codec=`true`；`M2c` 的 `D1`–`D6` 写腿用这一组。
+  - 两组内部各自只差 `nativeSettingsRowCodec` 一个开关，保证归因不被其它开关污染。
 - 每腿必交：`verify.txt`（provenance 头：tag / source-project / database / db-sha256 / db-bytes / corpus /
   tables / dbdump / command / oracle kept+dropped / exit）、`report.md`（PASS/FAIL + 差异）、
   `read-trace.txt`（工具与执行形态见 §4.1；`switchoff` 腿的基线 trace）、
@@ -389,12 +420,13 @@
 - **写侧 `caller` 口径**：`migrated`＝计数面覆盖的 adapter 写入口（`W1`–`W8`，见 §3.6 末）；`nonMigrated.<名字>`＝不计数面（`V0` 升级重写、建表、`RecordIterator.delete()` 直删）；`write-trace` 首行同为 `LEG requested ...`，尾行 `RESULT ... tables/present/absent` 并附 `COUNTERS ...`（`LEG`/`RESULT`/`TRACE-FNV` 比较时排除）。
 - **trace 边界**：**不含** digest/oracle、不做行等价断言、不采样 `NativeIndexFieldIterator` 计数（`C2(c)`/`C5` 归 M0 ① 与 `M2`）。
 - **原始 trace 落盘**：本轮在 `/home/trae/ls5d-m1-evidence/20261224-{npp,node}/`，仓库只存报告与 sha256（同 `DA230` 残余「证据只在 artifact」）。
-- **构造负载形状（本片硬门，`M1`/`M2` 共用）**：
+- **构造负载形状（本片硬门，`M1`/`M2` 共用，①–⑧）**：
   ① ≥2 个 setting name（名索引 1、2，覆盖 interning 命中与新增两条路）；
   ② 同一 association 下 ≥2 个 name；③ 两个 association 共用同一 name（跨行同索引）；
   ④ `Long Value` 覆盖 `0` / `-1` / `Long.MIN_VALUE`；⑤ `String Value` 覆盖 `null` / 空串 / 非空（含前后空白，验证 `trim` 在壳侧）；
   ⑥ `Default Settings` 与 `Instance Settings` 两份都非空（后者的 association 用地址键）；
-  ⑦ 区间删一次（`delete(min,max,monitor)`）后两腿名表行数不变。
+  ⑦ 区间删一次（`delete(min,max,monitor)`）后两腿名表行数不变；
+  ⑧ 批量清空一次（`removeAllSettingsRecords(association)`，`bulkClears` ≥ `1`，该 association 行清零、名表行数不变）。
 - `.gbf`、`project/`、`corpus/` 是可再生捕获，落 `build/ls5d-m0/<tag>/`，**不入库**
   （`docs/programdb/evidence/README.md:9-18`、`.gitignore:97-113`）。
 - 判定在 Rust（`dbdump --verify` 退出码），脚本不按文本判 PASS/FAIL（与 `run-ls5c-rawtable-pair.ps1:20-27` 同口径）。
