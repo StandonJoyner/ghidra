@@ -2,7 +2,7 @@
 
 > 依据：DA64（L2 = 业务域纵向迁移）、DA67（LS 编号与片内 M1/M2/M3）、DA79（`LS-1` 完成）、DA81（全领域表清单与选片）。
 > 前置实测见 `docs/programdb/evidence/l1-tables/20261208-0148-table-report-analysis/analysis.md`。
-> **状态：提案**。`M1` 未开工；本文的「待勘定」§8 六项回答完之前不得写代码。
+> **状态：片级关账（2026-12-23，`DA-待发号`）**。`M1`/`M2` 已完成（DA82），`M3` 债务记账完成（DA111）；片内无未完成工作。文首原「提案 / `M1` 未开工」是 2026-12-08 立案时快照，已作废。非片内残留（契约 §10 无 `LS-3` 条款、`DA166` 登记残余中的 `prime()`）见关账单 §四。
 
 ## 0 一句话
 
@@ -97,14 +97,21 @@
 - 债务登记完成，无代码改动：原生索引 / `C2-b` 记录号计数器 / `UC-C5` 复合键 三笔均挂 `T2` 前置。
 - 出口按 `DA110` 口径（读归内核）成立；判据 1–5 的证据见本文件 §8/§9 与 `DA82`，本轮未重测。
 - 剩余：三笔 `T2` 前置，在阶段 B 门槛清单里统一复核。
+- **片级关账（2026-12-23，`DA-待发号`）**：五条判据逐条证据见 `decision-log-da153-slices.md` 的 LS-3 关账单 §二；残留均为非片内项（§四）。
 
 ## 5 退出判据（沿用 `LS-1` 的五条，主语换成本片）
 
 1. D7 trace 在 `Symbols` / `Label History` 上有确定性驱动，两引擎 116 行级别的 trace 逐字节相同。
+   > **订正（2026-12-23，关账单）**：实测形态不是「116 行」，而是**全表摘要**——`Symbols` 11,487 行、`Label History` 11,502 行，两腿 `fnv` 分别 `655ed9c8e4bb3fe9` / `361edc942f37ea37`（§9.9，证据 `evidence/l1-mem/20261208-symbol-trace/`）。「116 行级别」保留原文，判据语义不变。
 2. 记录级差分 JUnit 全绿，含删除不复用键号、迭代器失效、回滚后可复用键号三条。
 3. 两引擎存盘文件互相读回相等（`LS-1` 的 `testEitherEngineReadsTheOthersFile` 同款）。
 4. **无 JVM 读 `Symbols` 与 `Label History` 的行**与 Java oracle 逐字节相同。
 5. `:SoftwareModeling:test` 与 `:DB:test` 非退化（当前基线：`1077 / 3 failures / 3 skipped` 与 `494 / 0 / 10`，三条失败是既有 Sleigh 三连）。
+
+> **证据挂接（2026-12-23 关账回填，不改判据）**：
+> - 判据 2 → `Ghidra/Framework/DB/src/test/java/db/TableKeyPolicyDifferentialTest.java:29-43`（D2 删除不复用键号 / D5 迭代器失效 / D6 回滚后可复用键号三问）、`:98-99`；符号回滚 → `Ghidra/Features/Base/src/test/java/ghidra/program/model/symbol/SymbolTransactionRollbackTest.java:28-45`。这是**表级差分 + 符号回滚**，不是符号域专用单，不冒充。
+> - 判据 3/4 → `docs/programdb/evidence/l1-mem/20261208-symbol-xread/analysis.md:24-38`（`Symbols` 五次观测同摘要、`Label History` 同库内一致）。
+> - 判据 5 的旧基线（`1077/3/3`、`494/0/10`）已过期；关账用 2026-12-23 run `51204098689` 的 native 口径 DB `643/0/0/30`、SM `1225/0/0/4`（`evidence/20261223-m3/nondegradation-observed.json`，失败集为空）。
 
 ## 6 已知风险（都要在 M1 里先量出来，不许边写边发现）
 
