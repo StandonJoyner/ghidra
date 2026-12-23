@@ -1,0 +1,1 @@
+/home/runner/work/ghidra/ghidra/build/ls5d-m0-dist/ghidra_12.3_DEV/support/analyzeHeadless /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node ls5d -import /home/runner/work/ghidra/ghidra/build/ls5d-m0/corpus/node.exe -analysisTimeoutPerFile 10800 

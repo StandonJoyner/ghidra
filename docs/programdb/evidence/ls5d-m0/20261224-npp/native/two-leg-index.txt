@@ -1,0 +1,3 @@
+INDEX Default Settings#0 MATCH=1 count=2 java_keyfnv=5757a8d7e22bdcd1 java_bodyfnv=cbf29ce484222325 rust_keyfnv=5757a8d7e22bdcd1 rust_bodyfnv=cbf29ce484222325 java_raw=[DIGEST Default Settings#0 count=2 keyfnv=5757a8d7e22bdcd1 bodyfnv=cbf29ce484222325] rust_raw=[DIGEST Default Settings#0 count=2 keyfnv=5757a8d7e22bdcd1 bodyfnv=cbf29ce484222325] PAD-ONLY=-
+INDEX Instance Settings#0 MATCH=1 count=22254 java_keyfnv=4a320a62cfd62b03 java_bodyfnv=cbf29ce484222325 rust_keyfnv=4a320a62cfd62b03 rust_bodyfnv=cbf29ce484222325 java_raw=[DIGEST Instance Settings#0 count=22254 keyfnv=4a320a62cfd62b03 bodyfnv=cbf29ce484222325] rust_raw=[DIGEST Instance Settings#0 count=22254 keyfnv=4a320a62cfd62b03 bodyfnv=cbf29ce484222325] PAD-ONLY=-
+INDEX-ALL MATCH=1 PRESENT=1 NONEMPTY=1 targets=2

@@ -1,0 +1,3 @@
+MULTISET Default Settings a_count=2 b_count=2 a_fnv=0c8d932fb3e41d1e b_fnv=0c8d932fb3e41d1e a_distinct=2 b_distinct=2 a_first=0500000000000006 a_last=0500000000000007 equal=1
+MULTISET Instance Settings a_count=122626 b_count=122626 a_fnv=faec84924757c46d b_fnv=faec84924757c46d a_distinct=122626 b_distinct=122626 a_first=2000000000142ce4 a_last=20000000051827a0 equal=1
+MULTISET-RESULT PASS tables=2 ok=2 absent=0 errors=0

@@ -1,0 +1,286 @@
+{
+  "c2a": {
+    "lines": [
+      "C2A Default Settings list_main=2 list_index=2 digest_main=2 digest_index=2 MATCH=1",
+      "C2A Instance Settings list_main=122626 list_index=122626 digest_main=122626 digest_index=122626 MATCH=1"
+    ],
+    "pass": true
+  },
+  "c2b": {
+    "lines": [
+      "MULTISET Default Settings a_count=2 b_count=2 a_fnv=0c8d932fb3e41d1e b_fnv=0c8d932fb3e41d1e a_distinct=2 b_distinct=2 a_first=0500000000000006 a_last=0500000000000007 equal=1",
+      "MULTISET Instance Settings a_count=122626 b_count=122626 a_fnv=faec84924757c46d b_fnv=faec84924757c46d a_distinct=122626 b_distinct=122626 a_first=2000000000142ce4 a_last=20000000051827a0 equal=1",
+      "MULTISET-RESULT PASS tables=2 ok=2 absent=0 errors=0"
+    ],
+    "pass": true
+  },
+  "corpus": {
+    "bytes": 87428936,
+    "path": "/home/runner/work/ghidra/ghidra/build/ls5d-m0/corpus/node.exe",
+    "sha256": "f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825"
+  },
+  "digests": {
+    "java_index": {
+      "Default Settings#0": {
+        "bodyfnv": "cbf29ce484222325",
+        "bodyfnv_raw": "cbf29ce484222325",
+        "count": 2,
+        "count_raw": "2",
+        "keyfnv": "5757a8d7e22bdcd1",
+        "keyfnv_raw": "5757a8d7e22bdcd1",
+        "raw": "DIGEST Default Settings#0 count=2 keyfnv=5757a8d7e22bdcd1 bodyfnv=cbf29ce484222325",
+        "table": "Default Settings#0"
+      },
+      "Instance Settings#0": {
+        "bodyfnv": "cbf29ce484222325",
+        "bodyfnv_raw": "cbf29ce484222325",
+        "count": 122626,
+        "count_raw": "122626",
+        "keyfnv": "8d5f4cefe6db7d72",
+        "keyfnv_raw": "8d5f4cefe6db7d72",
+        "raw": "DIGEST Instance Settings#0 count=122626 keyfnv=8d5f4cefe6db7d72 bodyfnv=cbf29ce484222325",
+        "table": "Instance Settings#0"
+      }
+    },
+    "java_main": {
+      "Default Settings": {
+        "bodyfnv": "1da274efee8465ea",
+        "bodyfnv_raw": "1da274efee8465ea",
+        "count": 2,
+        "count_raw": "2",
+        "keyfnv": "88201eb960ff62b2",
+        "keyfnv_raw": "88201eb960ff62b2",
+        "raw": "DIGEST Default Settings count=2 keyfnv=88201eb960ff62b2 bodyfnv=1da274efee8465ea",
+        "table": "Default Settings"
+      },
+      "Default Settings Names": {
+        "bodyfnv": "ade6ff3bbd0a55ba",
+        "bodyfnv_raw": "ade6ff3bbd0a55ba",
+        "count": 1,
+        "count_raw": "1",
+        "keyfnv": "a8c7f732281a3812",
+        "keyfnv_raw": "a8c7f732281a3812",
+        "raw": "DIGEST Default Settings Names count=1 keyfnv=a8c7f732281a3812 bodyfnv=ade6ff3bbd0a55ba",
+        "table": "Default Settings Names"
+      },
+      "Instance Settings": {
+        "bodyfnv": "1bc5ee42e64b5951",
+        "bodyfnv_raw": "1bc5ee42e64b5951",
+        "count": 122626,
+        "count_raw": "122626",
+        "keyfnv": "578563073e233272",
+        "keyfnv_raw": "578563073e233272",
+        "raw": "DIGEST Instance Settings count=122626 keyfnv=578563073e233272 bodyfnv=1bc5ee42e64b5951",
+        "table": "Instance Settings"
+      },
+      "Instance Settings Names": {
+        "bodyfnv": "72338b330af13583",
+        "bodyfnv_raw": "72338b330af13583",
+        "count": 1,
+        "count_raw": "1",
+        "keyfnv": "a8c7f732281a3812",
+        "keyfnv_raw": "a8c7f732281a3812",
+        "raw": "DIGEST Instance Settings Names count=1 keyfnv=a8c7f732281a3812 bodyfnv=72338b330af13583",
+        "table": "Instance Settings Names"
+      }
+    },
+    "rust_index": {
+      "Default Settings#0": {
+        "bodyfnv": "cbf29ce484222325",
+        "bodyfnv_raw": "cbf29ce484222325",
+        "count": 2,
+        "count_raw": "2",
+        "keyfnv": "5757a8d7e22bdcd1",
+        "keyfnv_raw": "5757a8d7e22bdcd1",
+        "raw": "DIGEST Default Settings#0 count=2 keyfnv=5757a8d7e22bdcd1 bodyfnv=cbf29ce484222325",
+        "table": "Default Settings#0"
+      },
+      "Instance Settings#0": {
+        "bodyfnv": "cbf29ce484222325",
+        "bodyfnv_raw": "cbf29ce484222325",
+        "count": 122626,
+        "count_raw": "122626",
+        "keyfnv": "8d5f4cefe6db7d72",
+        "keyfnv_raw": "8d5f4cefe6db7d72",
+        "raw": "DIGEST Instance Settings#0 count=122626 keyfnv=8d5f4cefe6db7d72 bodyfnv=cbf29ce484222325",
+        "table": "Instance Settings#0"
+      }
+    },
+    "rust_main": {
+      "Default Settings": {
+        "bodyfnv": "1da274efee8465ea",
+        "bodyfnv_raw": "1da274efee8465ea",
+        "count": 2,
+        "count_raw": "2",
+        "keyfnv": "88201eb960ff62b2",
+        "keyfnv_raw": "88201eb960ff62b2",
+        "raw": "DIGEST Default Settings count=2 keyfnv=88201eb960ff62b2 bodyfnv=1da274efee8465ea",
+        "table": "Default Settings"
+      },
+      "Default Settings Names": {
+        "bodyfnv": "ade6ff3bbd0a55ba",
+        "bodyfnv_raw": "ade6ff3bbd0a55ba",
+        "count": 1,
+        "count_raw": "1",
+        "keyfnv": "a8c7f732281a3812",
+        "keyfnv_raw": "a8c7f732281a3812",
+        "raw": "DIGEST Default Settings Names count=1 keyfnv=a8c7f732281a3812 bodyfnv=ade6ff3bbd0a55ba",
+        "table": "Default Settings Names"
+      },
+      "Instance Settings": {
+        "bodyfnv": "1bc5ee42e64b5951",
+        "bodyfnv_raw": "1bc5ee42e64b5951",
+        "count": 122626,
+        "count_raw": "122626",
+        "keyfnv": "578563073e233272",
+        "keyfnv_raw": "578563073e233272",
+        "raw": "DIGEST Instance Settings count=122626 keyfnv=578563073e233272 bodyfnv=1bc5ee42e64b5951",
+        "table": "Instance Settings"
+      },
+      "Instance Settings Names": {
+        "bodyfnv": "72338b330af13583",
+        "bodyfnv_raw": "72338b330af13583",
+        "count": 1,
+        "count_raw": "1",
+        "keyfnv": "a8c7f732281a3812",
+        "keyfnv_raw": "a8c7f732281a3812",
+        "raw": "DIGEST Instance Settings Names count=1 keyfnv=a8c7f732281a3812 bodyfnv=72338b330af13583",
+        "table": "Instance Settings Names"
+      }
+    }
+  },
+  "program": "node.exe",
+  "slice": "LS-5d",
+  "stage": "M0/M1",
+  "store": {
+    "artifact_path": "/home/runner/work/ghidra/ghidra/build/ls5d-m0/artifact/node/store/db.1.gbf",
+    "bytes": 687702016,
+    "database": "/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf",
+    "database_basename": "db.1.gbf",
+    "note": "full-analysis database; .gbf is not committed; persistent copy is under /home/trae when available",
+    "persistent_path": "/home/trae/ls5d-m0-evidence/20261224-node/node/store/db.1.gbf",
+    "project": "/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node",
+    "sha256": "12f1b82ac61f9494ef7d96f7258131752afd618def27790e3dd4037e650599ce"
+  },
+  "tables": {
+    "Default Settings": {
+      "fields": {
+        "fields": "3,1,3,4",
+        "key": "0x03",
+        "reader": "ok",
+        "root": "32076",
+        "rows": "2",
+        "ver": "1"
+      },
+      "present": true,
+      "raw": "Default Settings\tver=1\troot=32076\tkey=0x03\tfields=3,1,3,4\trows=2\treader=ok",
+      "reader": "ok",
+      "rows": 2
+    },
+    "Default Settings Names": {
+      "fields": {
+        "fields": "4",
+        "key": "0x03",
+        "reader": "ok",
+        "root": "32064",
+        "rows": "1",
+        "ver": "1"
+      },
+      "present": true,
+      "raw": "Default Settings Names\tver=1\troot=32064\tkey=0x03\tfields=4\trows=1\treader=ok",
+      "reader": "ok",
+      "rows": 1
+    },
+    "Default Settings#0": {
+      "fields": {
+        "fields": "",
+        "key": "0x33",
+        "reader": "ok",
+        "root": "32075",
+        "rows": "2",
+        "ver": "0"
+      },
+      "present": true,
+      "raw": "Default Settings#0\tver=0\troot=32075\tkey=0x33\tfields=\trows=2\treader=ok",
+      "reader": "ok",
+      "rows": 2
+    },
+    "Instance Settings": {
+      "fields": {
+        "fields": "3,1,3,4",
+        "key": "0x03",
+        "reader": "ok",
+        "root": "27120",
+        "rows": "122626",
+        "ver": "1"
+      },
+      "present": true,
+      "raw": "Instance Settings\tver=1\troot=27120\tkey=0x03\tfields=3,1,3,4\trows=122626\treader=ok",
+      "reader": "ok",
+      "rows": 122626
+    },
+    "Instance Settings Names": {
+      "fields": {
+        "fields": "4",
+        "key": "0x03",
+        "reader": "ok",
+        "root": "27111",
+        "rows": "1",
+        "ver": "1"
+      },
+      "present": true,
+      "raw": "Instance Settings Names\tver=1\troot=27111\tkey=0x03\tfields=4\trows=1\treader=ok",
+      "reader": "ok",
+      "rows": 1
+    },
+    "Instance Settings#0": {
+      "fields": {
+        "fields": "",
+        "key": "0x33",
+        "reader": "ok",
+        "root": "27144",
+        "rows": "122626",
+        "ver": "0"
+      },
+      "present": true,
+      "raw": "Instance Settings#0\tver=0\troot=27144\tkey=0x33\tfields=\trows=122626\treader=ok",
+      "reader": "ok",
+      "rows": 122626
+    }
+  },
+  "tag": "node",
+  "verdict": {
+    "c2b_pass": true,
+    "digest_pair_pass": true,
+    "pass": true,
+    "provisional": true,
+    "provisional_reason": "\u00a72.5 #0 prerequisite is not yet registered as satisfied in design \u00a72.5/\u00a75.5; \u2464 artifact had #0 dbdump readings but \u2460 closure still awaits owner/ledger registration",
+    "verify_ok": true
+  },
+  "verify_index": {
+    "command": [
+      "/home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump",
+      "/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf",
+      "--verify",
+      "build/ls5d-m0/run/node-index-oracle.txt"
+    ],
+    "oracle_dropped": [],
+    "oracle_kept": 2,
+    "verify_exit": 0,
+    "verify_result_pass": true,
+    "verify_stdout": "ORACLE warning: build/ls5d-m0/run/node-index-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from\nVERIFY Default Settings#0 PASS count=2\nVERIFY Instance Settings#0 PASS count=122626\nRESULT: PASS\n"
+  },
+  "verify_main": {
+    "command": [
+      "/home/runner/work/ghidra/ghidra/build/ls5d-m0/rust-dbdump/x86_64-unknown-linux-musl/release/dbdump",
+      "/home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-node/ls5d.rep/idata/00/~00000000.db/db.1.gbf",
+      "--verify",
+      "build/ls5d-m0/run/node-main-oracle.txt"
+    ],
+    "oracle_dropped": [],
+    "oracle_kept": 4,
+    "verify_exit": 0,
+    "verify_result_pass": true,
+    "verify_stdout": "ORACLE warning: build/ls5d-m0/run/node-main-oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from\nVERIFY Default Settings PASS count=2\nVERIFY Default Settings Names PASS count=1\nVERIFY Instance Settings PASS count=122626\nVERIFY Instance Settings Names PASS count=1\nRESULT: PASS\n"
+  }
+}

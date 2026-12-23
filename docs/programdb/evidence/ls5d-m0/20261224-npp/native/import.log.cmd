@@ -1,0 +1,1 @@
+/home/runner/work/ghidra/ghidra/build/ls5d-m0-dist/ghidra_12.3_DEV/support/analyzeHeadless /home/runner/work/ghidra/ghidra/build/ls5d-m0/source/proj-npp ls5d -import /home/runner/work/ghidra/ghidra/build/ls5d-m0/corpus/notepad++.exe -analysisTimeoutPerFile 10800 
