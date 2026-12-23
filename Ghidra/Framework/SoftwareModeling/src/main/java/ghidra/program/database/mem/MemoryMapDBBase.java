@@ -795,6 +795,14 @@ class MemoryMapDBBase {
 			// name the tree the tables are on even when the commit stopped half way,
 			// or a reopen reads the stale root (LS-1 M1b reopen failure).
 			adapter.adoptRowRootsFromNative(commit.blocksRoot(), commit.subsRoot());
+			// The commit writes both row tables through the kernel, which raises
+			// and persists each table's high-water mark (master column 7). Adopt
+			// the persisted marks here, with the roots and for the same reason: a
+			// commit that stopped half way already moved a mark, and the next save
+			// would otherwise write the shell's stale mirror back, after which a
+			// reopen hands out a key an existing row owns (the kernel's put is
+			// insert-or-replace).
+			adapter.adoptRowMaxKeysFromNative();
 			if (!commit.ok()) {
 				throw new IOException(view.lastError());
 			}

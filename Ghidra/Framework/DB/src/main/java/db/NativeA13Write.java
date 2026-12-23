@@ -216,6 +216,13 @@ public final class NativeA13Write {
 					outRoot);
 			adoptRoot(table, rc, outRoot);
 			check(rc, "gn_addr_map_put_entries");
+			// The kernel writes the dense keys 0..n-1 under one lock and persists
+			// the last one in master column 7. The shell's TableRecord mirror is
+			// only raised by putRecord, so without this a save rewrites the dirty
+			// master record with the stale mark and a reopen reuses a key.
+			if (names.length > 0) {
+				table.updateMaxKeyFromNative(names.length - 1);
+			}
 		}
 		catch (java.io.IOException | RuntimeException e) {
 			throw e;
@@ -252,7 +259,12 @@ public final class NativeA13Write {
 				outRoot);
 			adoptRoot(table, rc, outRoot);
 			check(rc, "gn_addr_map_append_entry");
-			return outKey.get(ValueLayout.JAVA_LONG, 0);
+			long writtenKey = outKey.get(ValueLayout.JAVA_LONG, 0);
+			// The kernel raised and persisted the mark for this row (master column
+			// 7). Adopt it so the save's master flush can not write the stale value
+			// back and the next open can not reuse the key.
+			table.updateMaxKeyFromNative(writtenKey);
+			return writtenKey;
 		}
 		catch (java.io.IOException | RuntimeException e) {
 			throw e;
@@ -337,7 +349,12 @@ public final class NativeA13Write {
 			if (outInserted.get(ValueLayout.JAVA_BYTE, 0) != 1) {
 				throw new IllegalStateException("gn_fb_append_row reported a replace, not a create");
 			}
-			return outKey.get(ValueLayout.JAVA_LONG, 0);
+			long writtenKey = outKey.get(ValueLayout.JAVA_LONG, 0);
+			// The kernel raised and persisted the mark for this row (master column
+			// 7). Adopt it so the save's master flush can not write the stale value
+			// back and the next open can not reuse the key.
+			table.updateMaxKeyFromNative(writtenKey);
+			return writtenKey;
 		}
 	}
 

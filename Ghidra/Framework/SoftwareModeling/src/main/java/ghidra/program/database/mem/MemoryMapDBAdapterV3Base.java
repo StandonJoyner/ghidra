@@ -788,6 +788,26 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 		NativeMemoryView.adoptRootFromNative(subBlockTable, subsRoot);
 	}
 
+	/**
+	 * Adopt the marks the kernel persisted for the two row tables a native write
+	 * touched.
+	 * <p>
+	 * The structure plan's fresh keys come from {@code Table.getKey()}, which is
+	 * the kernel's persisted mark (master column 7) plus one. A save rewrites the
+	 * dirty master records - the root adoption above made them dirty - with the
+	 * shell's stale mirror, so a reopen would hand out a key an existing row
+	 * already owns, and the kernel's insert-or-replace put would overwrite that
+	 * row. C11 ({@code createBlockRowsThroughKernel}) already adopts the keys it
+	 * received; the structure commit does not hold them all (a split may mint a
+	 * block key and several sub keys), so it adopts the kernel's persisted mark.
+	 * @throws IOException if a native table can not report its key state
+	 */
+	@Override
+	void adoptRowMaxKeysFromNative() throws IOException {
+		NativeMemoryView.syncMaxKeyFromNative(memBlockTable);
+		NativeMemoryView.syncMaxKeyFromNative(subBlockTable);
+	}
+
 	@Override
 	long nativeSubsTableHandle() throws IOException {
 		return NativeMemoryView.nativeTableHandle(subBlockTable);
