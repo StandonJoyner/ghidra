@@ -146,7 +146,12 @@ public class DirectWriteMaxKeyStructureTest extends AbstractGenericTest {
 			side.begin();
 			MemoryBlock reopened = memory.getBlock(address(BASE + 0x200));
 			assertNotNull("the first split's block must be readable after the commit", reopened);
-			memory.split(reopened, address(BASE + 0x300));
+			// The offset must fall inside a sub row, not on a boundary: the kernel
+			// re-parents whole rows that start at or after the seam and only mints a
+			// fresh sub key for the row the seam cuts (mem_struct.rs "cut (or moved
+			// whole on a boundary)"). With maxSubBlockSize 16 the sub rows are 16
+			// bytes, so 0x100 is a boundary and 0x108 is inside one.
+			memory.split(reopened, address(BASE + 0x308));
 			side.commit();
 
 			assertEquals("the reopened split must add one block row, not replace one",
