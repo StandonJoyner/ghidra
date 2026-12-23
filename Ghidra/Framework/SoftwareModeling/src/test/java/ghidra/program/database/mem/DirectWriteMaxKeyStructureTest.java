@@ -175,8 +175,10 @@ public class DirectWriteMaxKeyStructureTest extends AbstractGenericTest {
 		MemoryMapDBAdapter adapter = new MemoryMapDBAdapterV3(handle, memory, 16, true);
 		memory.init(adapter, new FileBytesAdapterV0(handle, true));
 		memory.setDomainObject(program);
-		System.clearProperty(SWITCH);
-		System.clearProperty(TABLE_SWITCH);
+		// The switches stay on for the rest of the test: resetNativeStorage() (the
+		// reopen) clears the storage selection, and the re-selection must land on the
+		// native backend again or the row tables lose their kernel projection and the
+		// second split can not run. tearDown() clears them.
 		return new Opened(memory, adapter, handle, mgr, txID);
 	}
 
