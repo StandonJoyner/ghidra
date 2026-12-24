@@ -1,0 +1,531 @@
+{
+  "all-pass": true,
+  "criteria": {
+    "D1": {
+      "pass": 16,
+      "total": 16
+    },
+    "D2": {
+      "pass": 8,
+      "total": 8
+    },
+    "D3": {
+      "pass": 8,
+      "total": 8
+    },
+    "D4-A": {
+      "pass": 12,
+      "total": 12
+    },
+    "D4-B": {
+      "pass": 12,
+      "total": 12
+    },
+    "D5": {
+      "pass": 4,
+      "total": 4
+    },
+    "D6": {
+      "pass": 2,
+      "total": 2
+    }
+  },
+  "units": [
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '96d624c4b77cd825', '1d2993befe23447c') switchoff-read=(4, '96d624c4b77cd825', '1d2993befe23447c') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '1043931d56b22159', '32191e5404741441') switchoff-read=(4, '1043931d56b22159', '32191e5404741441') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '96d624c4b77cd825', '1d2993befe23447c') switchoff-read=(4, '96d624c4b77cd825', '1d2993befe23447c') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '1043931d56b22159', '32191e5404741441') switchoff-read=(4, '1043931d56b22159', '32191e5404741441') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, 'a00409281a6d9504', 'cbf29ce484222325') switchoff-read=(4, 'a00409281a6d9504', 'cbf29ce484222325') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, 'a00409281a6d9504', 'cbf29ce484222325') switchoff-read=(4, 'a00409281a6d9504', 'cbf29ce484222325') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D5",
+      "detail": "undo-redo=True baseline==final=True self-consistent=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "undo-redo+2x-digest"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D5",
+      "detail": "undo-redo=True baseline==final=True self-consistent=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "undo-redo+2x-digest"
+    },
+    {
+      "corpus": "npp",
+      "criterion": "D6",
+      "detail": "trace-baseline=True counters-zero=True counter-lines=20",
+      "leg": "switchoff",
+      "pass": true,
+      "unit": "traces+zero-counters"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '96d624c4b77cd825', '1d2993befe23447c') native=(4, '96d624c4b77cd825', '1d2993befe23447c')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D1",
+      "detail": "java=(4, '1043931d56b22159', '32191e5404741441') native=(4, '1043931d56b22159', '32191e5404741441')",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D2",
+      "detail": "main=4 index=4 multiset=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D3",
+      "detail": "first-index-1=True digest-stable=True cross-leg=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '96d624c4b77cd825', '1d2993befe23447c') switchoff-read=(4, '96d624c4b77cd825', '1d2993befe23447c') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '1043931d56b22159', '32191e5404741441') switchoff-read=(4, '1043931d56b22159', '32191e5404741441') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '96d624c4b77cd825', '1d2993befe23447c') switchoff-read=(4, '96d624c4b77cd825', '1d2993befe23447c') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, '1043931d56b22159', '32191e5404741441') switchoff-read=(4, '1043931d56b22159', '32191e5404741441') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, 'a00409281a6d9504', 'cbf29ce484222325') switchoff-read=(4, 'a00409281a6d9504', 'cbf29ce484222325') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-A",
+      "detail": "in-jvm=(4, 'a00409281a6d9504', 'cbf29ce484222325') switchoff-read=(4, 'a00409281a6d9504', 'cbf29ce484222325') rows=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings Names"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Default Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D4-B",
+      "detail": "exit0=True result-pass=True verify=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "Instance Settings#0"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D5",
+      "detail": "undo-redo=True baseline==final=True self-consistent=True",
+      "leg": "java",
+      "pass": true,
+      "unit": "undo-redo+2x-digest"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D5",
+      "detail": "undo-redo=True baseline==final=True self-consistent=True",
+      "leg": "native",
+      "pass": true,
+      "unit": "undo-redo+2x-digest"
+    },
+    {
+      "corpus": "node",
+      "criterion": "D6",
+      "detail": "trace-baseline=True counters-zero=True counter-lines=20",
+      "leg": "switchoff",
+      "pass": true,
+      "unit": "traces+zero-counters"
+    }
+  ]
+}

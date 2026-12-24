@@ -1,0 +1,31 @@
+== cargo fmt --all --check ==
+exit=0
+
+== check-header-exports.ps1 ==
+declarations=321 exports=321
+RESULT PASS: every export is declared and every declaration is exported
+
+== check-thin-shell ScopeA ==
+REGISTER C2-08 | file=MemoryMapDB.java | symbols=pushNativeAddrIndex,invalidateNativeAddrIndex,getNativeBufferMgrHandle,getNativeViewHandle,nativeView,nativeViewResolved | rules=ALL | lines=:66;:67;310-333;500-515;597-636 | landing=DA187 D-4 白名单 3/4：地址索引代际记账（push/invalidate 写 nativeAddrIndexGeneration）与原生句柄映射（DBHandle→manager/view 句柄，视图懒加载） | terminal=终态保留：代际与句柄记账，属薄壳必要状态；不含读写/结构语义分支 | release=内核直接持有代际与句柄（壳侧无本地代际/视图字段）后复扫无此符号命中
+REGISTER C2-09 | file=MemoryBlockDB.java | symbols=ensureNativeImage,pushNativeImage,buildNativeImage,releaseNativeImage,markNativeImageDirty,nativeImageAttached,nativeImageHandle,nativeImageStale,nativeView,nativeViewResolved | rules=ALL | lines=:51-:57;962-970;986-1015;1076-1093;1212-1217;1243-1253 | landing=DA187 D-4 白名单 2/4：块镜像预挂载（ensureNativeImage/pushNativeImage/buildNativeImage）与镜像句柄记账（attach/reload/detach 状态、nativeImage* 与视图字段） | terminal=终态保留：镜像 pre-mount 与句柄记账；块内字节语义在内核 | release=内核自行 attach 所需镜像且壳侧不再记录镜像句柄后删除相关方法与字段并复扫无此符号命中
+
+RESULT PASS: scope-A symbol whitelist empty, every role classified, no public oracle hook; no unexempted hit beyond the ratchet baseline.
+
+== check-thin-shell Ratchet ==
+SUMMARY total=907 exempted=1 roleMarked=48 unexempted=858 r8PublicOracle=0 unclassified=0 files=36 registerEntries=4 staleEntries=3 staleRoleMarkers=0
+RATCHET new=0 grown=0 stale=0 unexempted=858 baseline=555
+RESULT RATCHET: new=0 grown=0 stale=0 unexempted=858 roleMarked=48 (baseline 555) scopeA=0
+RESULT PASS: scope-A symbol whitelist empty, every role classified, no public oracle hook; no unexempted hit beyond the ratchet baseline.
+
+== proxygen --check ==
+check: files=3 manifest=f09cedafb0a6a75417bd8d7c3127673a7add830c74afb6876c0f9156e529e5da determinism=identical drift=0
+exit=0
+
+== cargo test --offline --lib ==
+running 683 tests
+test result: ok. 683 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+== :DB:test / :SoftwareModeling:test (both native init scripts) ==
+DB: files=54 tests=645 failures=0 errors=0 skipped=30
+SoftwareModeling: files=141 tests=1248 failures=0 errors=0 skipped=4
+mem-regression: files=23 tests=152 failures=0 errors=0 skipped=0 | BUILD SUCCESSFUL in 2m 35s

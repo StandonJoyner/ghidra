@@ -1,0 +1,10 @@
+LEG read file=payload.gbf switches=false,false,false,false,false
+DIGEST Default Settings count=4 keyfnv=96d624c4b77cd825 bodyfnv=1d2993befe23447c
+DIGEST Default Settings Names count=4 keyfnv=1043931d56b22159 bodyfnv=32191e5404741441
+DIGEST Instance Settings count=4 keyfnv=96d624c4b77cd825 bodyfnv=1d2993befe23447c
+DIGEST Instance Settings Names count=4 keyfnv=1043931d56b22159 bodyfnv=32191e5404741441
+DIGEST Default Settings#0 count=4 keyfnv=a00409281a6d9504 bodyfnv=cbf29ce484222325
+MULTISET Default Settings a_count=4 b_count=4 a_fnv=2c5af3b62fc955ec b_fnv=2c5af3b62fc955ec equal=1
+DIGEST Instance Settings#0 count=4 keyfnv=a00409281a6d9504 bodyfnv=cbf29ce484222325
+MULTISET Instance Settings a_count=4 b_count=4 a_fnv=2c5af3b62fc955ec b_fnv=2c5af3b62fc955ec equal=1
+RESULT: PASS read file=payload.gbf

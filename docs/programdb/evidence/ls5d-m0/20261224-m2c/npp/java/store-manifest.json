@@ -1,0 +1,10 @@
+{
+  "constructed": true,
+  "payload-version": "ls5d-m2c-1",
+  "leg": "java",
+  "corpus": "npp",
+  "database": "payload.gbf",
+  "db-bytes": 6144,
+  "db-sha256": "caa7519c52da829b69918a69ce0d4fa1ccb10fdab87365b0a3dc1011a7a05145",
+  "payload-shapes": "d1-d8"
+}

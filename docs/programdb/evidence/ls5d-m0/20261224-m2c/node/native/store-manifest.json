@@ -1,0 +1,10 @@
+{
+  "constructed": true,
+  "payload-version": "ls5d-m2c-1",
+  "leg": "native",
+  "corpus": "node",
+  "database": "payload.gbf",
+  "db-bytes": 6144,
+  "db-sha256": "b0965f535310c0906be8920ee0737d8c116475bb96b9de9e966d93642c375df0",
+  "payload-shapes": "d1-d8"
+}

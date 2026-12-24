@@ -1,0 +1,2 @@
+LEG requested nativeBufferMgr=false nativeManaged=false nativeTable=false nativeL2IndexRow=false nativeSettingsRowCodec=false
+RESULT: PASS tables=4 present=4 absent=0

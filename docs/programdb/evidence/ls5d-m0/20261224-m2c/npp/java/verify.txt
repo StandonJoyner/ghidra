@@ -1,0 +1,9 @@
+dbdump: 6 tables in /home/trae/ls5d-m2c-evidence/npp/java/baseline/payload.gbf, usable page bytes 507
+ORACLE warning: /home/trae/ls5d-m2c-evidence/npp/java/oracle.txt records no database provenance, so the digests are only comparable with the database they were produced from
+VERIFY Default Settings PASS count=4
+VERIFY Default Settings Names PASS count=4
+VERIFY Instance Settings PASS count=4
+VERIFY Instance Settings Names PASS count=4
+VERIFY Default Settings#0 PASS count=4
+VERIFY Instance Settings#0 PASS count=4
+RESULT: PASS
